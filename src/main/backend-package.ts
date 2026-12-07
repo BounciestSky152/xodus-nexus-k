@@ -11,9 +11,11 @@ export const backendLock = JSON.parse(lockBytes.toString()) as {
   patches: Array<{ file: string; sha256: string }>;
 };
 export const backendRecipeSha256 = createHash('sha256').update(lockBytes).digest('hex');
-// The launcher accepts any stable backend release at or above the version it was
-// built with, so backend updates no longer require a new launcher release.
-export const minimumBackendVersion = backendLock.version;
+// The launcher accepts any stable backend release at or above this version, so
+// backend updates no longer require a new launcher release. This fork builds its
+// backend source ahead of upstream's published releases, so the floor is the
+// oldest published release on the same compatibility line, not backendLock.version.
+export const minimumBackendVersion = '0.2.9';
 export const backendPackageName = (version: string) => `xodus-nexus-backend-${version}-linux-x86_64`;
 
 export function compareVersions(a: string, b: string): number {
