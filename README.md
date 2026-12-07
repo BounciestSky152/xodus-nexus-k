@@ -6,7 +6,7 @@
 
 Your Microsoft Store PC games, on Linux.
 
-[![CI](https://github.com/BounciestSky152/xodus-nexus-kay/actions/workflows/ci.yml/badge.svg)](https://github.com/BounciestSky152/xodus-nexus-kay/actions/workflows/ci.yml)
+[![CI](https://github.com/BounciestSky152/xodus-nexus-k/actions/workflows/ci.yml/badge.svg)](https://github.com/BounciestSky152/xodus-nexus-k/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 </div>
@@ -16,7 +16,7 @@ Your Microsoft Store PC games, on Linux.
 >
 > Xodus Nexus K is a fork of [Xodus Nexus](https://github.com/domsvoboda/xodus-nexus) with its own changes, such as Game Pass tier sorting.
 >
-> Please report issues with this fork in the [Xodus Nexus K repository](https://github.com/BounciestSky152/xodus-nexus-kay/issues), not in the upstream Xodus issue tracker or support channels.
+> Please report issues with this fork in the [Xodus Nexus K repository](https://github.com/BounciestSky152/xodus-nexus-k/issues), not in the upstream Xodus issue tracker or support channels.
 >
 > Nexus includes its own changes, so a problem in Nexus does not necessarily indicate a problem in upstream Xodus.
 
@@ -36,14 +36,14 @@ This fork is currently working on publishing releases. Build its AppImage from s
 Linux with Node.js 22 and Git:
 
 ```sh
-git clone https://github.com/BounciestSky152/xodus-nexus-kay.git
-cd xodus-nexus-kay
+git clone https://github.com/BounciestSky152/xodus-nexus-k.git
+cd xodus-nexus-k
 npm ci
 npm run dist
 ```
 
 Then make `release/Xodus-Nexus-K-*-x86_64.AppImage` executable and open it.
-Launcher updates check this fork's [releases](https://github.com/BounciestSky152/xodus-nexus-kay/releases),
+Launcher updates check this fork's [releases](https://github.com/BounciestSky152/xodus-nexus-k/releases),
 so none are offered until it publishes one. The AppImage from the original
 [Xodus Nexus releases](https://github.com/domsvoboda/xodus-nexus/releases) does not
 include this fork's changes.
@@ -96,7 +96,7 @@ Use Steam + X for the on-screen keyboard in Game Mode;
 system file pickers and sign-in windows may still need mouse or touch input.
 
 [Documentation](https://github.com/domsvoboda/xodus-nexus/wiki) ·
-[Report an issue](https://github.com/BounciestSky152/xodus-nexus-kay/issues)
+[Report an issue](https://github.com/BounciestSky152/xodus-nexus-k/issues)
 
 ## How it works
 
