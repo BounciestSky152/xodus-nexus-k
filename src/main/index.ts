@@ -1548,7 +1548,7 @@ async function createWindow(): Promise<void> {
     minWidth: 800,
     minHeight: 600,
     backgroundColor: '#080a0c',
-    title: 'Xodus Nexus',
+    title: 'Xodus Nexus K',
     icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)),
     autoHideMenuBar: true,
     show: !hiddenCapture,

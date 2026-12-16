@@ -1,0 +1,59 @@
+name: Publish Nexus K release
+
+# Bumping "version" in package.json on main publishes v<version> with the
+# AppImage and its .sha512sum, which Settings > Check for updates installs.
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-k
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release v$version already exists; nothing to publish."
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.exists != 'true'
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build the AppImage
+        if: steps.version.outputs.exists != 'true'
+        run: |
+          npm ci
+          npm run typecheck
+          npx vite build
+          npx tsc -p tsconfig.electron.json
+          npx electron-builder --linux AppImage --publish never
+      - name: Publish the release
+        if: steps.version.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd release
+          image="Xodus-Nexus-K-$VERSION-x86_64.AppImage"
+          test -f "$image"
+          sha512sum "$image" > "$image.sha512sum"
+          gh release create "v$VERSION" "$image" "$image.sha512sum" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Xodus Nexus K $VERSION" --generate-notes

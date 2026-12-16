@@ -213,7 +213,7 @@ export function HomePage({ data, go, action }: {
   return <main className="page home-page">
     <section className={`spotlight ${spotlightArt ? 'has-art' : ''}`} style={spotlightArt ? { '--spotlight-art': `url(${spotlightArt})` } as React.CSSProperties : undefined}>
       <div className="spotlight-copy">
-        <span className="overline">{featured ? 'CONTINUE PLAYING' : 'XODUS NEXUS'}</span>
+        <span className="overline">{featured ? 'CONTINUE PLAYING' : 'XODUS NEXUS K'}</span>
         <h1>{featured?.title ?? 'Your PC games, brought together.'}</h1>
         <p>{featured
           ? featured.installMessage ?? `${featured.publisher ?? 'Local Xbox PC installation'} · Ready in your library`
@@ -942,14 +942,14 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
       {data.launcherUpdate?.phase ? <p>{data.launcherUpdate.phase}</p> : null}
       {data.launcherUpdate?.updating ? <div className="progress-track"><i style={{ width: `${data.launcherUpdate.progress ?? 0}%` }} /></div> : null}
       {data.launcherUpdate?.error ? <div className="alert amber"><CircleAlert /><span>{data.launcherUpdate.error}</span></div> : null}
-      <div className="settings-heading"><div className="settings-icon"><Rocket /></div><div><span className="overline">XODUS NEXUS</span><h2>{data.launcherUpdate?.currentVersion ?? 'Development build'}</h2><p>{data.launcherUpdate?.latestVersion ? `Version ${data.launcherUpdate.latestVersion} is available.` : 'Check GitHub for launcher updates.'}</p></div></div>
+      <div className="settings-heading"><div className="settings-icon"><Rocket /></div><div><span className="overline">XODUS NEXUS K</span><h2>{data.launcherUpdate?.currentVersion ?? 'Development build'}</h2><p>{data.launcherUpdate?.latestVersion ? `Version ${data.launcherUpdate.latestVersion} is available.` : 'Check GitHub for launcher updates.'}</p></div></div>
       <div className="button-row">
         {data.launcherUpdate?.latestVersion && data.launcherUpdate.canInstall && !data.launcherUpdate.restartRequired ? <button className="primary" disabled={data.launcherUpdate.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Install launcher update?', message: 'The current AppImage will be backed up. Games and downloads must be stopped first.', confirmLabel: 'Install update' })) void invoke('launcher-install', () => window.launcher.installLauncherUpdate()); }}><ArrowDownToLine />{data.launcherUpdate.updating ? 'Updating…' : 'Install launcher update'}</button> : null}
         {data.launcherUpdate?.releaseUrl && !data.launcherUpdate.canInstall ? <a className="primary" href={data.launcherUpdate.releaseUrl} target="_blank" rel="noreferrer"><ArrowDownToLine />Download update</a> : null}
         {data.launcherUpdate?.restartRequired ? <button className="primary" onClick={() => invoke('launcher-restart', () => window.launcher.restartLauncher())}><RefreshCw />Restart launcher</button> : null}
         {data.launcherUpdate?.canRollback ? <button className="secondary" disabled={data.launcherUpdate.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Restore previous launcher?', message: 'Your settings and games will not change.', confirmLabel: 'Restore launcher' })) void invoke('launcher-rollback', () => window.launcher.rollbackLauncherUpdate()); }}>Restore previous launcher</button> : null}
         <button className="secondary" disabled={data.launcherUpdate?.checking || data.launcherUpdate?.updating || data.launcherUpdate?.restartRequired} onClick={() => invoke('update-check', () => window.launcher.checkLauncherUpdate(), 'Update check finished.')}>{data.launcherUpdate?.checking ? <LoaderCircle className="spin" /> : <RefreshCw />}Check for updates</button>
-        <button className="secondary" disabled={Boolean(busy)} title="Add Nexus with artwork, including while Steam is running." onClick={() => invoke('steam-launcher', () => window.launcher.addToSteam(), 'Nexus added to Steam.')}><Plus />Add Nexus to Steam</button>
+        <button className="secondary" disabled={Boolean(busy)} title="Add Nexus K with artwork, including while Steam is running." onClick={() => invoke('steam-launcher', () => window.launcher.addToSteam(), 'Nexus K added to Steam.')}><Plus />Add Nexus K to Steam</button>
       </div>
     </section>
 
@@ -1034,18 +1034,18 @@ export function FirstRunWizard({ data, toast }: { data: AppSnapshot; toast: (val
     setSaving(true);
     try {
       await window.launcher.updateSettings({ installRoot, firstRunCompleted: true });
-      toast({ kind: 'success', message: 'Welcome to Xodus Nexus. Install a game from the Store to get started.' });
+      toast({ kind: 'success', message: 'Welcome to Xodus Nexus K. Install a game from the Store to get started.' });
     } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
     finally { setSaving(false); }
   }
 
   return <div className="wizard-overlay">
-    <div className="wizard" role="dialog" aria-modal="true" aria-label="Set up Xodus Nexus">
-      <div><span className="overline">WELCOME</span><h1>Set up Xodus Nexus</h1></div>
+    <div className="wizard" role="dialog" aria-modal="true" aria-label="Set up Xodus Nexus K">
+      <div><span className="overline">WELCOME</span><h1>Set up Xodus Nexus K</h1></div>
       <section className="wizard-disclaimer" role="note" aria-labelledby="wizard-disclaimer-title">
         <CircleAlert aria-hidden="true" />
         <div><h2 id="wizard-disclaimer-title">Independent, unofficial project</h2>
-          <p>Xodus Nexus is built on Xodus, but it is <strong>not an official Xodus project</strong> and is not developed or maintained by the upstream Xodus developers.</p>
+          <p>Xodus Nexus K is a fork of Xodus Nexus, built on Xodus, but it is <strong>not an official Xodus project</strong> and is not developed or maintained by the upstream Xodus developers.</p>
           <p>Please report Nexus issues only in the <a href="https://github.com/BounciestSky152/xodus-nexus-k/issues" target="_blank" rel="noopener noreferrer">Nexus repository</a>, not upstream. A problem in Nexus may not exist in upstream Xodus.</p>
         </div>
       </section>
@@ -1062,7 +1062,7 @@ export function FirstRunWizard({ data, toast }: { data: AppSnapshot; toast: (val
       <div className="wizard-actions">
         <PasskeySignInNotice />
         <span>Signing in can also be done later from Settings.</span>
-        <button className="primary" disabled={saving} onClick={() => void finish()}>{saving ? <LoaderCircle className="spin" /> : <Check />}Start using Xodus Nexus</button>
+        <button className="primary" disabled={saving} onClick={() => void finish()}>{saving ? <LoaderCircle className="spin" /> : <Check />}Start using Xodus Nexus K</button>
       </div>
     </div>
   </div>;
@@ -1130,7 +1130,7 @@ export default function App() {
 
   function action(fn: () => Promise<unknown>, success?: string) { void fn().then(() => success && setToast({ kind: 'success', message: success })).catch((error) => setToast({ kind: 'error', message: errorMessage(error) })); }
 
-  if (loading) return <div className="boot"><div className="brand-mark">X</div><LoaderCircle className="spin" /><span>Loading Xodus Nexus</span></div>;
+  if (loading) return <div className="boot"><div className="brand-mark">K</div><LoaderCircle className="spin" /><span>Loading Xodus Nexus K</span></div>;
   return <ConfirmationProvider><PackageInstallProvider><div className="app-shell">
     {!data.settings.firstRunCompleted ? <FirstRunWizard data={data} toast={(value) => setToast(value)} /> : null}
     <Sidebar data={data} page={page} go={setPage} openGame={openLibraryGame} />

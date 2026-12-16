@@ -26,7 +26,7 @@ it('writes safe persistent desktop descriptors for live Steam imports without to
     expect((await fs.stat(prepared.file)).mode & 0o777).toBe(0o600);
     await expect(fs.access(f.locations.applications)).rejects.toThrow();
     const nexus = await f.shortcuts.steamDesktop();
-    expect(await fs.readFile(nexus.file, 'utf8')).toContain('Name=Xodus Nexus\n');
+    expect(await fs.readFile(nexus.file, 'utf8')).toContain('Name=Xodus Nexus K\n');
     await fs.writeFile(prepared.file, 'unrelated user file');
     await expect(f.shortcuts.steamDesktop(game)).rejects.toThrow('unrelated');
     expect(await fs.readFile(prepared.file, 'utf8')).toBe('unrelated user file');
@@ -43,7 +43,7 @@ it('creates Steam launch descriptions without unwanted desktop/menu entries and 
     expect((await execute('/bin/sh', [path.join(f.locations.userData, 'shortcuts/launch-game'), id])).stdout.trim())
       .toBe(`--nexus-profile ${f.locations.userData} --launch-game ${id}`);
     const nexus = await f.shortcuts.steamLaunch();
-    expect(nexus.title).toBe('Xodus Nexus');
+    expect(nexus.title).toBe('Xodus Nexus K');
     expect(nexus.identity).not.toBe(steam.identity);
     expect((await execute('/bin/sh', [path.join(f.locations.userData, 'shortcuts/launch-nexus')])).stdout.trim())
       .toBe(`--nexus-profile ${f.locations.userData}`);

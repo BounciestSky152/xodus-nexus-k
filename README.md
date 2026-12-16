@@ -45,23 +45,38 @@ and adds the changes below.
 - **Newer backend source.** The backend is built from newer upstream Xodus with
   Rust 1.100 and an updated binrw.
 - **Its own app identity.** Installs next to the original Xodus Nexus instead of
-  replacing it, and checks this repository for launcher updates.
+  replacing it, and updates itself from this repository's releases.
 
 ## Install
 
-Releases are not published yet, so build the AppImage yourself. You need x86_64
-Linux, Git and Node.js 22.
+Run the installer. It downloads the latest AppImage from this repository's
+[releases](https://github.com/BounciestSky152/xodus-nexus-k/releases), adds
+Xodus Nexus K to your app menu and creates the `xodus-nexus-k` command:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/BounciestSky152/xodus-nexus-k/main/scripts/install.sh | bash
+```
+
+Or download `Xodus-Nexus-K-<version>-x86_64.AppImage` from the releases page,
+make it executable and open it.
+
+### Updates
+
+Open **Settings** and choose **Check for updates**. Nexus K downloads the new
+AppImage, verifies its checksum and asks you to restart. No rebuilding needed.
+
+Every version bump on `main` publishes a release automatically.
+
+### Build from source
+
+You need x86_64 Linux, Git and Node.js 22.
 
 ```sh
 git clone https://github.com/BounciestSky152/xodus-nexus-k.git
 cd xodus-nexus-k
 npm ci
 npm run dist
-chmod +x release/Xodus-Nexus-K-*-x86_64.AppImage
-./release/Xodus-Nexus-K-*-x86_64.AppImage
 ```
-
-To update later, run `git pull` and `npm ci` in the same folder, then build again.
 
 ## First start
 
