@@ -1672,7 +1672,7 @@ app.whenReady().then(async () => {
       return picture.resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)), quality: 'best' }).toDataURL();
     } catch { return undefined; }
   });
-  launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged ? process.env.APPIMAGE : undefined, app.getPath('userData'), scheduleSnapshot);
+  launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
   await launcherUpdater.initialize();
   const dataHome = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
     ? process.env.XDG_DATA_HOME : path.join(os.homedir(), '.local', 'share');

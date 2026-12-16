@@ -61,4 +61,12 @@ if [ -n "$config" ]; then
   export XODUS_NEXUS_FONTCONFIG_ORIGINAL="$original"
   export FONTCONFIG_FILE="$config"
 fi
+# Installed from the .sh, chrome-sandbox is not setuid root. Electron then needs
+# unprivileged user namespaces; where the system blocks them, run unsandboxed
+# rather than crash at startup.
+if ! { [ -u "$app_root/chrome-sandbox" ] && [ "$(stat -c %u "$app_root/chrome-sandbox" 2>/dev/null)" = 0 ]; }; then
+  if command -v unshare >/dev/null 2>&1 && ! unshare --user --map-root-user true >/dev/null 2>&1; then
+    set -- --no-sandbox "$@"
+  fi
+fi
 exec "$binary" "$@"

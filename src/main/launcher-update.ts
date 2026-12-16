@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { constants, promises as fs } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import os from 'node:os';
@@ -7,9 +8,15 @@ import { isNewerVersion } from '../shared/utils.js';
 
 const REPO = 'BounciestSky152/xodus-nexus-k';
 const API = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
+const INSTALLER_MAGIC = '#!/bin/sh\n# Xodus Nexus K ';
 interface Asset { name: string; browser_download_url: string; size: number }
 interface Release { tag_name: string; draft?: boolean; prerelease?: boolean; assets: Asset[] }
-export interface LauncherCandidate { version: string; image: Asset; checksum: Asset; releaseUrl: string }
+export interface LauncherCandidate { version: string; installer: Asset; checksum: Asset; releaseUrl: string }
+/** Runs a verified installer; resolves when it exits successfully. */
+export type RunInstaller = (file: string) => Promise<void>;
+
+export const installerName = (version: string) => `Xodus-Nexus-K-${version}-x86_64.sh`;
+export const defaultInstallRoot = () => path.join(os.homedir(), '.local', 'opt', 'xodus-nexus-k');
 
 function assetUrl(url: string, tag: string, name: string): boolean {
   return url === `https://github.com/${REPO}/releases/download/${tag}/${name}`;
@@ -19,19 +26,27 @@ export function launcherCandidate(releases: Release[], current: string): Launche
   stable.sort((a, b) => isNewerVersion(a.tag_name, b.tag_name) ? -1 : isNewerVersion(b.tag_name, a.tag_name) ? 1 : 0);
   for (const r of stable) {
     if (!isNewerVersion(r.tag_name, current)) continue;
-    const name = `Xodus-Nexus-K-${r.tag_name.slice(1)}-x86_64.AppImage`;
-    const image = r.assets?.find(a => a.name === name);
+    const name = installerName(r.tag_name.slice(1));
+    const installer = r.assets?.find(a => a.name === name);
     const checksum = r.assets?.find(a => a.name === `${name}.sha512sum`);
-    if (!image || !checksum || !assetUrl(image.browser_download_url, r.tag_name, image.name) ||
+    if (!installer || !checksum || !assetUrl(installer.browser_download_url, r.tag_name, installer.name) ||
         !assetUrl(checksum.browser_download_url, r.tag_name, checksum.name) ||
-        !Number.isSafeInteger(image.size) || image.size < 64 || image.size > 1024 ** 3 ||
+        !Number.isSafeInteger(installer.size) || installer.size < 64 || installer.size > 1024 ** 3 ||
         !Number.isSafeInteger(checksum.size) || checksum.size < 1 || checksum.size > 4096) continue;
-    return { version: r.tag_name.slice(1), image, checksum, releaseUrl: `https://github.com/${REPO}/releases/tag/${r.tag_name}` };
+    return { version: r.tag_name.slice(1), installer, checksum, releaseUrl: `https://github.com/${REPO}/releases/tag/${r.tag_name}` };
   }
   return undefined;
 }
 
-interface Journal { target: string; backup: string; previousVersion: string; version: string }
+const runShell: RunInstaller = file => new Promise((resolve, reject) => {
+  execFile('/bin/sh', [file, '--no-launch'], { timeout: 600_000, maxBuffer: 1024 * 1024 }, (error, _stdout, stderr) => {
+    if (error) reject(new Error(stderr.trim().split('\n').pop() || 'The launcher installer failed. Your current launcher was kept.'));
+    else resolve();
+  });
+});
+
+/** previous: the "versions/<v>" link target that was current before the update, if any. */
+interface Journal { previous?: string; previousVersion: string; version: string }
 export class LauncherUpdater {
   readonly state: LauncherUpdate;
   targetPath?: string;
@@ -40,45 +55,27 @@ export class LauncherUpdater {
   private checking?: Promise<void>;
   private controller?: AbortController;
   cancel(): void { this.controller?.abort(); }
-  constructor(private version: string, private image: string | undefined, private userData: string,
+  constructor(private version: string, private enabled: boolean, private userData: string,
     private changed: () => void, private fetcher: typeof fetch = fetch,
-    // Where an update goes when the running AppImage cannot be replaced in place (same as scripts/install.sh).
-    private fallbackImage: string | null = path.join(os.homedir(), '.local', 'opt', 'xodus-nexus-k', 'Xodus-Nexus-K.AppImage')) {
+    private installRoot: string = defaultInstallRoot(), private runInstaller: RunInstaller = runShell) {
     this.state = { currentVersion: version, checking: false, canInstall: false };
   }
-  private async writableImage(): Promise<string> {
-    if (!this.image || !path.isAbsolute(this.image) || !this.image.endsWith('.AppImage')) throw new Error('In-app updates require a writable AppImage. Use the installer for this build.');
-    const target = await fs.realpath(this.image);
-    const stat = await fs.lstat(target);
-    if (!stat.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o022)) throw new Error('The AppImage must be a regular file owned and writable only by your user.');
-    await fs.access(target, constants.W_OK);
-    await fs.access(path.dirname(target), constants.W_OK);
-    return target;
-  }
-  /** The running AppImage when it is safely replaceable, otherwise the user-owned fallback location. */
-  private async installTarget(): Promise<{ target: string; fresh: boolean }> {
-    try { return { target: await this.writableImage(), fresh: false }; }
-    catch (error) {
-      if (!this.image || !this.fallbackImage || path.resolve(this.image) === this.fallbackImage) throw error;
-      const target = this.fallbackImage;
-      await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o755 });
-      const dir = await fs.lstat(path.dirname(target));
-      if (!dir.isDirectory() || dir.uid !== process.getuid?.() || (dir.mode & 0o022)) throw new Error(`${path.dirname(target)} must be a folder owned and writable only by your user.`);
-      try { await fs.lstat(target); } catch { return { target, fresh: true }; }
-      const stat = await fs.lstat(target);
-      if (!stat.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o022)) throw new Error(`${target} must be a regular file owned and writable only by your user.`);
-      return { target, fresh: false };
+  private get journalFile() { return path.join(this.userData, 'launcher-update.json'); }
+  private get current() { return path.join(this.installRoot, 'current'); }
+  private async safeRoot(): Promise<void> {
+    await fs.mkdir(this.installRoot, { recursive: true, mode: 0o755 });
+    const stat = await fs.lstat(this.installRoot);
+    if (!stat.isDirectory() || stat.uid !== process.getuid?.() || (stat.mode & 0o022)) {
+      throw new Error(`${this.installRoot} must be a folder owned and writable only by your user.`);
     }
   }
   async initialize(): Promise<void> {
-    try { this.targetPath = (await this.installTarget()).target; this.state.canInstall = true; } catch { this.state.canInstall = false; }
+    this.state.canInstall = this.enabled && process.platform === 'linux';
     try {
-      const j = JSON.parse(await fs.readFile(path.join(this.userData, 'launcher-update.json'), 'utf8')) as Journal;
-      if (j.target !== this.targetPath || path.dirname(j.backup) !== path.dirname(j.target) ||
-          !path.basename(j.backup).startsWith(path.basename(j.target) + '.nexus-backup-')) return;
-      const stat = await fs.lstat(j.backup);
-      if (!stat.isFile() || stat.uid !== process.getuid?.()) return;
-      this.journal = j; this.state.canRollback = true;
+      const j = JSON.parse(await fs.readFile(this.journalFile, 'utf8')) as Journal;
+      if (j.previous && /^versions\/\d+\.\d+\.\d+$/.test(j.previous) && (await fs.lstat(path.join(this.installRoot, j.previous))).isDirectory()) {
+        this.journal = j; this.state.canRollback = true;
+      }
     } catch { /* No previous in-app update. */ }
   }
   async check(): Promise<void> {
@@ -102,98 +99,65 @@ export class LauncherUpdater {
   }
   async install(): Promise<void> {
     if (this.state.updating || this.state.restartRequired) throw new Error('A launcher update is already pending.');
+    if (!this.state.canInstall) throw new Error('In-app updates need the installed Linux build. Download the installer from the release page.');
     if (!this.candidate) throw new Error('Check for a newer launcher release first.');
     const candidate = this.candidate;
-    const { target, fresh } = await this.installTarget();
-    const lockPath = `${target}.nexus-update.lock`;
-    let lock;
-    try { lock = await fs.open(lockPath, 'wx', 0o600); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      const stat = await fs.lstat(lockPath);
-      if (!stat.isFile() || stat.uid !== process.getuid?.()) throw new Error('Unsafe launcher update lock.');
-      const pid = Number(await fs.readFile(lockPath, 'utf8'));
-      if (!Number.isSafeInteger(pid) || pid < 1) throw new Error('Invalid launcher update lock.');
-      try { process.kill(pid, 0); throw new Error('Another launcher update is active.'); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
-      await fs.rm(lockPath); lock = await fs.open(lockPath, 'wx', 0o600);
-    }
-    await lock.writeFile(String(process.pid)); await lock.close();
-    const before = fresh ? undefined : await fs.stat(target);
-    const temporary = `${target}.nexus-update-${randomUUID()}`;
-    const backup = `${target}.nexus-backup-${randomUUID()}`;
-    const previousJournal = this.journal;
-    let replaced = false, backedUp = false;
+    await this.safeRoot();
+    await fs.mkdir(this.userData, { recursive: true });
+    const file = path.join(this.userData, `launcher-update-${randomUUID()}.sh`);
     this.controller = new AbortController();
     this.state.updating = true; this.state.error = undefined; this.state.progress = 0; this.state.phase = 'Downloading launcher update…'; this.changed();
     try {
       const checksumResponse = await this.fetcher(candidate.checksum.browser_download_url, { signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(15_000)]) });
       if (!checksumResponse.ok || candidate.checksum.size > 4096) throw new Error('Could not download the launcher checksum.');
-      const checksum = (await checksumResponse.text()).trim();
-      const match = checksum.match(/^([a-f0-9]{128})  ([A-Za-z0-9._-]+)$/i);
-      if (!match || match[2] !== candidate.image.name) throw new Error('Invalid launcher checksum file.');
-      const response = await this.fetcher(candidate.image.browser_download_url, { signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(600_000)]) });
-      if (!response.ok || !response.body) throw new Error('Could not download the launcher AppImage.');
-      const handle = await fs.open(temporary, 'wx', 0o700);
+      const match = (await checksumResponse.text()).trim().match(/^([a-f0-9]{128})  ([A-Za-z0-9._-]+)$/i);
+      if (!match || match[2] !== candidate.installer.name) throw new Error('Invalid launcher checksum file.');
+      const response = await this.fetcher(candidate.installer.browser_download_url, { signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(600_000)]) });
+      if (!response.ok || !response.body) throw new Error('Could not download the launcher installer.');
+      const handle = await fs.open(file, 'wx', 0o700);
       const hash = createHash('sha512'); let bytes = 0; let header = Buffer.alloc(0);
       try {
         for await (const chunk of response.body) {
           bytes += chunk.length;
-          if (bytes > candidate.image.size) throw new Error('Launcher download exceeded its published size.');
-          if (header.length < 64) header = Buffer.concat([header, chunk]).subarray(0, 64);
+          if (bytes > candidate.installer.size) throw new Error('Launcher download exceeded its published size.');
+          if (header.length < INSTALLER_MAGIC.length) header = Buffer.concat([header, chunk]).subarray(0, INSTALLER_MAGIC.length);
           hash.update(chunk); await handle.writeFile(chunk);
-          this.state.progress = Math.round(bytes / candidate.image.size * 100); this.changed();
+          this.state.progress = Math.round(bytes / candidate.installer.size * 100); this.changed();
         }
         await handle.sync();
       } finally { await handle.close(); }
-      if (bytes !== candidate.image.size || hash.digest('hex') !== match[1].toLowerCase()) throw new Error('Launcher SHA-512 verification failed. Your current launcher was kept.');
-      if (header.length < 64 || header.subarray(0, 4).toString('hex') !== '7f454c46' || header[4] !== 2 || header[5] !== 1 || header.readUInt16LE(18) !== 62 || header.subarray(8, 11).toString('hex') !== '414902') throw new Error('The update is not an x86_64 AppImage.');
+      if (bytes !== candidate.installer.size || hash.digest('hex') !== match[1].toLowerCase()) throw new Error('Launcher SHA-512 verification failed. Your current launcher was kept.');
+      if (header.toString('utf8') !== INSTALLER_MAGIC) throw new Error('The update is not a Xodus Nexus K installer.');
       this.controller.signal.throwIfAborted();
-      const current = await this.installTarget();
-      if (current.target !== target || current.fresh !== fresh) throw new Error('The installed launcher changed during download. Retry the update.');
-      if (before) {
-        const now = await fs.stat(target);
-        if (now.ino !== before.ino || now.size !== before.size || now.mtimeMs !== before.mtimeMs) throw new Error('The installed launcher changed during download. Retry the update.');
-      }
       this.state.phase = 'Installing verified launcher…'; this.changed();
-      if (!fresh) { await fs.copyFile(target, backup, constants.COPYFILE_EXCL); backedUp = true; }
-      await fs.chmod(temporary, 0o755);
-      await fs.rename(temporary, target); replaced = true;
-      if (fresh) await this.writeDesktopEntry(target).catch(() => {});
-      const j: Journal = { target, backup, previousVersion: this.version, version: candidate.version };
-      const journalFile = path.join(this.userData, 'launcher-update.json');
-      await fs.mkdir(this.userData, { recursive: true });
-      const journalTemp = `${journalFile}.${randomUUID()}`;
-      try { await fs.writeFile(journalTemp, JSON.stringify(j), { flag: 'wx', mode: 0o600 }); await fs.rename(journalTemp, journalFile); }
+      const previous = await fs.readlink(this.current).catch(() => undefined);
+      await this.runInstaller(file);
+      if (await fs.readlink(this.current) !== `versions/${candidate.version}`) throw new Error('The installer did not activate the new version.');
+      await fs.access(path.join(this.current, 'xodus-nexus'), constants.X_OK);
+      const j: Journal = { previous: previous && previous !== `versions/${candidate.version}` ? previous : undefined, previousVersion: this.version, version: candidate.version };
+      const journalTemp = `${this.journalFile}.${randomUUID()}`;
+      try { await fs.writeFile(journalTemp, JSON.stringify(j), { flag: 'wx', mode: 0o600 }); await fs.rename(journalTemp, this.journalFile); }
       finally { await fs.rm(journalTemp, { force: true }); }
-      this.journal = j; this.targetPath = target;
-      this.state.restartRequired = true; this.state.canRollback = true; this.state.phase = 'Update installed. Restart to use it.';
-      if (previousJournal?.backup) await fs.rm(previousJournal.backup, { force: true }).catch(() => {});
+      this.journal = j; this.targetPath = path.join(this.current, 'xodus-nexus');
+      this.state.restartRequired = true; this.state.canRollback = Boolean(j.previous);
+      this.state.phase = 'Update installed. Restart to use it.';
     } catch (error) {
-      if (replaced && backedUp) { await fs.rename(backup, target); backedUp = false; }
       this.state.error = (error as Error).message; throw error;
     } finally {
-      await fs.rm(temporary, { force: true });
-      if (backedUp && !this.state.restartRequired) await fs.rm(backup, { force: true });
+      await fs.rm(file, { force: true });
       this.state.updating = false; this.controller = undefined; this.changed();
-      await fs.rm(lockPath, { force: true });
     }
   }
-  /** Point the app menu at the fallback copy, unless the user already has an entry. */
-  private async writeDesktopEntry(target: string): Promise<void> {
-    const dir = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'applications');
-    const file = path.join(dir, 'xodus-nexus-k.desktop');
-    await fs.mkdir(dir, { recursive: true });
-    const quoted = `"${target.replace(/(["`$\\])/g, '\\$1')}"`;
-    await fs.writeFile(file, `[Desktop Entry]\nType=Application\nName=Xodus Nexus K\nComment=Microsoft Store and Game Pass PC games on Linux\nExec=${quoted} %U\nIcon=xodus-nexus-k\nTerminal=false\nCategories=Game;\nStartupWMClass=xodus-nexus-k\n`, { flag: 'wx', mode: 0o644 });
-  }
   async rollback(): Promise<void> {
-    if (this.state.updating || !this.journal) throw new Error('No launcher backup is available.');
-    if ((await this.installTarget()).target !== this.journal.target) throw new Error('The launcher location has changed.');
-    const stat = await fs.lstat(this.journal.backup);
-    if (!stat.isFile() || stat.uid !== process.getuid?.()) throw new Error('The launcher backup is unsafe.');
-    await fs.rename(this.journal.backup, this.journal.target);
-    await fs.rm(path.join(this.userData, 'launcher-update.json'), { force: true });
+    if (this.state.updating || !this.journal?.previous) throw new Error('No previous launcher version is available.');
+    await this.safeRoot();
+    const previous = path.join(this.installRoot, this.journal.previous);
+    await fs.access(path.join(previous, 'xodus-nexus'), constants.X_OK);
+    const link = `${this.current}.${randomUUID()}`;
+    await fs.symlink(this.journal.previous, link);
+    await fs.rename(link, this.current);
+    await fs.rm(this.journalFile, { force: true });
+    this.targetPath = path.join(this.current, 'xodus-nexus');
     this.state.canRollback = false; this.state.restartRequired = true; this.state.phase = 'Previous launcher restored. Restart to use it.';
     this.journal = undefined; this.changed();
   }

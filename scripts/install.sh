@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Xodus Nexus user installer.
+# Xodus Nexus K user installer.
 #
 # One-liner (once the repository is public):
 #   curl -fsSL https://raw.githubusercontent.com/BounciestSky152/xodus-nexus-k/main/scripts/install.sh | bash
@@ -8,13 +8,14 @@
 #   1. Installs system prerequisites with your package manager (skip with
 #      XODUS_NEXUS_SKIP_DEPS=1): backend sign-in and Electron runtime libraries.
 #      Rust/Cargo/protoc are not needed for the prebuilt backend.
-#   2. Downloads the latest Xodus Nexus AppImage from GitHub Releases.
-#   3. Installs it to ~/.local/opt/xodus-nexus-k, links it into ~/.local/bin
-#      and registers a desktop entry with the app icon.
+#   2. Downloads the latest Xodus-Nexus-K-<version>-x86_64.sh from GitHub
+#      Releases and verifies its SHA-512 checksum.
+#   3. Runs it: installs to ~/.local/opt/xodus-nexus-k, adds the xodus-nexus-k
+#      command and an app-menu entry.
 #
 # Environment overrides:
 #   XODUS_NEXUS_SKIP_DEPS=1       do not touch system packages
-#   XODUS_NEXUS_APPIMAGE=<file>   install a local AppImage instead of downloading
+#   XODUS_NEXUS_INSTALLER=<file>  run a local .sh installer instead of downloading
 set -euo pipefail
 
 REPO="BounciestSky152/xodus-nexus-k"
@@ -22,7 +23,7 @@ PREFIX="${XODUS_NEXUS_PREFIX:-$HOME/.local}"
 APP_DIR="$PREFIX/opt/xodus-nexus-k"
 BIN_DIR="$PREFIX/bin"
 DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-LOCAL_APPIMAGE="${XODUS_NEXUS_APPIMAGE:-}"
+LOCAL_INSTALLER="${XODUS_NEXUS_INSTALLER:-}"
 SKIP_DEPS="${XODUS_NEXUS_SKIP_DEPS:-0}"
 AS_INSTALLER=0
 [[ "${1:-}" == "--skip-deps" ]] && SKIP_DEPS=1
@@ -96,48 +97,29 @@ else
   esac
 fi
 
-# ------------------------------------------------------------------ AppImage
-mkdir -p "$APP_DIR" "$BIN_DIR" "$DESKTOP_DIR"
-target="$APP_DIR/Xodus-Nexus-K.AppImage"
-
-if [[ -n "$LOCAL_APPIMAGE" ]]; then
-  [[ -f "$LOCAL_APPIMAGE" ]] || die "XODUS_NEXUS_APPIMAGE points to a missing file: $LOCAL_APPIMAGE"
-  log "Installing local AppImage: $LOCAL_APPIMAGE"
-  install -m 0755 "$LOCAL_APPIMAGE" "$target"
+# ------------------------------------------------------------------ Installer
+# Releases ship a self-extracting Xodus-Nexus-K-<version>-x86_64.sh that installs
+# to ~/.local/opt/xodus-nexus-k, the xodus-nexus-k command and the app-menu entry.
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+if [[ -n "$LOCAL_INSTALLER" ]]; then
+  [[ -f "$LOCAL_INSTALLER" ]] || die "XODUS_NEXUS_INSTALLER points to a missing file: $LOCAL_INSTALLER"
+  installer="$LOCAL_INSTALLER"
 else
   log "Finding the latest release…"
   release_json="$(curl -fsSL --max-time 30 "https://api.github.com/repos/$REPO/releases/latest" \
-    || die "Could not reach GitHub. Check your connection, or download the AppImage manually from https://github.com/$REPO/releases")"
+    || die "Could not reach GitHub. Check your connection, or download the installer from https://github.com/$REPO/releases")"
   download_url="$(printf '%s\n' "$release_json" \
-    | grep -o '"browser_download_url": *"[^"]*x86_64\.AppImage"' \
+    | grep -o '"browser_download_url": *"[^"]*x86_64\.sh"' \
     | head -n1 | sed 's/.*"\(https[^"]*\)".*/\1/')"
-  [[ -n "$download_url" ]] || die "No AppImage found in the latest release. Publish a release first (npm run dist), or set XODUS_NEXUS_APPIMAGE=<file>."
+  [[ -n "$download_url" ]] || die "No installer found in the latest release."
+  installer="$work/$(basename "$download_url")"
   log "Downloading $(basename "$download_url")…"
-  curl -fSL --retry 3 --max-time 600 -o "$target.part" "$download_url"
-  chmod 0755 "$target.part"
-  mv "$target.part" "$target"
+  curl -fSL --retry 3 --max-time 600 -o "$installer" "$download_url"
+  curl -fsSL --retry 3 --max-time 30 -o "$installer.sha512sum" "$download_url.sha512sum"
+  (cd "$work" && sha512sum -c "$(basename "$installer").sha512sum" >/dev/null) || die "Checksum verification failed."
 fi
-
-log "Installing application files…"
-if [[ -f "$APP_DIR/icon.png" ]]; then rm -f "$APP_DIR/icon.png"; fi
-curl -fsSL --max-time 30 -o "$APP_DIR/icon.png" \
-  "https://raw.githubusercontent.com/$REPO/main/assets/icon.png" \
-  || warn "Could not download the icon; the desktop entry will use a generic icon."
-
-ln -sf "$target" "$BIN_DIR/xodus-nexus-k"
-
-cat > "$DESKTOP_DIR/xodus-nexus-k.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=Xodus Nexus K
-Comment=Open-source Xbox-inspired game launcher
-Exec=$BIN_DIR/xodus-nexus-k %U
-Icon=$APP_DIR/icon.png
-Terminal=false
-Categories=Game;
-StartupWMClass=xodus-nexus-k
-EOF
-command -v update-desktop-database >/dev/null && update-desktop-database "$DESKTOP_DIR" || true
+sh "$installer" --no-launch
 
 case ":$PATH:" in
   *":$BIN_DIR:"*) : ;;

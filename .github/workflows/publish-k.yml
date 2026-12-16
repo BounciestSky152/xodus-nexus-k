@@ -1,12 +1,18 @@
 name: Publish Nexus K release
 
 # Bumping "version" in package.json on main publishes v<version> with the
-# AppImage and its .sha512sum, which Settings > Check for updates installs.
+# self-extracting Xodus-Nexus-K-<version>-x86_64.sh and its .sha512sum, which
+# Settings > Check for updates installs.
 on:
   push:
     branches: [main]
     paths: [package.json]
   workflow_dispatch:
+    inputs:
+      replace:
+        description: 'Replace the existing release for the current version'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,10 +30,11 @@ jobs:
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
+          REPLACE: ${{ inputs.replace }}
         run: |
           version=$(node -p "require('./package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if gh release view "v$version" >/dev/null 2>&1; then
+          if gh release view "v$version" >/dev/null 2>&1 && [ "$REPLACE" != true ]; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "Release v$version already exists; nothing to publish."
           fi
@@ -36,14 +43,15 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Build the AppImage
+      - name: Build the installer
         if: steps.version.outputs.exists != 'true'
         run: |
           npm ci
           npm run typecheck
           npx vite build
           npx tsc -p tsconfig.electron.json
-          npx electron-builder --linux AppImage --publish never
+          npx electron-builder --linux dir --publish never
+          node scripts/make-sh-installer.mjs
       - name: Publish the release
         if: steps.version.outputs.exists != 'true'
         env:
@@ -51,9 +59,11 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           cd release
-          image="Xodus-Nexus-K-$VERSION-x86_64.AppImage"
-          test -f "$image"
-          sha512sum "$image" > "$image.sha512sum"
-          gh release create "v$VERSION" "$image" "$image.sha512sum" \
+          installer="Xodus-Nexus-K-$VERSION-x86_64.sh"
+          test -f "$installer" && test -f "$installer.sha512sum"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release delete "v$VERSION" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          fi
+          gh release create "v$VERSION" "$installer" "$installer.sha512sum" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Xodus Nexus K $VERSION" --generate-notes

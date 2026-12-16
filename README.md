@@ -49,33 +49,39 @@ and adds the changes below.
 
 ## Install
 
-Run the installer. It downloads the latest AppImage from this repository's
-[releases](https://github.com/BounciestSky152/xodus-nexus-k/releases), adds
-Xodus Nexus K to your app menu and creates the `xodus-nexus-k` command:
+Download `Xodus-Nexus-K-<version>-x86_64.sh` from the
+[releases page](https://github.com/BounciestSky152/xodus-nexus-k/releases) and run it:
+
+```sh
+sh Xodus-Nexus-K-*-x86_64.sh
+```
+
+It installs to `~/.local/opt/xodus-nexus-k`, adds Xodus Nexus K to your app menu
+and creates the `xodus-nexus-k` command. No AppImage or FUSE needed, and no root.
+
+Or let the install script find the latest release, verify it and install it:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/BounciestSky152/xodus-nexus-k/main/scripts/install.sh | bash
 ```
 
-Or download `Xodus-Nexus-K-<version>-x86_64.AppImage` from the releases page,
-make it executable and open it.
-
 ### Updates
 
-Open **Settings** and choose **Check for updates**. Nexus K downloads the new
-AppImage, verifies its checksum and asks you to restart. No rebuilding needed.
+Open **Settings** and choose **Check for updates**. Nexus K downloads the next
+installer, verifies its checksum, installs it and asks you to restart. The
+previous version is kept, so you can roll back from Settings.
 
 Every version bump on `main` publishes a release automatically.
 
 ### Build from source
 
-You need x86_64 Linux, Git and Node.js 22.
+You need x86_64 Linux, Git, xz and Node.js 22.
 
 ```sh
 git clone https://github.com/BounciestSky152/xodus-nexus-k.git
 cd xodus-nexus-k
 npm ci
-npm run dist
+npm run dist        # writes release/Xodus-Nexus-K-<version>-x86_64.sh
 ```
 
 ## First start
