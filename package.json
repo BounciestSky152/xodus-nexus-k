@@ -19,22 +19,22 @@
     "pack": "npm run build && electron-builder --linux dir --publish never"
   },
   "dependencies": {
-    "lucide-react": "^0.468.0",
+    "lucide-react": "^0.577.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
-    "@types/react": "^18.3.18",
-    "@types/react-dom": "^18.3.5",
-    "@vitejs/plugin-react": "^4.3.4",
-    "concurrently": "^9.1.2",
-    "electron": "44.8.0",
-    "electron-builder": "^25.1.8",
-    "typescript": "^5.7.2",
-    "vite": "^6.0.7",
-    "vitest": "^2.1.8",
-    "wait-on": "^8.0.1"
+    "@types/node": "^22.20.8",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "electron": "^45.8.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "wait-on": "^9.5.1"
   },
   "build": {
     "appId": "org.xodusgaming.nexus.k",
@@ -52,7 +52,12 @@
       "package.json",
       "LICENSE"
     ],
-    "extraResources": [{ "from": "assets/fonts", "to": "fonts" }],
+    "extraResources": [
+      {
+        "from": "assets/fonts",
+        "to": "fonts"
+      }
+    ],
     "afterPack": "scripts/launcher-fonts-after-pack.cjs",
     "linux": {
       "category": "Game",
