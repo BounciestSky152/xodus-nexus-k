@@ -776,7 +776,12 @@ async function prepareGameLaunch(id: string): Promise<void> {
   if (await unbridgedCloudSaveRuntime(wine)) {
     throw new Error('The active runtime has cloud saves without the required service bridge. Update the active runtime in Settings.');
   }
-  const args = gameLaunchArguments(inspected, wine, store.settings.market, backend.current.linuxRunPatch);
+  // A launch right after startup (or from a shortcut) can run before the first backend refresh.
+  const backendPatch = backend.current.linuxRunPatch ?? (await backend.refresh()).linuxRunPatch;
+  if (!backendPatch && backend.current.source === 'external') {
+    throw new Error('Play needs the Nexus backend, not the external Xodus build. Install the Nexus backend in Settings → Xodus backend.');
+  }
+  const args = gameLaunchArguments(inspected, wine, store.settings.market, backendPatch);
   const operationId = `game-${id}`;
   const dataRoot = path.dirname(store.settings.runtimeRoot);
   const logDirectory = path.join(dataRoot, 'logs');
