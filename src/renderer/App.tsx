@@ -3,7 +3,7 @@ import {
   ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound,
   Clock3, Cog, Download, FolderOpen, Gamepad2, Github, HardDrive, Home, Library,
   LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, Rocket, Search, Settings2,
-  Store, Sun, Moon, Terminal, Trash2, X,
+  Store, Sun, Moon, Palette, Tag, Sparkles, Terminal, Trash2, X,
 } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { estimateTimeRemaining } from '../shared/utils';
@@ -13,6 +13,7 @@ import { defaultLaunchTools, normalizeLaunchTools } from '../shared/launch-tools
 import type { GameLaunchTools } from '../shared/types';
 import { PackageInstallProvider, usePackageInstall } from './PackageInstall';
 import { defaultLibraryFilters, loadLibraryFilters, saveLibraryFilters, type LibraryFilters } from './library-preferences';
+import { defaultTheme, isLight, readTheme, saveTheme, themeAccents, themeModes, type ThemePreference } from './theme';
 import { InstallQueueShortcut } from './InstallQueueShortcut';
 import { GamepadNavigation } from './GamepadNavigation';
 import { ConfirmationProvider, useConfirmation } from './Confirmation';
@@ -91,19 +92,29 @@ function AccountAvatar({ auth, large = false }: { auth: AppSnapshot['auth']; lar
   </div>;
 }
 
-const themeKey = 'xodus-nexus.theme';
-export function applySavedTheme() {
-  try { if (localStorage.getItem(themeKey) === 'light') document.documentElement.dataset.theme = 'light'; } catch { /* Dark by default. */ }
+export { applySavedTheme } from './theme';
+
+function useTheme(): [ThemePreference, (theme: ThemePreference) => void] {
+  const [theme, setTheme] = useState<ThemePreference>(() => typeof window === 'undefined' ? defaultTheme : readTheme());
+  useEffect(() => { const sync = () => setTheme(readTheme()); window.addEventListener('xodus-theme', sync); return () => window.removeEventListener('xodus-theme', sync); }, []);
+  return [theme, saveTheme];
 }
 
 function ThemeToggle() {
-  const [light, setLight] = useState(() => typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light');
-  function toggle() {
-    const next = !light; setLight(next);
-    if (next) document.documentElement.dataset.theme = 'light'; else delete document.documentElement.dataset.theme;
-    try { localStorage.setItem(themeKey, next ? 'light' : 'dark'); } catch { /* Applies for this session only. */ }
-  }
-  return <button title={light ? 'Dark mode' : 'Light mode'} aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'} onClick={toggle}>{light ? <Moon /> : <Sun />}</button>;
+  const [theme, save] = useTheme();
+  const light = typeof window !== 'undefined' && isLight(theme.mode);
+  return <button title={light ? 'Dark mode' : 'Light mode'} aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'} onClick={() => save({ ...theme, mode: light ? 'dark' : 'light' })}>{light ? <Moon /> : <Sun />}</button>;
+}
+
+export function AppearanceSettings() {
+  const [theme, save] = useTheme();
+  return <section className="settings-card compact appearance-card">
+    <div className="settings-heading"><div className="settings-icon"><Palette /></div><div><h2>Appearance</h2><p>Choose the launcher theme and accent color. Saved on this device.</p></div></div>
+    <FilterPills label="Theme" value={theme.mode} options={themeModes} change={mode => save({ ...theme, mode })} />
+    <div className="accent-swatches" role="radiogroup" aria-label="Accent color">{themeAccents.map(([accent, label, color]) =>
+      <button key={accent} role="radio" aria-checked={theme.accent === accent} className={theme.accent === accent ? 'active' : ''} title={label}
+        style={{ '--swatch': color } as React.CSSProperties} onClick={() => save({ ...theme, accent })}><i />{label}</button>)}</div>
+  </section>;
 }
 
 export function TopStatus({ data, go }: { data: AppSnapshot; go: (page: Page) => void }) {
@@ -245,6 +256,20 @@ export function sortCatalogProducts(products: CatalogProduct[], sort: StoreSort)
 
 const passName = (product: CatalogProduct) => product.gamePassTier ? gamePassTierLabels[product.gamePassTier] : product.includedWith;
 
+export type StoreShelf = 'all' | 'gamepass' | 'free' | 'ready';
+const storeShelves: [StoreShelf, string][] = [['all', 'All'], ['gamepass', 'Game Pass'], ['free', 'Free'], ['ready', 'Ready to install']];
+const isFree = (product: CatalogProduct) => /^(free|\$?0([.,]0+)?)$/i.test(product.purchasePrice?.trim() ?? '');
+export function storeShelf(products: CatalogProduct[], shelf: StoreShelf): CatalogProduct[] {
+  if (shelf === 'gamepass') return products.filter(product => passName(product));
+  if (shelf === 'free') return products.filter(isFree);
+  if (shelf === 'ready') return products.filter(product => product.installability === 'supported');
+  return products;
+}
+
+export function StorePrice({ product }: { product: CatalogProduct }) {
+  return <span className="store-price">{passName(product) ? <b className="pass-tag">{passName(product)}</b> : null}<b className={isFree(product) ? 'free' : ''}>{isFree(product) ? 'Free' : product.purchasePrice ?? 'See price'}</b></span>;
+}
+
 export function StoreProductCard({ product, selected, disabled, label, select, install }: {
   product: CatalogProduct; selected: boolean; disabled: boolean; label: string;
   select: (product: CatalogProduct) => void; install: (product: CatalogProduct) => void;
@@ -254,7 +279,8 @@ export function StoreProductCard({ product, selected, disabled, label, select, i
       onFocus={() => select(product)} onClick={() => select(product)}>
       {product.posterUrl ? <img src={product.posterUrl} alt={`${product.title} cover`} /> : <div className="catalog-cover-placeholder"><Gamepad2 /></div>}
       <span className={`catalog-support ${product.installability}`}>{product.installability === 'supported' ? 'PC' : product.installability === 'unknown' ? '?' : 'Unsupported'}</span>
-      <div><GameTitle title={product.title} /><small>{product.publisher ?? product.productId}</small><span>{product.purchasePrice ?? 'Price unavailable'}{passName(product) ? ` · ${passName(product)}` : ''}</span></div>
+      {passName(product) ? <span className="catalog-pass-ribbon">Game Pass</span> : null}
+      <div><GameTitle title={product.title} /><small>{product.publisher ?? product.productId}</small><StorePrice product={product} /></div>
     </button>
     <button className="catalog-card-install" data-gamepad-skip data-gamepad-card-action disabled={disabled} onClick={() => install(product)}>
       {label === 'Preparing…' ? <LoaderCircle className="spin" /> : label === 'Installed' ? <Check /> : <Download />}{label}
@@ -270,6 +296,7 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange }: {
   const [featured, setFeatured] = useState<CatalogSearchResult>();
   const [featuredLoading, setFeaturedLoading] = useState(true);
   const [featuredError, setFeaturedError] = useState<string>();
+  const [shelf, setShelf] = useState<StoreShelf>('all');
   const [selected, setSelected] = useState<CatalogProduct>();
   const [loadingMore, setLoadingMore] = useState(false);
   const [manualProductId, setManualProductId] = useState('');
@@ -351,7 +378,9 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange }: {
   })}</div>;
   return <main className="page store-page">
     <header className="page-header"><div><h1>Store</h1></div><span className="catalog-source"><StatusDot />Microsoft Store</span></header>
-    {!catalog ? <section className="featured-catalog"><SectionTitle title="Featured" />{featuredLoading ? <div className="catalog-loading"><LoaderCircle className="spin" /><span>Loading live Store collection…</span></div> : featured?.products.length ? <><div className="featured-rail">{featured.products.slice(0, 3).map((product) => <button className="featured-tile" key={product.productId} onClick={() => selectProduct(product)}>{product.heroUrl || product.posterUrl ? <img src={product.heroUrl ?? product.posterUrl} alt="" /> : <div className="featured-tile-placeholder"><Gamepad2 /></div>}<span className="featured-tile-copy"><GameTitle title={product.title} /><small>{product.publisher ?? 'Microsoft Store'} · {product.installability === 'supported' ? 'PC package verified' : 'Check package support'}</small></span></button>)}</div><SectionTitle title="Trending PC games" />{productGrid(featured.products.slice(3))}</> : <div className="catalog-empty"><Store /><h2>Featured games are temporarily unavailable</h2><p>{featuredError ?? 'Search still works with live Microsoft Store data.'}</p></div>}</section> : null}
+    {!catalog ? <section className="featured-catalog">{featuredLoading ? <div className="catalog-loading"><LoaderCircle className="spin" /><span>Loading live Store collection…</span></div> : featured?.products.length ? <>
+      <div className="featured-rail">{featured.products.slice(0, 5).map((product, index) => <button className={`featured-tile ${index === 0 ? 'spotlight-tile' : ''}`} key={product.productId} onClick={() => selectProduct(product)}>{product.heroUrl || product.posterUrl ? <img src={product.heroUrl ?? product.posterUrl} alt="" /> : <div className="featured-tile-placeholder"><Gamepad2 /></div>}<span className="featured-tile-copy">{index === 0 ? <span className="overline"><Sparkles />Spotlight</span> : null}<GameTitle title={product.title} /><small>{product.publisher ?? 'Microsoft Store'}</small><span className="price-row"><StorePrice product={product} />{index === 0 ? <span className="store-cta">View game</span> : null}</span></span></button>)}</div>
+      <SectionTitle title="Trending PC games"><FilterPills label="Show" value={shelf} change={setShelf} options={storeShelves} /></SectionTitle>{productGrid(storeShelf(featured.products.slice(5), shelf))}{storeShelf(featured.products.slice(5), shelf).length === 0 ? <div className="empty-state compact"><div><Tag /></div><h2>Nothing here right now</h2><p>Try another shelf or search the Store.</p></div> : null}</> : <div className="catalog-empty"><Store /><h2>Featured games are temporarily unavailable</h2><p>{featuredError ?? 'Search still works with live Microsoft Store data.'}</p></div>}</section> : null}
 
     {selected ? <section className={`catalog-selection ${selected.heroUrl ? 'has-art' : ''}`} style={selected.heroUrl ? { '--catalog-hero': `url(${selected.heroUrl})` } as React.CSSProperties : undefined}>
       <div className="catalog-selection-copy"><span className="overline">SELECTED PRODUCT</span><h2>{selected.title}</h2><div className="catalog-badges">{selected.purchasePrice ? <span>{selected.purchasePrice}</span> : null}{passName(selected) ? <span className="pass">Available with {passName(selected)}</span> : null}<span className={selected.installability}>{selected.installability === 'supported' ? 'PC MSIXVC verified' : selected.installability}</span></div><p>{selected.description}</p><small>{selected.publisher ?? 'Publisher unavailable'} · Store ID {selected.productId}{selected.installProductId ? ` · Package ID ${selected.installProductId}` : ''}</small></div>
@@ -931,6 +960,8 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
       <div className="button-row"><button className="primary" disabled={!caps.login || data.auth.running} onClick={() => invoke('login', () => window.launcher.login(), 'Xodus sign-in completed.')}>{data.auth.running ? <LoaderCircle className="spin" /> : <LogIn />}{data.auth.stored ? 'Sign in again' : 'Sign in with Xodus'}</button><button className="secondary" disabled={!caps.logout || data.auth.running || data.auth.stored === false} onClick={() => invoke('logout', () => window.launcher.logout(), 'Stored Xodus user credentials were removed.')}>Sign out</button><button className="secondary" disabled={!caps.account || data.auth.running} onClick={() => invoke('account', () => window.launcher.refreshAccount())}><RefreshCw />Refresh status</button></div>
       <PasskeySignInNotice />
     </section>
+
+    <AppearanceSettings />
 
     <section className="settings-card">
       <div className="settings-heading"><div className="settings-icon"><Terminal /></div><div><h2>Xodus backend</h2><p>{data.backend.version ? `Nexus backend ${data.backend.version}` : data.backend.available ? `Backend CLI ${data.backend.capabilities.version ?? 'unknown version'}` : 'Install the prebuilt Nexus backend'}</p></div><span className={`status-label ${data.backend.available ? 'ready' : 'off'}`}><StatusDot tone={data.backend.available ? 'green' : 'red'} />{data.backend.available ? 'VALIDATED' : 'OFFLINE'}</span></div>

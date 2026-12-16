@@ -4,121 +4,121 @@
 
 # Xodus Nexus K
 
-Your Microsoft Store PC games, on Linux.
+**A console-style launcher for your Microsoft Store and Game Pass PC games on Linux.**
 
 [![CI](https://github.com/BounciestSky152/xodus-nexus-k/actions/workflows/ci.yml/badge.svg)](https://github.com/BounciestSky152/xodus-nexus-k/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-
-</div>
-
-> [!CAUTION]
-> **Xodus Nexus is an independent, unofficial project built on Xodus. It is not an official project or release from the upstream Xodus developers.**
->
-> Xodus Nexus K is a fork of [Xodus Nexus](https://github.com/domsvoboda/xodus-nexus) with its own changes, such as Game Pass tier sorting.
->
-> Please report issues with this fork in the [Xodus Nexus K repository](https://github.com/BounciestSky152/xodus-nexus-k/issues), not in the upstream Xodus issue tracker or support channels.
->
-> Nexus includes its own changes, so a problem in Nexus does not necessarily indicate a problem in upstream Xodus.
-
-An Xbox-inspired launcher built on [Xodus](https://github.com/xodus-gaming/xodus),
-using our patched Nexus backend and Nexus runtime.
-Browse the Store, install games you own or can access through a subscription,
-and play with one shared runtime. Xbox sign-in and cloud saves are available
-for supported games.
 
 ![Xodus Nexus K library](docs/screenshots/launcher.png)
 
 *Preview with sample account data.*
 
+</div>
+
+Xodus Nexus K is my personal fork of [Xodus Nexus](https://github.com/domsvoboda/xodus-nexus),
+which is built on [Xodus](https://github.com/xodus-gaming/xodus). It keeps everything
+Nexus does (sign in with your Microsoft account, browse the Store, install the games
+you own or get through Game Pass, and play them with one shared Proton-based runtime)
+and adds the changes below.
+
+> [!NOTE]
+> This is an unofficial fork. It is not made by, or supported by, the Xodus or
+> Xodus Nexus developers, and it is not affiliated with Microsoft or Xbox.
+> Please report problems [here](https://github.com/BounciestSky152/xodus-nexus-k/issues),
+> not upstream.
+
+## What's different in K
+
+- **Game Pass tier sorting.** Sort My Library or Store results by the cheapest
+  Game Pass plan that includes a game on PC (Essential, Premium, PC, Ultimate).
+  Store cards name the tier.
+- **A Store that feels like a store.** A spotlight banner, price and Game Pass
+  tags on every game, and quick shelves for Game Pass, free and ready-to-install games.
+- **Xbox-style library filters.** Access and play state are clickable rows
+  instead of dropdowns.
+- **Themes.** Dark, light or match your system, with a choice of accent colors,
+  in **Settings → Appearance** or from the sun/moon button at the top.
+- **Livelier interface.** Smoother page transitions, card hover effects and status
+  animations, with reduced-motion support.
+- **Scales with your screen.** The interface grows with the window resolution, so
+  it stays readable on 1440p, 4K and TVs.
+- **Newer backend source.** The backend is built from newer upstream Xodus with
+  Rust 1.100 and an updated binrw.
+- **Its own app identity.** Installs next to the original Xodus Nexus instead of
+  replacing it, and checks this repository for launcher updates.
+
 ## Install
 
-This fork is currently working on publishing releases. Build its AppImage from source on x86_64
-Linux with Node.js 22 and Git:
+Releases are not published yet, so build the AppImage yourself. You need x86_64
+Linux, Git and Node.js 22.
 
 ```sh
 git clone https://github.com/BounciestSky152/xodus-nexus-k.git
 cd xodus-nexus-k
 npm ci
 npm run dist
+chmod +x release/Xodus-Nexus-K-*-x86_64.AppImage
+./release/Xodus-Nexus-K-*-x86_64.AppImage
 ```
 
-Then make `release/Xodus-Nexus-K-*-x86_64.AppImage` executable and open it.
-Launcher updates check this fork's [releases](https://github.com/BounciestSky152/xodus-nexus-k/releases),
-so none are offered until it publishes one. The AppImage from the original
-[Xodus Nexus releases](https://github.com/domsvoboda/xodus-nexus/releases) does not
-include this fork's changes.
+To update later, run `git pull` and `npm ci` in the same folder, then build again.
 
-In **Settings**, install the **Nexus backend** and **Nexus runtime**, then sign in
-with your Microsoft account. A valid game purchase or subscription is required.
+## First start
 
-If passkey sign-in gets stuck, choose **Continue in browser** in the sign-in
-window. This option requires Google Chrome, either a native installation or the
-Flatpak version available through Discover. Other browsers are not supported.
+1. Open **Settings** and install the **Nexus backend** and the **Nexus runtime**.
+2. Sign in with your Microsoft account. You need a purchase or a Game Pass
+   subscription for the games you want to play.
+3. Find a game in **Store** or **My Library** and install it.
 
-[Setup guide and SteamOS requirements](https://github.com/domsvoboda/xodus-nexus/wiki/Getting-started)
+Your sign-in is kept in the system keyring (KDE Wallet or GNOME Keyring), which
+must be enabled and unlocked. The first-run wizard can check it for you.
 
-## Use
+## Features
 
-- **My Library** combines owned, Game Pass and installed games, with Access, Play state and title filters.
-- Open a game for its description, categories, screenshot gallery and available Xbox achievements, time played and last activity. Xbox data depends on the account and game.
-- **Store** lets you browse and install supported PC games.
-- Sort My Library or Store search results by **Game Pass tier** to order games by the cheapest plan that includes them on PC.
-- **Manage content** installs licensed add-ons and campaign packages.
-- **Install Queue** downloads games one at a time and lets you add more while downloading or playing another game. Pause and resume are supported, including manual resume after restarting the launcher.
-- Cancelling a new installation can keep or delete its partial files. Existing games, updates and DLC keep their files.
-- Right-click an installed game for settings, VC++ prerequisites, shortcuts or removal.
-- Removing a game can keep its files or permanently delete its installation folder without using Trash. Saves inside that folder are deleted too; saves elsewhere are not affected.
-- Game settings offer an optional **DualSense compatibility mode** if a standard DualSense is not detected. It applies only to that game and may disable advanced haptics and adaptive triggers.
-- Choose **Add to Steam** in the game menu, or **Add Nexus to Steam** in Settings, to create a Non-Steam shortcut with available artwork. Steam can stay running, including in Game Mode. Requires native Linux Steam; Flatpak Steam is not yet supported.
-- Update the launcher, backend and runtime in **Settings**.
-- **Settings → Downloads** sets a combined game download speed limit in MiB/s (0 means unlimited). A supporting Nexus backend is required; saving the limit also applies it to active downloads.
-- For account, library or installation errors, use **Settings → Xodus backend → Open backend diagnostic log**. The local log contains safe error codes and operation results, not credentials. Review it before sharing.
+- **My Library** shows owned, Game Pass and installed games, with filters, search
+  and sorting.
+- **Game pages** show descriptions, screenshots, achievements and play time.
+- **Install Queue** downloads one game at a time, with pause and resume, and an
+  optional speed limit in **Settings → Downloads**.
+- **Manage content** installs add-ons and extra packages you own.
+- **Add to Steam** creates a Non-Steam shortcut with artwork. Works in Game Mode
+  with native Linux Steam.
+- **Controller navigation**: D-pad or left stick to move, A to select, B to go
+  back, X for a game's menu, LB/RB to switch pages.
+- **DualSense compatibility mode** per game, for controllers that are not detected
+  normally.
+- Launcher, backend and runtime updates from **Settings**.
 
-The system keyring (KDE Wallet or GNOME Keyring) stores your Microsoft sign-in
-credentials so you do not need to sign in each time. It must be enabled and
-unlocked, with Secret Service support. The first-run wizard and account Settings can check
-the service and start an installed provider (`busctl` is needed for these checks).
-On KDE, enable the wallet in **System Settings → KDE Wallet** if it was disabled.
-Complete wallet setup and unlock it in Desktop Mode before using Steam Game Mode,
-where password prompts may not be visible. Keep the wallet password enabled;
-Nexus does not change passwords, reset credentials or install a provider.
+## Troubleshooting
 
-Experimental gamepad navigation supports standard-mapped controllers: D-pad or
-left stick to move, A to select, B to go back, X for a game's menu, LB/RB to
-switch pages and the right stick to scroll. Mouse, touch and keyboard controls
-remain available. Moving through library games selects them; A opens a game page
-and B returns to its card. B closes an open menu or screenshot gallery first;
-LB/RB changes screenshots inside the gallery. Home, My Library and Store
-switch on controller focus. Recent games, Settings, Install Queue and action
-buttons still require A. Up from the first library row reaches filters and search;
-Down returns to the games. Directional navigation scrolls the selected card into view.
-Use Steam + X for the on-screen keyboard in Game Mode;
-system file pickers and sign-in windows may still need mouse or touch input.
-
-[Documentation](https://github.com/domsvoboda/xodus-nexus/wiki) ·
-[Report an issue](https://github.com/BounciestSky152/xodus-nexus-k/issues)
+- **Sign-in asks for a passkey (face, fingerprint, PIN or security key).** That is
+  Microsoft's own sign-in. Choose another sign-in option on that page, or use
+  **Continue in browser** in the sign-in window. That option currently needs
+  Google Chrome (native or Flatpak).
+- **Account, library or install errors.** Open **Settings → Xodus backend → Open
+  backend diagnostic log**. It contains error codes and results, not passwords.
+  Review it before sharing it in an issue.
+- **Keyring problems on KDE.** Enable the wallet in **System Settings → KDE
+  Wallet** and unlock it in Desktop Mode before using Steam Game Mode.
 
 ## How it works
 
-| Component | Role |
+| Part | What it does |
 | --- | --- |
-| Xodus Nexus | Store browsing, library, installation queue and launch controls. |
-| Nexus backend | Patched build of [Xodus](https://github.com/xodus-gaming/xodus) for account sign-in, license checks, package downloads and launch preparation. |
-| Nexus runtime | Built on [Xodus Proton](https://github.com/xodus-gaming/Proton) and [Xodus XGameRuntime](https://github.com/xodus-gaming/xgameruntime), with additional Nexus compatibility patches. |
+| Xodus Nexus K | This app: Store, library, install queue and launching. |
+| Nexus backend | A patched build of [Xodus](https://github.com/xodus-gaming/xodus) that handles sign-in, licenses, downloads and launch preparation. |
+| Nexus runtime | Built on [Xodus Proton](https://github.com/xodus-gaming/Proton) and [Xodus XGameRuntime](https://github.com/xodus-gaming/xgameruntime). Every game shares it. |
 
-Every game uses the same launch path and shared runtime.
+The backend and runtime are currently downloaded from the original Xodus Nexus
+releases. [scripts/BACKEND.md](scripts/BACKEND.md) explains how to build the
+backend from this fork's patches.
 
-## Screenshots
+## Credits and license
 
-[Library](docs/screenshots/demo-library.png) ·
-[Store](docs/screenshots/demo-store.png) ·
-[Install queue](docs/screenshots/demo-downloads.png) ·
-[Settings](docs/screenshots/demo-settings.png)
+Thanks to the [Xodus](https://github.com/xodus-gaming) developers and to
+[Xodus Nexus](https://github.com/domsvoboda/xodus-nexus), which this fork is based on.
 
-Independent project, not affiliated with Microsoft or Xbox. A valid game license
-is required. Launcher: [MIT license](LICENSE). The separate Xodus backend retains
-its upstream GPLv3 license and ships with corresponding source.
-The Nexus runtime includes [FFmpeg](https://ffmpeg.org/) shared libraries under
-LGPL 2.1 or later; its corresponding pinned source and build recipe accompany
-each runtime release.
-[Contributing](CONTRIBUTING.md)
+The launcher is under the [MIT license](LICENSE). The Xodus backend keeps its
+upstream GPLv3 license and ships with its source. The Nexus runtime includes
+[FFmpeg](https://ffmpeg.org/) libraries under LGPL 2.1 or later. A valid game
+license is required to play. See [CONTRIBUTING.md](CONTRIBUTING.md) to help out.

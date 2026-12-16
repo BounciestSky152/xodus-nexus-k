@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { sortCatalogProducts, StoreProductCard } from './App';
+import { sortCatalogProducts, StoreProductCard, storeShelf } from './App';
 import type { CatalogProduct, GamePassTier } from '../shared/types';
 
 const product = (title: string, gamePassTier?: GamePassTier, includedWith?: string): CatalogProduct => ({
@@ -24,7 +24,16 @@ it('ranks Store pass games without a known PC tier after tiered games but ahead 
 
 it('names the lowest Game Pass tier on Store cards, falling back to the Store pass name', () => {
   const card = (value: CatalogProduct) => renderToStaticMarkup(<StoreProductCard product={{ ...value, purchasePrice: '$29.99' }} selected={false} disabled={false} label="Install" select={() => {}} install={() => {}} />);
-  expect(card(product('Tiered', 'pc', 'Xbox Game Pass'))).toContain('<span>$29.99 · PC Game Pass</span>');
-  expect(card(product('Untiered', undefined, 'Xbox Game Pass'))).toContain('<span>$29.99 · Xbox Game Pass</span>');
-  expect(card(product('Retail only'))).toContain('<span>$29.99</span>');
+  expect(card(product('Tiered', 'pc', 'Xbox Game Pass'))).toContain('<b class="pass-tag">PC Game Pass</b><b class="">$29.99</b>');
+  expect(card(product('Untiered', undefined, 'Xbox Game Pass'))).toContain('<b class="pass-tag">Xbox Game Pass</b>');
+  expect(card(product('Retail only'))).toContain('<span class="store-price"><b class="">$29.99</b></span>');
+  expect(card(product('Retail only'))).not.toContain('catalog-pass-ribbon');
+});
+
+it('filters Store shelves by Game Pass, free price and installability', () => {
+  const items = [product('Pass', 'pc', 'Xbox Game Pass'), { ...product('Free'), purchasePrice: 'Free' }, { ...product('Paid'), purchasePrice: '$9.99', installability: 'unsupported' as const }];
+  expect(storeShelf(items, 'all')).toBe(items);
+  expect(storeShelf(items, 'gamepass').map(item => item.title)).toEqual(['Pass']);
+  expect(storeShelf(items, 'free').map(item => item.title)).toEqual(['Free']);
+  expect(storeShelf(items, 'ready').map(item => item.title)).toEqual(['Pass', 'Free']);
 });
