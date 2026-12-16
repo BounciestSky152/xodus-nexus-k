@@ -64,6 +64,24 @@ export class KeyringSupport {
     return response.data[0];
   }
 
+  /** Explain a missing "default" alias, naming wallets that exist but are not the default. */
+  private async noDefaultMessage(): Promise<string> {
+    const generic = 'The keyring is running, but has no default wallet. Complete wallet setup in Desktop Mode, then check again.';
+    try {
+      const value = await this.bus('v', [secretService, serviceObject, 'org.freedesktop.DBus.Properties', 'Get', 'ss', 'org.freedesktop.Secret.Service', 'Collections']) as { type?: unknown; data?: unknown };
+      const paths = value?.type === 'ao' && Array.isArray(value.data) ? value.data.filter((item): item is string => typeof item === 'string' && /^\/[A-Za-z0-9_/]+$/.test(item)) : [];
+      const labels: string[] = [];
+      for (const item of paths.filter(item => !/\/session$/.test(item)).slice(0, 5)) {
+        const label = await this.bus('v', [secretService, item, 'org.freedesktop.DBus.Properties', 'Get', 'ss', 'org.freedesktop.Secret.Collection', 'Label']).catch(() => undefined) as { type?: unknown; data?: unknown } | undefined;
+        if (label?.type === 's' && typeof label.data === 'string' && label.data.trim()) labels.push(label.data.trim().slice(0, 64));
+      }
+      if (!labels.length) return generic;
+      const name = labels[0];
+      return `Your wallet "${name}" exists, but it is not set as the default wallet, so sign-in cannot be saved there. ` +
+        `In System Settings > KDE Wallet, choose "${name}" as the default wallet (or run: kwriteconfig6 --file kwalletrc --group Wallet --key "Default Wallet" "${name}"), log out and back in, then check again.`;
+    } catch { return generic; }
+  }
+
   private async inspect(): Promise<{ status: KeyringStatus; target?: string }> {
     if (this.platform !== 'linux') return { status: this.status('unavailable', 'System-keyring setup is available on Linux.') };
     try {
@@ -72,7 +90,7 @@ export class KeyringSupport {
       if (owned) {
         const collection = await this.bus('o', [secretService, serviceObject, 'org.freedesktop.Secret.Service', 'ReadAlias', 's', 'default']);
         if (typeof collection !== 'string' || !/^\/(?:[A-Za-z0-9_]+\/?)*$/.test(collection)) throw Error('Invalid collection');
-        if (collection === '/') return { status: this.status('needs-setup', 'The keyring is running, but has no default wallet. Complete wallet setup in Desktop Mode, then check again.') };
+        if (collection === '/') return { status: this.status('needs-setup', await this.noDefaultMessage()) };
         const property = await this.bus('v', [secretService, collection, 'org.freedesktop.DBus.Properties', 'Get', 'ss', 'org.freedesktop.Secret.Collection', 'Locked']);
         // busctl represents a variant as a nested typed value.
         const value = property as { type?: unknown; data?: unknown };

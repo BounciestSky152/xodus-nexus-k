@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { KeyringSupport } from './keyring.js';
 
-function fixture(options: { owned?: boolean; locked?: boolean; alias?: string; names?: string[]; enabled?: string; fail?: boolean } = {}) {
+function fixture(options: { owned?: boolean; locked?: boolean; alias?: string; names?: string[]; enabled?: string; fail?: boolean; collections?: Record<string, string> } = {}) {
   let owned = options.owned ?? false;
   const execute = vi.fn(async (command: string, args: string[]) => {
     if (options.fail) throw Error('private provider text and identifiers');
@@ -10,6 +10,8 @@ function fixture(options: { owned?: boolean; locked?: boolean; alias?: string; n
     if (args.includes('NameHasOwner')) return reply('b', owned);
     if (args.includes('ListActivatableNames')) return reply('as', options.names ?? ['org.freedesktop.secrets']);
     if (args.includes('ReadAlias')) return reply('o', options.alias ?? '/org/freedesktop/secrets/collection/default');
+    if (args.includes('Collections')) return reply('v', { type: 'ao', data: Object.keys(options.collections ?? {}) });
+    if (args.includes('Label')) return reply('v', { type: 's', data: options.collections?.[args.find(arg => arg.startsWith('/org/freedesktop/secrets/collection/')) ?? ''] ?? '' });
     if (args.includes('Get')) return reply('v', { type: 'b', data: options.locked ?? false });
     if (args.includes('StartServiceByName')) { owned = true; return reply('u', 1); }
     throw Error('Unexpected command');
@@ -32,7 +34,14 @@ describe('safe keyring setup (#212, #234)', () => {
   });
   it('distinguishes no default collection from an unlocked usable wallet', async () => {
     const { support } = fixture({ owned: true, alias: '/' });
-    expect((await support.check()).state).toBe('needs-setup');
+    expect(await support.check()).toMatchObject({ state: 'needs-setup', message: expect.stringContaining('has no default wallet') });
+  });
+  it('names an existing wallet that is not set as the default', async () => {
+    const { support } = fixture({ owned: true, alias: '/', collections: { '/org/freedesktop/secrets/collection/session': 'Session', '/org/freedesktop/secrets/collection/MyWallet': 'MyWallet' } });
+    const status = await support.check();
+    expect(status.state).toBe('needs-setup');
+    expect(status.message).toContain('"MyWallet" exists, but it is not set as the default wallet');
+    expect(status.message).toContain('--key "Default Wallet" "MyWallet"');
   });
   it('can explicitly start an installed provider but never claims activation alone means ready', async () => {
     const { support, execute } = fixture({ locked: true });
