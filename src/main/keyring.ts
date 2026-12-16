@@ -64,9 +64,21 @@ export class KeyringSupport {
     return response.data[0];
   }
 
+  /** Which program owns the Secret Service name, by its process name. Metadata only. */
+  private async providerIs(name: string): Promise<boolean> {
+    try {
+      const pid = await this.bus('u', [...busService, 'GetConnectionUnixProcessID', 's', secretService]);
+      if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid < 1) return false;
+      return (await this.execute('cat', [`/proc/${pid}/comm`])).trim().toLowerCase() === name;
+    } catch { return false; }
+  }
+
   /** Explain a missing "default" alias, naming wallets that exist but are not the default. */
   private async noDefaultMessage(): Promise<string> {
     const generic = 'The keyring is running, but has no default wallet. Complete wallet setup in Desktop Mode, then check again.';
+    if (await this.providerIs('keepassxc')) {
+      return 'KeePassXC is providing the keyring, but no database is shared with it, so sign-in cannot be saved. In KeePassXC, enable Tools > Settings > Secret Service Integration. Then open your database, go to Database > Database Settings > Secret Service Integration and choose a group under "Expose entries under this group". Keep that database open, unlocked and selected, then check again.';
+    }
     try {
       const value = await this.bus('v', [secretService, serviceObject, 'org.freedesktop.DBus.Properties', 'Get', 'ss', 'org.freedesktop.Secret.Service', 'Collections']) as { type?: unknown; data?: unknown };
       const paths = value?.type === 'ao' && Array.isArray(value.data) ? value.data.filter((item): item is string => typeof item === 'string' && /^\/[A-Za-z0-9_/]+$/.test(item)) : [];
