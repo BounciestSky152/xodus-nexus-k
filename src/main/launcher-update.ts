@@ -1,5 +1,6 @@
 import { constants, promises as fs } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import type { LauncherUpdate } from '../shared/types.js';
 import { isNewerVersion } from '../shared/utils.js';
@@ -40,7 +41,9 @@ export class LauncherUpdater {
   private controller?: AbortController;
   cancel(): void { this.controller?.abort(); }
   constructor(private version: string, private image: string | undefined, private userData: string,
-    private changed: () => void, private fetcher: typeof fetch = fetch) {
+    private changed: () => void, private fetcher: typeof fetch = fetch,
+    // Where an update goes when the running AppImage cannot be replaced in place (same as scripts/install.sh).
+    private fallbackImage: string | null = path.join(os.homedir(), '.local', 'opt', 'xodus-nexus-k', 'Xodus-Nexus-K.AppImage')) {
     this.state = { currentVersion: version, checking: false, canInstall: false };
   }
   private async writableImage(): Promise<string> {
@@ -52,8 +55,23 @@ export class LauncherUpdater {
     await fs.access(path.dirname(target), constants.W_OK);
     return target;
   }
+  /** The running AppImage when it is safely replaceable, otherwise the user-owned fallback location. */
+  private async installTarget(): Promise<{ target: string; fresh: boolean }> {
+    try { return { target: await this.writableImage(), fresh: false }; }
+    catch (error) {
+      if (!this.image || !this.fallbackImage || path.resolve(this.image) === this.fallbackImage) throw error;
+      const target = this.fallbackImage;
+      await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o755 });
+      const dir = await fs.lstat(path.dirname(target));
+      if (!dir.isDirectory() || dir.uid !== process.getuid?.() || (dir.mode & 0o022)) throw new Error(`${path.dirname(target)} must be a folder owned and writable only by your user.`);
+      try { await fs.lstat(target); } catch { return { target, fresh: true }; }
+      const stat = await fs.lstat(target);
+      if (!stat.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o022)) throw new Error(`${target} must be a regular file owned and writable only by your user.`);
+      return { target, fresh: false };
+    }
+  }
   async initialize(): Promise<void> {
-    try { this.targetPath = await this.writableImage(); this.state.canInstall = true; } catch { this.state.canInstall = false; }
+    try { this.targetPath = (await this.installTarget()).target; this.state.canInstall = true; } catch { this.state.canInstall = false; }
     try {
       const j = JSON.parse(await fs.readFile(path.join(this.userData, 'launcher-update.json'), 'utf8')) as Journal;
       if (j.target !== this.targetPath || path.dirname(j.backup) !== path.dirname(j.target) ||
@@ -86,7 +104,7 @@ export class LauncherUpdater {
     if (this.state.updating || this.state.restartRequired) throw new Error('A launcher update is already pending.');
     if (!this.candidate) throw new Error('Check for a newer launcher release first.');
     const candidate = this.candidate;
-    const target = await this.writableImage();
+    const { target, fresh } = await this.installTarget();
     const lockPath = `${target}.nexus-update.lock`;
     let lock;
     try { lock = await fs.open(lockPath, 'wx', 0o600); }
@@ -101,7 +119,7 @@ export class LauncherUpdater {
       await fs.rm(lockPath); lock = await fs.open(lockPath, 'wx', 0o600);
     }
     await lock.writeFile(String(process.pid)); await lock.close();
-    const before = await fs.stat(target);
+    const before = fresh ? undefined : await fs.stat(target);
     const temporary = `${target}.nexus-update-${randomUUID()}`;
     const backup = `${target}.nexus-backup-${randomUUID()}`;
     const previousJournal = this.journal;
@@ -130,12 +148,18 @@ export class LauncherUpdater {
       } finally { await handle.close(); }
       if (bytes !== candidate.image.size || hash.digest('hex') !== match[1].toLowerCase()) throw new Error('Launcher SHA-512 verification failed. Your current launcher was kept.');
       if (header.length < 64 || header.subarray(0, 4).toString('hex') !== '7f454c46' || header[4] !== 2 || header[5] !== 1 || header.readUInt16LE(18) !== 62 || header.subarray(8, 11).toString('hex') !== '414902') throw new Error('The update is not an x86_64 AppImage.');
-      const now = await fs.stat(target);
       this.controller.signal.throwIfAborted();
-      if (now.ino !== before.ino || now.size !== before.size || now.mtimeMs !== before.mtimeMs || await this.writableImage() !== target) throw new Error('The installed launcher changed during download. Retry the update.');
+      const current = await this.installTarget();
+      if (current.target !== target || current.fresh !== fresh) throw new Error('The installed launcher changed during download. Retry the update.');
+      if (before) {
+        const now = await fs.stat(target);
+        if (now.ino !== before.ino || now.size !== before.size || now.mtimeMs !== before.mtimeMs) throw new Error('The installed launcher changed during download. Retry the update.');
+      }
       this.state.phase = 'Installing verified launcher…'; this.changed();
-      await fs.copyFile(target, backup, constants.COPYFILE_EXCL); backedUp = true;
+      if (!fresh) { await fs.copyFile(target, backup, constants.COPYFILE_EXCL); backedUp = true; }
+      await fs.chmod(temporary, 0o755);
       await fs.rename(temporary, target); replaced = true;
+      if (fresh) await this.writeDesktopEntry(target).catch(() => {});
       const j: Journal = { target, backup, previousVersion: this.version, version: candidate.version };
       const journalFile = path.join(this.userData, 'launcher-update.json');
       await fs.mkdir(this.userData, { recursive: true });
@@ -155,9 +179,17 @@ export class LauncherUpdater {
       await fs.rm(lockPath, { force: true });
     }
   }
+  /** Point the app menu at the fallback copy, unless the user already has an entry. */
+  private async writeDesktopEntry(target: string): Promise<void> {
+    const dir = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'applications');
+    const file = path.join(dir, 'xodus-nexus-k.desktop');
+    await fs.mkdir(dir, { recursive: true });
+    const quoted = `"${target.replace(/(["`$\\])/g, '\\$1')}"`;
+    await fs.writeFile(file, `[Desktop Entry]\nType=Application\nName=Xodus Nexus K\nComment=Microsoft Store and Game Pass PC games on Linux\nExec=${quoted} %U\nIcon=xodus-nexus-k\nTerminal=false\nCategories=Game;\nStartupWMClass=xodus-nexus-k\n`, { flag: 'wx', mode: 0o644 });
+  }
   async rollback(): Promise<void> {
     if (this.state.updating || !this.journal) throw new Error('No launcher backup is available.');
-    if (await this.writableImage() !== this.journal.target) throw new Error('The launcher location has changed.');
+    if ((await this.installTarget()).target !== this.journal.target) throw new Error('The launcher location has changed.');
     const stat = await fs.lstat(this.journal.backup);
     if (!stat.isFile() || stat.uid !== process.getuid?.()) throw new Error('The launcher backup is unsafe.');
     await fs.rename(this.journal.backup, this.journal.target);

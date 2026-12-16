@@ -29,7 +29,7 @@ async function fixture(bad = '') {
     if (bad === 'network') throw new Error('Network interrupted');
     return new Response(next);
   }) as typeof fetch;
-  const updater = new LauncherUpdater('0.2.2', target, root, () => {}, fetcher);
+  const updater = new LauncherUpdater('0.2.2', target, root, () => {}, fetcher, null);
   await updater.initialize(); await updater.check(); return { root, target, updater, fetcher };
 }
 describe('AppImage updater', () => {
@@ -44,7 +44,7 @@ describe('AppImage updater', () => {
     await fs.writeFile(path.join(root, 'settings.json'), 'KEEP');
     await updater.install(); expect(await fs.readFile(target)).toEqual(image(2));
     expect(updater.state.restartRequired).toBe(true); expect(updater.state.canRollback).toBe(true);
-    const restarted = new LauncherUpdater('0.2.3', target, root, () => {}, fetcher); await restarted.initialize();
+    const restarted = new LauncherUpdater('0.2.3', target, root, () => {}, fetcher, null); await restarted.initialize();
     expect(restarted.state.canRollback).toBe(true); await restarted.rollback();
     expect(await fs.readFile(target)).toEqual(image(1)); expect(await fs.readFile(path.join(root, 'settings.json'), 'utf8')).toBe('KEEP');
   });
@@ -56,9 +56,24 @@ describe('AppImage updater', () => {
   });
   it('rejects shared-writable images and keeps manual release download available for development builds', async () => {
     const { root, target, fetcher } = await fixture(); await fs.chmod(target, 0o777);
-    const updater = new LauncherUpdater('0.2.2', target, root, () => {}, fetcher); await updater.initialize(); await updater.check();
+    const updater = new LauncherUpdater('0.2.2', target, root, () => {}, fetcher, null); await updater.initialize(); await updater.check();
     expect(updater.state.canInstall).toBe(false); expect(updater.state.releaseUrl).toContain('/releases/tag/v0.2.3');
     await expect(updater.install()).rejects.toThrow('owned');
     const dev = new LauncherUpdater('0.2.2', undefined, root, () => {}, fetcher); await dev.initialize(); expect(dev.state.canInstall).toBe(false);
+  });
+  it('installs into the user-owned fallback when the running AppImage cannot be replaced', async () => {
+    const { root, target, fetcher } = await fixture(); await fs.chmod(target, 0o777);
+    const fallback = path.join(root, 'opt', 'Xodus-Nexus-K.AppImage');
+    const previous = process.env.XDG_DATA_HOME; process.env.XDG_DATA_HOME = path.join(root, 'share');
+    try {
+      const updater = new LauncherUpdater('0.2.2', target, root, () => {}, fetcher, fallback); await updater.initialize(); await updater.check();
+      expect(updater.state.canInstall).toBe(true);
+      await updater.install();
+      expect(await fs.readFile(fallback)).toEqual(image(2));
+      expect((await fs.stat(fallback)).mode & 0o777).toBe(0o755);
+      expect(await fs.readFile(target)).toEqual(image(1));
+      expect(updater.targetPath).toBe(fallback); expect(updater.state.restartRequired).toBe(true);
+      expect(await fs.readFile(path.join(root, 'share', 'applications', 'xodus-nexus-k.desktop'), 'utf8')).toContain(`Exec="${fallback}" %U`);
+    } finally { if (previous === undefined) delete process.env.XDG_DATA_HOME; else process.env.XDG_DATA_HOME = previous; }
   });
 });
