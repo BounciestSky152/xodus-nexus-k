@@ -577,7 +577,7 @@ index 0000000..e836516
 +    );
 +}
 diff --git a/crates/msixvc/src/xvd.rs b/crates/msixvc/src/xvd.rs
-index 1b98810..20f7422 100644
+index 294d6bd..e4efe02 100644
 --- a/crates/msixvc/src/xvd.rs
 +++ b/crates/msixvc/src/xvd.rs
 @@ -5,15 +5,15 @@ use std::io::{self, Error, ErrorKind, Read, Seek, SeekFrom, Write};
@@ -641,7 +641,7 @@ index 1b98810..20f7422 100644
  pub struct SyncSubstream<R> {
      inner: R,
      start: u64,
-@@ -891,39 +865,12 @@ impl XvdFile {
+@@ -883,39 +857,12 @@ impl XvdFile {
          let mut remaining = sfile.length - resume_offset;
          let mut page_in_section = page_start + resume_offset / PAGE_SIZE as u64;
          let page_length = sfile.length.div_ceil(PAGE_SIZE as u64) * PAGE_SIZE as u64;
@@ -684,7 +684,7 @@ index 1b98810..20f7422 100644
          loop {
              if page_in_section >= page_start + page_count || remaining == 0 {
                  break;
-@@ -932,73 +879,36 @@ impl XvdFile {
+@@ -924,73 +871,36 @@ impl XvdFile {
                  if *control.borrow() {
                      // Release the HTTP connection while parked. Resuming issues
                      // a fresh Range request at v, preserving pending partial pages.
@@ -778,7 +778,7 @@ index 1b98810..20f7422 100644
              if data.len() as u64 > page_length - v {
                  return Err(Box::new(io::Error::other(
                      "HTTP range exceeded the requested segment",
-@@ -1046,11 +956,7 @@ impl XvdFile {
+@@ -1038,11 +948,7 @@ impl XvdFile {
                  } else {
                      to_write_remaining
                  };

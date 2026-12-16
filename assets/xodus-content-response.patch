@@ -1,9 +1,9 @@
 diff --git a/crates/xodus-cli/src/license.rs b/crates/xodus-cli/src/license.rs
-index 555ab96..56d4780 100644
+index a799444..5a61cfd 100644
 --- a/crates/xodus-cli/src/license.rs
 +++ b/crates/xodus-cli/src/license.rs
-@@ -32,7 +32,9 @@ pub async fn get_license(
-         Some(soap::PolicyReference::mbi_ssl()),
+@@ -42,7 +42,9 @@ pub async fn get_license(
+         Some(soap::PolicyReference::token_broker()),
      )
      .await
 -    .unwrap();
@@ -13,7 +13,7 @@ index 555ab96..56d4780 100644
  
      let user_token = xodus::api::live::exchange_user_token(
          client,
-@@ -48,7 +50,9 @@ pub async fn get_license(
+@@ -58,7 +60,9 @@ pub async fn get_license(
          )],
      )
      .await
@@ -23,8 +23,8 @@ index 555ab96..56d4780 100644
 +    })?;
  
      let ms_device_token: Token = ms_device_token.into();
-     let Token::Compact(ms_device_token) = ms_device_token else {
-@@ -60,15 +64,19 @@ pub async fn get_license(
+     let ms_device_token = match ms_device_token {
+@@ -72,15 +76,19 @@ pub async fn get_license(
              return Err("Failed to get exchange MS token".to_string());
          }
          ExchangeUserTokenOutcome::Issued(
@@ -45,9 +45,9 @@ index 555ab96..56d4780 100644
 -        _ => unreachable!("Only responses are handled"),
 +        _ => return Err("Microsoft returned an unsupported content-licensing user ticket.".into()),
      };
-     let Token::Compact(user_token) = user_token else {
-         return Err("Unsupported token".to_string());
-@@ -85,15 +93,61 @@ pub async fn get_license(
+     let user_token = match user_token {
+         Token::Compact(t) => t,
+@@ -99,15 +107,61 @@ pub async fn get_license(
      .await
      .map_err(|err| err.to_string())?;
  

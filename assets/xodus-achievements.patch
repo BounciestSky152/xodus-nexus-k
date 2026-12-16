@@ -173,10 +173,10 @@ index 0000000..cd80774
 +    }
 +}
 diff --git a/crates/xodus-cli/src/main.rs b/crates/xodus-cli/src/main.rs
-index 1b90a88..1ae4167 100644
+index 0378c45..2c3183c 100644
 --- a/crates/xodus-cli/src/main.rs
 +++ b/crates/xodus-cli/src/main.rs
-@@ -79,6 +79,12 @@ enum SubCommand {
+@@ -75,6 +75,12 @@ enum SubCommand {
          #[arg(long)]
          json: bool,
      },
@@ -189,7 +189,7 @@ index 1b90a88..1ae4167 100644
      #[command(about = "Read account product entitlements without starting sign-in")]
      Library {
          #[arg(long, default_value_t = false)]
-@@ -234,6 +240,7 @@ async fn main() -> ExitCode {
+@@ -218,6 +224,7 @@ async fn main() -> ExitCode {
          SubCommand::Account { .. }
              | SubCommand::Profile { .. }
              | SubCommand::GameActivity { .. }
@@ -197,7 +197,7 @@ index 1b90a88..1ae4167 100644
              | SubCommand::Library { .. }
              | SubCommand::Clep { .. }
              | SubCommand::SpLicense { .. }
-@@ -298,6 +305,7 @@ async fn main() -> ExitCode {
+@@ -282,6 +289,7 @@ async fn main() -> ExitCode {
          },
          SubCommand::Profile { json } => commands::profile::run(&tokens, json).await,
          SubCommand::GameActivity { title_id, json } => commands::game_activity::run(&tokens, title_id, json).await,

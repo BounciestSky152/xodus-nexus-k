@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Backend 0.2.10: update to the latest upstream Xodus source, with the Nexus patches rebased onto it, build with Rust 1.100.0 and update binrw to 0.15.2.
+- Backend 0.2.10: update to upstream Xodus 1478320 (CLI sign-in token fix, lossy UTF-16 package names, RSA 0.10 and other dependency updates), with the Nexus patches rebased onto it, build with Rust 1.100.0 and update binrw to 0.15.2.
+- Redesign the Store with a spotlight banner, price and Game Pass tags, and shelves.
+- Add Settings → Appearance with dark, light or system theme and accent colors.
 - Sort My Library and Store search results by the Game Pass tier required to play each game, and show that tier on game cards.
 - Fix Jurassic World Evolution 3 aborting during app-constrained notification registration at startup.
 - Fix repeated Xbox task-queue termination requests leaving games waiting during world cleanup or shutdown.

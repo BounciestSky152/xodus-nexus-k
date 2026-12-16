@@ -1,10 +1,12 @@
+diff --git a/crates/xodus/src/tokens/backend/keychain.rs b/crates/xodus/src/tokens/backend/keychain.rs
+index 560223a..fc09ecc 100644
 --- a/crates/xodus/src/tokens/backend/keychain.rs
 +++ b/crates/xodus/src/tokens/backend/keychain.rs
-@@ -1,4 +1,40 @@
+@@ -1,25 +1,125 @@
 +use base64::{Engine as _, engine::general_purpose::STANDARD};
 +
  use crate::tokens::store::{TokenBackend, TokenStoreError};
-+
+ 
 +// GNOME Keyring's passwordless textual format writes secrets with
 +// g_key_file_set_value but reads them with g_key_file_get_string. Backslash
 +// escapes in JSON (notably XML token attributes) can therefore be rejected or
@@ -38,10 +40,10 @@
 +        Err(error) => Err(error.into()),
 +    }
 +}
- 
++
  pub struct KeychainBackend;
  
-@@ -6,20 +42,84 @@
+ impl TokenBackend for KeychainBackend {
      fn get(&self, key: &str) -> Result<Option<Vec<u8>>, TokenStoreError> {
          let entry = crate::secrets::get_entry(key)?;
          match entry.get_secret() {
@@ -61,10 +63,9 @@
 -        match crate::secrets::get_entry(key)?.delete_credential() {
 -            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
 -            Err(error) => Err(error.into()),
--        }
 +        deletion_result(crate::secrets::get_entry(key)?.delete_credential())
-     }
- }
++    }
++}
 +
 +#[cfg(test)]
 +mod tests {
@@ -102,8 +103,8 @@
 +        ] {
 +            // Validation of legacy JSON remains the TokenManager's job.
 +            assert_eq!(decode_secret(value.to_vec()).unwrap(), value);
-+        }
-+    }
+         }
+     }
 +
 +    #[test]
 +    fn credential_encoding_rejects_malformed_envelopes_without_leaking_values() {
@@ -131,4 +132,4 @@
 +            Err(TokenStoreError::Keychain(_))
 +        ));
 +    }
-+}
+ }

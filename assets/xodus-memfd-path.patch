@@ -1,3 +1,5 @@
+diff --git a/crates/xodus-cli/src/commands/run.rs b/crates/xodus-cli/src/commands/run.rs
+index bbbe5b6..44cdccf 100644
 --- a/crates/xodus-cli/src/commands/run.rs
 +++ b/crates/xodus-cli/src/commands/run.rs
 @@ -1,6 +1,7 @@
@@ -8,7 +10,7 @@
  use std::path::{Path, PathBuf};
  use std::process::ExitCode;
  
-@@ -37,6 +38,34 @@
+@@ -37,6 +38,34 @@ async fn playfab_auth_header(client: &reqwest::Client, tokens: &TokenManager) ->
  
  const LAUNCH_STUB_SUFFIX: &str = ".xodus-launch.exe";
  
@@ -43,7 +45,7 @@
  fn checked_relative_path(name: &str) -> std::io::Result<PathBuf> {
      let mut relative = PathBuf::new();
      for component in name.split(['\\', '/']).filter(|component| !component.is_empty()) {
-@@ -430,16 +492,15 @@
+@@ -430,16 +459,15 @@ pub async fn run(
  
      let nt_prefix = out_absolute.to_string_lossy().replace("/", "\\");
      let nt_prefix = nt_prefix.trim_end_matches('\\');
@@ -67,7 +69,7 @@
  
      let (launch_mirror, stub_path, mirror_nt_prefix) = if materialize_chain {
          match create_launch_chain_mirror(&out_absolute, entry_suffix, &fds) {
-@@ -490,6 +551,23 @@
+@@ -490,6 +518,23 @@ pub async fn run(
      }
      let mut env_value = mappings.join("|");
  
@@ -91,7 +93,7 @@
      let image_len = if materialize_chain {
          0
      } else {
-@@ -519,7 +597,10 @@
+@@ -519,7 +564,10 @@ pub async fn run(
      env_value.push_str(&format!("{}:\\??\\Z:{}", entry_fd, launch_nt_path));
  
      let mut command = Command::new(wine);
@@ -103,7 +105,7 @@
      match playfab_auth_header(client, tokens).await {
          Some(header) => {
              command.env("XODUS_XSTS_PLAYFAB", header);
-@@ -553,7 +634,7 @@
+@@ -553,7 +601,7 @@ pub async fn run(
      drop(launch_mirror);
      cleanup().await;
  
@@ -112,7 +114,7 @@
  }
  
  #[cfg(test)]
-@@ -562,6 +643,34 @@
+@@ -562,6 +610,34 @@ mod tests {
      use std::io::Write;
      use std::os::fd::AsRawFd;
  
