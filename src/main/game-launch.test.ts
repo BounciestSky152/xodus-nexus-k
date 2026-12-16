@@ -28,6 +28,7 @@ describe('generic package launch', () => {
   });
   it('fails closed on an old backend or a missing manifest entry', () => {
     expect(() => gameLaunchArguments({ path: '/package', executable: 'Game.exe' }, '/wine', '', 'old')).toThrow('Update the backend');
+    expect(() => gameLaunchArguments({ path: '/package', executable: 'Game.exe' }, '/wine', '', undefined)).toThrow('Install it in Settings');
     expect(() => gameLaunchArguments({ path: '/package' }, '/wine', '', LINUX_RUN_PATCH)).toThrow('manifest has no launch executable');
   });
 });

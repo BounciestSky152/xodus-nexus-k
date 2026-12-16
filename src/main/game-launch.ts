@@ -13,6 +13,9 @@ export function gameLaunchArguments(
   market: string,
   backendPatch: string | undefined,
 ): string[] {
+  if (!backendPatch) {
+    throw new Error('Play needs the Nexus backend. Install it in Settings → Xodus backend.');
+  }
   if (backendPatch !== LINUX_RUN_PATCH) {
     throw new Error('Play requires the current managed Xodus backend. Update the backend in Settings.');
   }
