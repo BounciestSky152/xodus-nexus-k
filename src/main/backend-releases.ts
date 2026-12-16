@@ -9,8 +9,22 @@ import {
 
 export interface BackendArtifact { tag: string; manifest: BackendPackageManifest; archiveUrl: string }
 
+// GitHub's release CDN sometimes answers 5xx or 429 for a moment; retry those briefly.
+const retryStatuses = new Set([429, 500, 502, 503, 504]);
+export async function fetchWithRetry(url: string, fetcher: typeof fetch, timeoutMs: number,
+  delays: number[] = [1_000, 3_000]): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    let response: Response | undefined;
+    try { response = await fetcher(url, { signal: AbortSignal.timeout(timeoutMs) }); }
+    catch (error) { if (attempt >= delays.length) throw error; }
+    if (response && (!retryStatuses.has(response.status) || attempt >= delays.length)) return response;
+    await response?.body?.cancel().catch(() => undefined);
+    await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+  }
+}
+
 async function bytes(url: string, fetcher: typeof fetch, limit: number): Promise<Buffer> {
-  const response = await fetcher(url, { signal: AbortSignal.timeout(60_000) });
+  const response = await fetchWithRetry(url, fetcher, 60_000);
   if (!response.ok || !response.body) throw new Error(`Backend download failed (HTTP ${response.status}).`);
   const parts: Uint8Array[] = [];
   const reader = response.body.getReader();
@@ -69,7 +83,7 @@ export async function installBackend(
   try {
     phase('Downloading the Nexus backend…');
     const archive = path.join(staging, manifest.archive);
-    const response = await fetcher(artifact.archiveUrl, { signal: AbortSignal.timeout(300_000) });
+    const response = await fetchWithRetry(artifact.archiveUrl, fetcher, 300_000);
     if (!response.ok || !response.body) throw new Error(`Backend download failed (HTTP ${response.status}).`);
     const reader = response.body.getReader();
     const file = await fs.open(archive, 'wx');
