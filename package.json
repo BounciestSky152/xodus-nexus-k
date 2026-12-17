@@ -1,6 +1,6 @@
 {
   "name": "xodus-nexus-k",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "description": "Xbox-inspired Microsoft Store game launcher for Linux",
   "license": "MIT",
   "author": "Xodus Nexus contributors",
@@ -52,7 +52,12 @@
       "package.json",
       "LICENSE"
     ],
-    "extraResources": [{ "from": "assets/fonts", "to": "fonts" }],
+    "extraResources": [
+      {
+        "from": "assets/fonts",
+        "to": "fonts"
+      }
+    ],
     "afterPack": "scripts/launcher-fonts-after-pack.cjs",
     "linux": {
       "category": "Game",

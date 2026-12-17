@@ -72,6 +72,16 @@ const api: LauncherApi = {
     ipcRenderer.on('operation-log', listener);
     return () => ipcRenderer.removeListener('operation-log', listener);
   },
+  overlayHide: () => ipcRenderer.invoke('overlay-hide'),
+  overlayOpenLauncher: () => ipcRenderer.invoke('overlay-open-launcher'),
+  overlayShortcut: () => ipcRenderer.invoke('overlay-shortcut'),
+  onOverlayShown: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('overlay-shown', listener);
+    return () => ipcRenderer.removeListener('overlay-shown', listener);
+  },
+  importBackgroundVideo: () => ipcRenderer.invoke('background-video-import'),
+  removeBackgroundVideo: () => ipcRenderer.invoke('background-video-remove'),
   isDemoTour: () => process.env.XODUS_DEMO_TOUR === '1' && !process.env.XODUS_DEMO_CAPTURE_DIR,
 };
 

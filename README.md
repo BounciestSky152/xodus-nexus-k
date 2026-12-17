@@ -36,8 +36,15 @@ and adds the changes below.
   tags on every game, and quick shelves for Game Pass, free and ready-to-install games.
 - **Xbox-style library filters.** Access and play state are clickable rows
   instead of dropdowns.
-- **Themes.** Dark, light or match your system, with a choice of accent colors,
-  in **Settings → Appearance** or from the sun/moon button at the top.
+- **Nexus overlay.** While a game runs, press **Shift+Tab** (changeable in
+  **Settings → Appearance**) to open an overlay on top of it: play time,
+  achievements, downloads, and buttons to resume, open Nexus K or quit the game.
+  Works with a controller once open (B resumes).
+- **Themes.** A real light mode, dark mode or match your system, twelve accent
+  colors plus a custom color picker, with button text that stays readable on any
+  accent. In **Settings → Appearance** or from the sun/moon button at the top.
+- **Dynamic backgrounds.** Animated Aurora, Waves, Nebula or Grid backgrounds, or
+  import your own video, with a dim slider and a motion switch.
 - **Livelier interface.** Smoother page transitions, card hover effects and status
   animations, with reduced-motion support.
 - **Scales with your screen.** The interface grows with the window resolution, so

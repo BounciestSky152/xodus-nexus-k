@@ -3,7 +3,7 @@ import {
   ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound,
   Clock3, Cog, Download, FolderOpen, Gamepad2, Github, HardDrive, Home, Library,
   LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, Rocket, Search, Settings2,
-  Store, Sun, Moon, Palette, Tag, Sparkles, Terminal, Trash2, X,
+  Store, Sun, Moon, Palette, Tag, Sparkles, Terminal, Trash2, X, Film,
 } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { estimateTimeRemaining } from '../shared/utils';
@@ -13,7 +13,7 @@ import { defaultLaunchTools, normalizeLaunchTools } from '../shared/launch-tools
 import type { GameLaunchTools } from '../shared/types';
 import { PackageInstallProvider, usePackageInstall } from './PackageInstall';
 import { defaultLibraryFilters, loadLibraryFilters, saveLibraryFilters, type LibraryFilters } from './library-preferences';
-import { defaultTheme, isLight, readTheme, saveTheme, themeAccents, themeModes, type ThemePreference } from './theme';
+import { backgroundKinds, defaultBackground, defaultTheme, isLight, readBackground, readTheme, saveBackground, saveTheme, themeAccents, themeModes, type BackgroundPreference, type ThemePreference } from './theme';
 import { InstallQueueShortcut } from './InstallQueueShortcut';
 import { GamepadNavigation } from './GamepadNavigation';
 import { ConfirmationProvider, useConfirmation } from './Confirmation';
@@ -106,14 +106,69 @@ function ThemeToggle() {
   return <button title={light ? 'Dark mode' : 'Light mode'} aria-label={light ? 'Switch to dark mode' : 'Switch to light mode'} onClick={() => save({ ...theme, mode: light ? 'dark' : 'light' })}>{light ? <Moon /> : <Sun />}</button>;
 }
 
-export function AppearanceSettings() {
+function useBackground(): BackgroundPreference {
+  const [background, setBackground] = useState<BackgroundPreference>(() => typeof window === 'undefined' ? defaultBackground : readBackground());
+  useEffect(() => { const sync = () => setBackground(readBackground()); window.addEventListener('xodus-background', sync); return () => window.removeEventListener('xodus-background', sync); }, []);
+  return background;
+}
+
+/** The dynamic or video background drawn behind the launcher (Settings > Appearance). */
+export function AppBackground() {
+  const background = useBackground();
+  if (background.kind === 'none') return null;
+  return <div className="app-background" aria-hidden="true">
+    {background.kind === 'video' && background.video
+      ? <video key={background.video} src={background.video} autoPlay={background.motion} loop muted playsInline />
+      : <div className={`ambient ambient-${background.kind}`} />}
+  </div>;
+}
+
+const overlayShortcutOptions: [string, string][] = [['Shift+Tab', 'Shift+Tab'], ['Shift+F1', 'Shift+F1'], ['Control+Shift+O', 'Ctrl+Shift+O'], ['Super+Escape', 'Super+Esc'], ['F12', 'F12'], ['', 'Off']];
+
+export function AppearanceSettings({ settings, saveSettings }: { settings?: Settings; saveSettings?: (patch: Partial<Settings>) => void } = {}) {
   const [theme, save] = useTheme();
+  const background = useBackground();
+  const [videoError, setVideoError] = useState('');
+  const [importing, setImporting] = useState(false);
+  const setBackground = (patch: Partial<BackgroundPreference>) => saveBackground({ ...background, ...patch });
+  async function importVideo() {
+    setImporting(true); setVideoError('');
+    try {
+      const video = await window.launcher.importBackgroundVideo();
+      if (video) setBackground({ kind: 'video', video });
+    } catch (error) { setVideoError(errorMessage(error)); }
+    finally { setImporting(false); }
+  }
+  async function removeVideo() {
+    setBackground({ kind: 'none', video: undefined });
+    await window.launcher.removeBackgroundVideo().catch(() => undefined);
+  }
+  const kinds = backgroundKinds.filter(([kind]) => kind !== 'video' || background.video);
   return <section className="settings-card compact appearance-card">
-    <div className="settings-heading"><div className="settings-icon"><Palette /></div><div><h2>Appearance</h2><p>Choose the launcher theme and accent color. Saved on this device.</p></div></div>
+    <div className="settings-heading"><div className="settings-icon"><Palette /></div><div><h2>Appearance</h2><p>Theme, accent color, background and overlay. Saved on this device.</p></div></div>
     <FilterPills label="Theme" value={theme.mode} options={themeModes} change={mode => save({ ...theme, mode })} />
     <div className="accent-swatches" role="radiogroup" aria-label="Accent color">{themeAccents.map(([accent, label, color]) =>
       <button key={accent} role="radio" aria-checked={theme.accent === accent} className={theme.accent === accent ? 'active' : ''} title={label}
-        style={{ '--swatch': color } as React.CSSProperties} onClick={() => save({ ...theme, accent })}><i />{label}</button>)}</div>
+        style={{ '--swatch': color } as React.CSSProperties} onClick={() => save({ ...theme, accent })}><i />{label}</button>)}
+      <label role="radio" aria-checked={theme.accent === 'custom'} className={`custom-swatch ${theme.accent === 'custom' ? 'active' : ''}`} title="Pick any color"
+        style={{ '--swatch': theme.customAccent ?? '#65a945' } as React.CSSProperties}>
+        <i />Custom
+        <input type="color" aria-label="Custom accent color" value={theme.customAccent ?? '#65a945'} onChange={event => save({ ...theme, accent: 'custom', customAccent: event.target.value.toLowerCase() })} />
+      </label></div>
+    <div className="background-options">
+      <FilterPills label="Background" value={background.kind} options={kinds} change={kind => setBackground({ kind })} />
+      <div className="background-row">
+        <button className="secondary" disabled={importing} onClick={() => void importVideo()}>{importing ? <LoaderCircle className="spin" /> : <Film />}{background.video ? 'Replace video' : 'Import video'}</button>
+        {background.video ? <button className="secondary" onClick={() => void removeVideo()}><Trash2 />Remove video</button> : null}
+        {background.kind !== 'none' ? <>
+          <label>Dim<input type="range" min={0} max={90} step={5} value={background.dim} onChange={event => setBackground({ dim: Number(event.target.value) })} /></label>
+          <label><input type="checkbox" checked={background.motion} onChange={event => setBackground({ motion: event.target.checked })} />Motion</label>
+        </> : null}
+      </div>
+      {videoError ? <p className="error-text">{videoError}</p> : null}
+    </div>
+    {settings && saveSettings ? <FilterPills label="Overlay shortcut" value={settings.overlayShortcut ?? 'Shift+Tab'} options={overlayShortcutOptions} change={overlayShortcut => saveSettings({ overlayShortcut })} /> : null}
+    {settings && saveSettings ? <p className="muted-text">While a game is running, press the shortcut to open the Nexus overlay on top of it.</p> : null}
   </section>;
 }
 
@@ -944,7 +999,7 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
       {data.launcherUpdate?.error ? <div className="alert amber"><CircleAlert /><span>{data.launcherUpdate.error}</span></div> : null}
       <div className="settings-heading"><div className="settings-icon"><Rocket /></div><div><span className="overline">XODUS NEXUS K</span><h2>{data.launcherUpdate?.currentVersion ?? 'Development build'}</h2><p>{data.launcherUpdate?.latestVersion ? `Version ${data.launcherUpdate.latestVersion} is available.` : 'Check GitHub for launcher updates.'}</p></div></div>
       <div className="button-row">
-        {data.launcherUpdate?.latestVersion && data.launcherUpdate.canInstall && !data.launcherUpdate.restartRequired ? <button className="primary" disabled={data.launcherUpdate.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Install launcher update?', message: 'The current AppImage will be backed up. Games and downloads must be stopped first.', confirmLabel: 'Install update' })) void invoke('launcher-install', () => window.launcher.installLauncherUpdate()); }}><ArrowDownToLine />{data.launcherUpdate.updating ? 'Updating…' : 'Install launcher update'}</button> : null}
+        {data.launcherUpdate?.latestVersion && data.launcherUpdate.canInstall && !data.launcherUpdate.restartRequired ? <button className="primary" disabled={data.launcherUpdate.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Install launcher update?', message: 'The current version is kept so you can restore it. Games and downloads must be stopped first.', confirmLabel: 'Install update' })) void invoke('launcher-install', () => window.launcher.installLauncherUpdate()); }}><ArrowDownToLine />{data.launcherUpdate.updating ? 'Updating…' : 'Install launcher update'}</button> : null}
         {data.launcherUpdate?.releaseUrl && !data.launcherUpdate.canInstall ? <a className="primary" href={data.launcherUpdate.releaseUrl} target="_blank" rel="noreferrer"><ArrowDownToLine />Download update</a> : null}
         {data.launcherUpdate?.restartRequired ? <button className="primary" onClick={() => invoke('launcher-restart', () => window.launcher.restartLauncher())}><RefreshCw />Restart launcher</button> : null}
         {data.launcherUpdate?.canRollback ? <button className="secondary" disabled={data.launcherUpdate.updating || Boolean(busy)} onClick={async () => { if (await confirm({ title: 'Restore previous launcher?', message: 'Your settings and games will not change.', confirmLabel: 'Restore launcher' })) void invoke('launcher-rollback', () => window.launcher.rollbackLauncherUpdate()); }}>Restore previous launcher</button> : null}
@@ -961,7 +1016,7 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
       <PasskeySignInNotice />
     </section>
 
-    <AppearanceSettings />
+    <AppearanceSettings settings={data.settings} saveSettings={patch => invoke('overlay-shortcut', () => window.launcher.updateSettings(patch), 'Overlay shortcut saved.')} />
 
     <section className="settings-card">
       <div className="settings-heading"><div className="settings-icon"><Terminal /></div><div><h2>Xodus backend</h2><p>{data.backend.version ? `Nexus backend ${data.backend.version}` : data.backend.available ? `Backend CLI ${data.backend.capabilities.version ?? 'unknown version'}` : 'Install the prebuilt Nexus backend'}</p></div><span className={`status-label ${data.backend.available ? 'ready' : 'off'}`}><StatusDot tone={data.backend.available ? 'green' : 'red'} />{data.backend.available ? 'VALIDATED' : 'OFFLINE'}</span></div>
@@ -1131,7 +1186,7 @@ export default function App() {
   function action(fn: () => Promise<unknown>, success?: string) { void fn().then(() => success && setToast({ kind: 'success', message: success })).catch((error) => setToast({ kind: 'error', message: errorMessage(error) })); }
 
   if (loading) return <div className="boot"><div className="brand-mark">K</div><LoaderCircle className="spin" /><span>Loading Xodus Nexus K</span></div>;
-  return <ConfirmationProvider><PackageInstallProvider><div className="app-shell">
+  return <ConfirmationProvider><PackageInstallProvider><AppBackground /><div className="app-shell">
     {!data.settings.firstRunCompleted ? <FirstRunWizard data={data} toast={(value) => setToast(value)} /> : null}
     <Sidebar data={data} page={page} go={setPage} openGame={openLibraryGame} />
 

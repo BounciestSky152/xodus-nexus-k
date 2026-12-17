@@ -180,6 +180,8 @@ export interface Settings {
   runtimeRoot: string;
   verboseLogs: boolean;
   firstRunCompleted?: boolean;
+  /** Global shortcut for the in-game overlay; empty turns it off. */
+  overlayShortcut?: string;
 }
 
 export interface LauncherUpdate {
@@ -405,5 +407,13 @@ export interface LauncherApi {
   openPath(path: string): Promise<void>;
   onSnapshot(callback: (snapshot: AppSnapshot) => void): () => void;
   onOperationLog(callback: (entry: { scope: string; line: string }) => void): () => void;
+  overlayHide(): Promise<void>;
+  overlayOpenLauncher(): Promise<void>;
+  /** The shortcut currently grabbed for the overlay, or '' when none is. */
+  overlayShortcut(): Promise<string>;
+  onOverlayShown(callback: () => void): () => void;
+  /** Copies a chosen video into the app's data and returns its media URL. */
+  importBackgroundVideo(): Promise<string | null>;
+  removeBackgroundVideo(): Promise<void>;
   isDemoTour(): boolean;
 }

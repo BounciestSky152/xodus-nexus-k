@@ -1,44 +1,150 @@
 export type ThemeMode = 'dark' | 'light' | 'system';
-export type ThemeAccent = 'green' | 'blue' | 'purple' | 'orange' | 'pink';
-export interface ThemePreference { mode: ThemeMode; accent: ThemeAccent }
+export type ThemeAccent = 'green' | 'blue' | 'cyan' | 'teal' | 'lime' | 'yellow' | 'orange' | 'red' | 'pink' | 'purple' | 'indigo' | 'silver' | 'custom';
+export type BackgroundKind = 'none' | 'aurora' | 'waves' | 'nebula' | 'grid' | 'video';
+export interface ThemePreference { mode: ThemeMode; accent: ThemeAccent; customAccent?: string }
+export interface BackgroundPreference { kind: BackgroundKind; video?: string; dim: number; motion: boolean }
 
 export const themeModes: [ThemeMode, string][] = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']];
-export const themeAccents: [ThemeAccent, string, string][] = [
-  ['green', 'Xbox green', '#65a945'], ['blue', 'Blue', '#3f8fe0'], ['purple', 'Purple', '#9b6bdf'],
-  ['orange', 'Orange', '#e5893a'], ['pink', 'Pink', '#e0609a'],
+export const themeAccents: [Exclude<ThemeAccent, 'custom'>, string, string][] = [
+  ['green', 'Xbox green', '#65a945'], ['lime', 'Lime', '#9ccc2f'], ['teal', 'Teal', '#1fa89a'], ['cyan', 'Cyan', '#2bb6d9'],
+  ['blue', 'Blue', '#3f8fe0'], ['indigo', 'Indigo', '#6470e8'], ['purple', 'Purple', '#9b6bdf'], ['pink', 'Pink', '#e0609a'],
+  ['red', 'Red', '#e5484d'], ['orange', 'Orange', '#e5893a'], ['yellow', 'Yellow', '#f2c230'], ['silver', 'Silver', '#a4adb8'],
+];
+export const backgroundKinds: [BackgroundKind, string][] = [
+  ['none', 'Off'], ['aurora', 'Aurora'], ['waves', 'Waves'], ['nebula', 'Nebula'], ['grid', 'Grid'], ['video', 'Video'],
 ];
 const modeKey = 'xodus-nexus.theme';
 const accentKey = 'xodus-nexus.accent';
+const customKey = 'xodus-nexus.accent-custom';
+const backgroundKey = 'xodus-nexus.background';
 export const defaultTheme: ThemePreference = { mode: 'dark', accent: 'green' };
+export const defaultBackground: BackgroundPreference = { kind: 'none', dim: 55, motion: true };
+const hexPattern = /^#[0-9a-f]{6}$/i;
+
+const storageOf = (storage?: Storage) => storage ?? window.localStorage;
 
 export function readTheme(storage?: Storage): ThemePreference {
   try {
-    const store = storage ?? window.localStorage;
+    const store = storageOf(storage);
     const mode = store.getItem(modeKey) as ThemeMode | null;
     const accent = store.getItem(accentKey) as ThemeAccent | null;
+    const custom = store.getItem(customKey);
+    const customAccent = custom && hexPattern.test(custom) ? custom.toLowerCase() : undefined;
     return {
       mode: themeModes.some(([value]) => value === mode) ? mode! : defaultTheme.mode,
-      accent: themeAccents.some(([value]) => value === accent) ? accent! : defaultTheme.accent,
+      accent: accent === 'custom' && customAccent ? 'custom' : themeAccents.some(([value]) => value === accent) ? accent! : defaultTheme.accent,
+      ...(customAccent ? { customAccent } : {}),
     };
   } catch { return defaultTheme; }
+}
+
+export function readBackground(storage?: Storage): BackgroundPreference {
+  try {
+    const parsed = JSON.parse(storageOf(storage).getItem(backgroundKey) ?? 'null') as Partial<BackgroundPreference> | null;
+    if (!parsed || typeof parsed !== 'object') return defaultBackground;
+    const video = typeof parsed.video === 'string' && parsed.video.startsWith('nexus-media://background/') ? parsed.video : undefined;
+    let kind = backgroundKinds.some(([value]) => value === parsed.kind) ? parsed.kind! : 'none';
+    if (kind === 'video' && !video) kind = 'none';
+    const dim = typeof parsed.dim === 'number' && Number.isFinite(parsed.dim) ? Math.max(0, Math.min(90, Math.round(parsed.dim))) : defaultBackground.dim;
+    return { kind, dim, motion: parsed.motion !== false, ...(video ? { video } : {}) };
+  } catch { return defaultBackground; }
 }
 
 const systemLight = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-color-scheme: light)').matches);
 export const isLight = (mode: ThemeMode) => mode === 'light' || (mode === 'system' && systemLight());
 
+type Rgb = [number, number, number];
+function parseHex(hex: string): Rgb {
+  const value = parseInt(hex.slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+const toHex = (rgb: Rgb) => `#${rgb.map(part => Math.round(Math.max(0, Math.min(255, part))).toString(16).padStart(2, '0')).join('')}`;
+const mix = (from: Rgb, to: Rgb, amount: number): Rgb => from.map((part, index) => part + (to[index] - part) * amount) as Rgb;
+const white: Rgb = [255, 255, 255];
+const black: Rgb = [0, 0, 0];
+const darkInk: Rgb = [17, 20, 23];
+
+export function luminance([r, g, b]: Rgb): number {
+  const channel = (value: number) => { const v = value / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+export function contrast(a: Rgb, b: Rgb): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/** Moves `color` toward `target` until it reaches `ratio` against `surface`. */
+function readableOn(color: Rgb, surface: Rgb, target: Rgb, ratio: number): Rgb {
+  for (let step = 0; step <= 20; step++) {
+    const candidate = mix(color, target, step / 20);
+    if (contrast(candidate, surface) >= ratio) return candidate;
+  }
+  return target;
+}
+
+export interface AccentPalette { base: string; hover: string; strong: string; rgb: string; onAccent: string; text: string }
+
+/**
+ * Builds every accent variable from one color: the fills used for buttons,
+ * the text drawn on those fills (white or near-black, whichever reads better)
+ * and an accent text color that stays readable on the current theme's surfaces.
+ */
+export function accentPalette(hex: string, light: boolean): AccentPalette {
+  const base = parseHex(hexPattern.test(hex) ? hex : '#65a945');
+  const strong = mix(base, black, 0.16);
+  // White text (the Xbox look) whenever it reads on the button fill; bright
+  // accents such as yellow or lime get near-black text instead.
+  const whiteText = contrast(white, strong) >= 3;
+  const onAccent = whiteText ? white : darkInk;
+  const hover = whiteText ? mix(strong, white, 0.1) : mix(base, white, 0.14);
+  const surface: Rgb = light ? [246, 247, 249] : [17, 19, 22];
+  const text = readableOn(base, surface, light ? black : white, 4.5);
+  return { base: toHex(base), hover: toHex(hover), strong: toHex(strong), rgb: base.join(', '), onAccent: toHex(onAccent), text: toHex(text) };
+}
+
+export function accentColor(theme: ThemePreference): string {
+  if (theme.accent === 'custom' && theme.customAccent) return theme.customAccent;
+  return themeAccents.find(([value]) => value === theme.accent)?.[2] ?? '#65a945';
+}
+
 export function applyTheme(theme: ThemePreference, root: HTMLElement = document.documentElement): void {
-  if (isLight(theme.mode)) root.dataset.theme = 'light'; else delete root.dataset.theme;
-  if (theme.accent === 'green') delete root.dataset.accent; else root.dataset.accent = theme.accent;
+  const light = isLight(theme.mode);
+  if (light) root.dataset.theme = 'light'; else delete root.dataset.theme;
+  root.dataset.accent = theme.accent;
+  const palette = accentPalette(accentColor(theme), light);
+  const vars: Record<string, string> = {
+    '--green': palette.base, '--green-hover': palette.hover, '--accent-strong': palette.strong,
+    '--accent-rgb': palette.rgb, '--on-accent': palette.onAccent, '--accent-text': palette.text,
+  };
+  for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+}
+
+export function applyBackground(background: BackgroundPreference, root: HTMLElement = document.documentElement): void {
+  if (background.kind === 'none') delete root.dataset.background; else root.dataset.background = background.kind;
+  root.dataset.motion = background.motion ? 'on' : 'off';
+  root.style.setProperty('--bg-dim', String(background.dim / 100));
 }
 
 export function saveTheme(theme: ThemePreference, storage?: Storage): void {
   applyTheme(theme);
-  try { const store = storage ?? window.localStorage; store.setItem(modeKey, theme.mode); store.setItem(accentKey, theme.accent); }
-  catch { /* Applies for this session only. */ }
+  try {
+    const store = storageOf(storage);
+    store.setItem(modeKey, theme.mode); store.setItem(accentKey, theme.accent);
+    if (theme.customAccent) store.setItem(customKey, theme.customAccent);
+  } catch { /* Applies for this session only. */ }
   window.dispatchEvent(new Event('xodus-theme'));
+}
+
+export function saveBackground(background: BackgroundPreference, storage?: Storage): void {
+  applyBackground(background);
+  try { storageOf(storage).setItem(backgroundKey, JSON.stringify(background)); } catch { /* Applies for this session only. */ }
+  window.dispatchEvent(new Event('xodus-background'));
 }
 
 export function applySavedTheme(): void {
   applyTheme(readTheme());
+  applyBackground(readBackground());
   window.matchMedia?.('(prefers-color-scheme: light)').addEventListener?.('change', () => applyTheme(readTheme()));
+  // Keep the launcher and the overlay window in step when either changes a setting.
+  window.addEventListener('storage', () => { applyTheme(readTheme()); applyBackground(readBackground()); window.dispatchEvent(new Event('xodus-theme')); window.dispatchEvent(new Event('xodus-background')); });
 }

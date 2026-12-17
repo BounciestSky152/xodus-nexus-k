@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add the Nexus overlay: an always-on-top window you open over a running game with a shortcut (Shift+Tab by default), showing play time, achievements and downloads, with Resume, Open Nexus K and Quit game.
+- Replace the inverted light mode with a real light theme generated from the dark styles.
+- Add more accent colors and a custom color picker; button and accent text now pick a readable color for each accent.
+- Add dynamic backgrounds (Aurora, Waves, Nebula, Grid) and imported video backgrounds under Settings → Appearance.
 - Backend 0.2.10: update to upstream Xodus 1478320 (CLI sign-in token fix, lossy UTF-16 package names, RSA 0.10 and other dependency updates), with the Nexus patches rebased onto it, build with Rust 1.100.0 and update binrw to 0.15.2.
 - Redesign the Store with a spotlight banner, price and Game Pass tags, and shelves.
 - Add Settings → Appearance with dark, light or system theme and accent colors.

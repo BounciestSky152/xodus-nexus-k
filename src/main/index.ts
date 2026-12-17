@@ -1,8 +1,8 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, Notification, powerSaveBlocker, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerSaveBlocker, protocol, screen, shell } from 'electron';
 import { constants, createWriteStream, promises as fs, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolutionZoom } from './window-zoom.js';
 import { randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
@@ -30,6 +30,7 @@ import { gameLaunchArguments, preparedGameWine } from './game-launch.js';
 import { prepareGameWrapper, type GameWrapper } from './game-wrapper.js';
 import { normalizeLaunchTools } from '../shared/launch-tools.js';
 import { LauncherUpdater } from './launcher-update.js';
+import { NexusOverlay, overlayShortcut } from './overlay.js';
 import { copyDiagnosticFile, diagnosticLogFile, readDiagnosticTail } from './diagnostic-log.js';
 import { BackendDiagnostics, setBackendDiagnostics } from './backend-diagnostics.js';
 import { queryGameUpdate } from './game-updates.js';
@@ -71,6 +72,44 @@ const downloadNotifications = new DownloadCompletionNotifications({
   },
 });
 let mainWindow: BrowserWindow | null = null;
+let overlay: NexusOverlay | undefined;
+// Lets the overlay shortcut work on Wayland desktops through the portal.
+app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
+// nexus-media://background/<file> serves the imported background video.
+protocol.registerSchemesAsPrivileged([{ scheme: 'nexus-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
+const backgroundVideoTypes = ['mp4', 'webm', 'mkv', 'mov', 'm4v', 'ogv'];
+function backgroundDirectory(): string { return path.join(app.getPath('userData'), 'backgrounds'); }
+async function clearBackgroundVideos(): Promise<void> {
+  const directory = backgroundDirectory();
+  for (const name of await fs.readdir(directory).catch(() => [] as string[])) await fs.rm(path.join(directory, name), { force: true });
+}
+function registerBackgroundMedia(): void {
+  protocol.handle('nexus-media', async (request) => {
+    const url = new URL(request.url);
+    const name = decodeURIComponent(url.pathname.replace(/^\//, ''));
+    if (url.hostname !== 'background' || !/^video-[\w-]+\.[a-z0-9]+$/.test(name)) return new Response('Not found', { status: 404 });
+    return net.fetch(pathToFileURL(path.join(backgroundDirectory(), name)).toString(), { headers: request.headers });
+  });
+  ipcMain.handle('background-video-import', async () => {
+    const owner = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    const options: Electron.OpenDialogOptions = { title: 'Choose a background video', properties: ['openFile'],
+      filters: [{ name: 'Videos', extensions: backgroundVideoTypes }] };
+    const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+    const source = result.filePaths[0];
+    if (result.canceled || !source) return null;
+    const extension = path.extname(source).slice(1).toLowerCase();
+    if (!backgroundVideoTypes.includes(extension)) throw new Error('Choose an MP4, WebM, MKV, MOV or OGV video.');
+    const stats = await fs.stat(source);
+    if (!stats.isFile()) throw new Error('Choose a video file.');
+    if (stats.size > 2 * 1024 ** 3) throw new Error('That video is larger than 2 GB. Choose a smaller one.');
+    await fs.mkdir(backgroundDirectory(), { recursive: true });
+    await clearBackgroundVideos();
+    const name = `video-${randomUUID()}.${extension}`;
+    await fs.copyFile(source, path.join(backgroundDirectory(), name));
+    return `nexus-media://background/${name}`;
+  });
+  ipcMain.handle('background-video-remove', () => clearBackgroundVideos());
+}
 let store: StateStore;
 let backend: BackendManager;
 let backendDiagnostics: BackendDiagnostics;
@@ -227,7 +266,11 @@ async function checkGameUpdates(id?: string): Promise<void> {
 function emitSnapshot(): void {
   if (snapshotTimer) clearTimeout(snapshotTimer);
   snapshotTimer = undefined;
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('snapshot', snapshot());
+  const current = snapshot();
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('snapshot', current);
+  const op = current.gameOperation;
+  overlay?.setGameActive(Boolean(op && op.kind !== 'prerequisite' && ['preparing', 'running', 'stopping'].includes(op.status)));
+  overlay?.webContents?.send('snapshot', current);
 }
 
 function scheduleSnapshot(): void {
@@ -1460,7 +1503,9 @@ function registerIpc(): void {
     if (typeof patch.runtimeRoot === 'string') allowed.runtimeRoot = path.resolve(patch.runtimeRoot);
     if (typeof patch.verboseLogs === 'boolean') allowed.verboseLogs = patch.verboseLogs;
     if (typeof patch.firstRunCompleted === 'boolean') allowed.firstRunCompleted = patch.firstRunCompleted;
+    if (patch.overlayShortcut !== undefined) allowed.overlayShortcut = overlayShortcut(patch.overlayShortcut);
     const settings = await store.setSettings(allowed);
+    if (allowed.overlayShortcut !== undefined) overlay?.setShortcut(settings.overlayShortcut);
     if (patch.downloadLimitMiB !== undefined) {
       try { await downloadLimitControls.apply(settings.downloadLimitMiB ?? 0); }
       catch { emitSnapshot(); throw Error('The speed limit was saved, but could not be sent to the active download. Retry the installation to apply it.'); }
@@ -1521,6 +1566,25 @@ function restoredBoundsOnScreen(state: WindowState): boolean {
     return state.x >= area.x - 8 && state.y >= area.y - 8
       && state.x < area.x + area.width && state.y < area.y + area.height;
   });
+}
+
+function createOverlayWindow(): BrowserWindow {
+  const window = new BrowserWindow({
+    show: false, frame: false, transparent: true, resizable: false, movable: false,
+    skipTaskbar: true, alwaysOnTop: true, fullscreenable: false, hasShadow: false,
+    backgroundColor: '#00000000', title: 'Nexus overlay',
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'index.cjs'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false,
+    },
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'Escape') { event.preventDefault(); overlay?.hide(); }
+  });
+  if (process.env.VITE_DEV_SERVER_URL) void window.loadURL(`${process.env.VITE_DEV_SERVER_URL}#overlay`);
+  else void window.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'), { hash: 'overlay' });
+  return window;
 }
 
 async function createWindow(): Promise<void> {
@@ -1672,6 +1736,12 @@ app.whenReady().then(async () => {
       return picture.resize({ width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)), quality: 'best' }).toDataURL();
     } catch { return undefined; }
   });
+  registerBackgroundMedia();
+  overlay = new NexusOverlay({ createWindow: createOverlayWindow, showLauncher: () => void showLauncher() });
+  overlay.setShortcut(store.settings.overlayShortcut);
+  ipcMain.handle('overlay-hide', () => overlay?.hide());
+  ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
+  ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
   launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
   await launcherUpdater.initialize();
   const dataHome = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
@@ -1760,7 +1830,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin' && !shortcutOnly) app.quit();
 });
 
-app.on('will-quit', () => gameDisplay.stop());
+app.on('will-quit', () => { gameDisplay.stop(); overlay?.dispose(); });
 
 app.on('before-quit', (event) => {
   installQueue.stop();
