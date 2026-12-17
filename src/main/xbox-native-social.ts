@@ -98,6 +98,15 @@ function cleanItems(kind: string,items: unknown[]): unknown[] {
   return [];
 }
 
+/** What the backend said, so an unexplained failure can be reported. Long tokens are redacted. */
+export function socialFailureDetails(diagnostic:string,stage?:string,status?:string,serviceMessage?:string):string{
+  const last=diagnostic.split(/\r?\n/).map(line=>line.trim()).filter(line=>line&&!line.startsWith('NEXUS_SOCIAL_')).at(-1);
+  const parts=[stage?`stage ${stage}`:'',status?`HTTP ${status}`:'',serviceMessage??(stage||status?'':last??'')]
+    .filter(Boolean).map(part=>part.replace(/[A-Za-z0-9._~+/=-]{40,}/g,'[redacted]'));
+  const text=parts.join(', ').slice(0,300);
+  return text?` (Backend said: ${text})`:'';
+}
+
 function socialFailure(diagnostic:string):Error{
       const stage=[...diagnostic.matchAll(/Xbox social unavailable \(([a-z-]{1,64})\)\./g)].at(-1)?.[1];
       const status=/NEXUS_SOCIAL_HTTP_DIAGNOSTIC_V1 (?:party|people(?:-read|-mutation)?) ([1-5][0-9]{2})/.exec(diagnostic)?.[1];
@@ -122,7 +131,10 @@ function socialFailure(diagnostic:string):Error{
         'people-relationship-unavailable':'Xbox could not establish this player’s current relationship. Refresh the profile to check again.',
         'people-self-action':'You cannot perform this relationship action on your own Xbox profile.',
       };
-      return new Error((stage&&messages[stage])||'Xbox social request failed. Check your connection and account permissions, then try again.',{cause:{stage,status:status?Number(status):undefined,serviceMessage}});
+      const known=stage&&messages[stage];
+      const message=known||`Xbox social request failed. Check your connection and account permissions, then try again.${socialFailureDetails(diagnostic,stage,status,serviceMessage)}`;
+      if(!known)console.error('Xbox social request failed',diagnostic.slice(-2000).replace(/[A-Za-z0-9._~+/=-]{40,}/g,'[redacted]'));
+      return new Error(message,{cause:{stage,status:status?Number(status):undefined,serviceMessage}});
 }
 
 export async function readXboxSocial(binary: string, args: string[], input: string | undefined, signal: AbortSignal): Promise<string> {

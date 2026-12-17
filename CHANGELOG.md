@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Xbox social errors the launcher doesn't recognise now show what the backend reported (stage, HTTP status or its last error line, with tokens redacted) and are written to the log, instead of only a generic message.
 - Fix the Nexus overlay on Wayland desktops (KDE Plasma and others): the launcher now runs through XWayland there, so the overlay key reaches it while a game is focused and the overlay stays above the game. Set `XODUS_NEXUS_K_NATIVE_WAYLAND=1` to opt out. The app also reports its desktop identity (`xodus-nexus-k.desktop`) to the shortcut portal.
 - Settings → Nexus overlay: **Reset overlay settings** forgets the saved key, releases it, closes the overlay window and removes old Nexus entries from KDE's shortcut settings (keeping a backup).
 - Settings → Nexus overlay: **Ask the system again** re-registers the shortcut so KDE Plasma (or another desktop's shortcut service) prompts for it again, **Open KDE Plasma/GNOME shortcuts** opens the desktop's own shortcut settings, and a copyable `xodus-nexus-k --toggle-overlay` command works as a key binding in any window manager (Sway, Hyprland and others). The app menu entry gains a **Toggle Nexus overlay** action for desktops that bind keys to app actions.

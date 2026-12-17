@@ -1,5 +1,5 @@
 import { describe,expect,it,vi } from 'vitest';
-import { XboxSocial } from './xbox-native-social.js';
+import { XboxSocial, socialFailureDetails } from './xbox-native-social.js';
 
 const person = {xuid:'1',gamertag:'Example',online:true,presence:'Playing E-Day',favorite:false,inParty:false};
 const response = (account = 'account',kind = 'friends',items: unknown[] = [person]) => JSON.stringify({schema:1,account,kind,items});
@@ -75,5 +75,13 @@ describe('native Xbox social account boundary',() => {
     const api=new XboxSocial(()=>({binary:'cli',account:'account'}),reader);
     const send=api.send('account','1','Hi');await api.conversation('1');finish(response('account','sent',[{id:'receipt'}]));await send;
     await api.conversation('1');expect(reader.mock.calls.filter(call=>call[1][0]==='conversation')).toHaveLength(2);
+  });
+});
+
+describe('social failure details', () => {
+  it('reports the backend reason and redacts tokens', () => {
+    expect(socialFailureDetails('warn\nerror: keyring locked token=eyJhbGciOiJIUzI1NiJ9abcdefghijklmnopqrstuvwxyz0123456789\n')).toBe(' (Backend said: error: keyring locked [redacted])');
+    expect(socialFailureDetails('', 'xsts', '401')).toBe(' (Backend said: stage xsts, HTTP 401)');
+    expect(socialFailureDetails('')).toBe('');
   });
 });
