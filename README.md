@@ -42,11 +42,12 @@ and adds the changes below.
   It also has your gamerpic and gamertag, a **Friends** list with who's online,
   **Messages** to chat with friends, and **Party** for Xbox voice parties (start,
   join invites, mute, invite friends). Works with a controller once open (B resumes).
-- **Themes.** A real light mode, dark mode or match your system, twelve accent
+- **Themes.** A real light mode, dark mode or match your system, six accent
   colors plus a custom color picker, with button text that stays readable on any
   accent. In **Settings → Appearance** or from the sun/moon button at the top.
 - **Dynamic backgrounds.** Animated Aurora, Waves, Nebula or Grid backgrounds, or
-  import your own video, with a dim slider and a motion switch.
+  import your own video, with dim and panel-opacity sliders (see more of the
+  background through menus and cards) and a motion switch.
 - **Livelier interface.** Smoother page transitions, card hover effects and status
   animations, with reduced-motion support.
 - **Scales with your screen.** The interface grows with the window resolution, so

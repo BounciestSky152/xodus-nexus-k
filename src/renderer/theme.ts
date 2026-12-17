@@ -1,14 +1,14 @@
 export type ThemeMode = 'dark' | 'light' | 'system';
-export type ThemeAccent = 'green' | 'blue' | 'cyan' | 'teal' | 'lime' | 'yellow' | 'orange' | 'red' | 'pink' | 'purple' | 'indigo' | 'silver' | 'custom';
+export type ThemeAccent = 'green' | 'blue' | 'purple' | 'pink' | 'red' | 'orange' | 'custom';
 export type BackgroundKind = 'none' | 'aurora' | 'waves' | 'nebula' | 'grid' | 'video';
 export interface ThemePreference { mode: ThemeMode; accent: ThemeAccent; customAccent?: string }
-export interface BackgroundPreference { kind: BackgroundKind; video?: string; dim: number; motion: boolean }
+/** `panels` is panel opacity in percent while a background is on (100 = solid). */
+export interface BackgroundPreference { kind: BackgroundKind; video?: string; dim: number; motion: boolean; panels: number }
 
 export const themeModes: [ThemeMode, string][] = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']];
 export const themeAccents: [Exclude<ThemeAccent, 'custom'>, string, string][] = [
-  ['green', 'Xbox green', '#65a945'], ['lime', 'Lime', '#9ccc2f'], ['teal', 'Teal', '#1fa89a'], ['cyan', 'Cyan', '#2bb6d9'],
-  ['blue', 'Blue', '#3f8fe0'], ['indigo', 'Indigo', '#6470e8'], ['purple', 'Purple', '#9b6bdf'], ['pink', 'Pink', '#e0609a'],
-  ['red', 'Red', '#e5484d'], ['orange', 'Orange', '#e5893a'], ['yellow', 'Yellow', '#f2c230'], ['silver', 'Silver', '#a4adb8'],
+  ['green', 'Xbox green', '#65a945'], ['blue', 'Blue', '#3f8fe0'], ['purple', 'Purple', '#9b6bdf'],
+  ['pink', 'Pink', '#e0609a'], ['red', 'Red', '#e5484d'], ['orange', 'Orange', '#e5893a'],
 ];
 export const backgroundKinds: [BackgroundKind, string][] = [
   ['none', 'Off'], ['aurora', 'Aurora'], ['waves', 'Waves'], ['nebula', 'Nebula'], ['grid', 'Grid'], ['video', 'Video'],
@@ -18,7 +18,7 @@ const accentKey = 'xodus-nexus.accent';
 const customKey = 'xodus-nexus.accent-custom';
 const backgroundKey = 'xodus-nexus.background';
 export const defaultTheme: ThemePreference = { mode: 'dark', accent: 'green' };
-export const defaultBackground: BackgroundPreference = { kind: 'none', dim: 55, motion: true };
+export const defaultBackground: BackgroundPreference = { kind: 'none', dim: 55, motion: true, panels: 80 };
 const hexPattern = /^#[0-9a-f]{6}$/i;
 
 const storageOf = (storage?: Storage) => storage ?? window.localStorage;
@@ -46,7 +46,8 @@ export function readBackground(storage?: Storage): BackgroundPreference {
     let kind = backgroundKinds.some(([value]) => value === parsed.kind) ? parsed.kind! : 'none';
     if (kind === 'video' && !video) kind = 'none';
     const dim = typeof parsed.dim === 'number' && Number.isFinite(parsed.dim) ? Math.max(0, Math.min(90, Math.round(parsed.dim))) : defaultBackground.dim;
-    return { kind, dim, motion: parsed.motion !== false, ...(video ? { video } : {}) };
+    const panels = typeof parsed.panels === 'number' && Number.isFinite(parsed.panels) ? Math.max(20, Math.min(100, Math.round(parsed.panels))) : defaultBackground.panels;
+    return { kind, dim, motion: parsed.motion !== false, panels, ...(video ? { video } : {}) };
   } catch { return defaultBackground; }
 }
 
@@ -123,6 +124,7 @@ export function applyBackground(background: BackgroundPreference, root: HTMLElem
   if (background.kind === 'none') delete root.dataset.background; else root.dataset.background = background.kind;
   root.dataset.motion = background.motion ? 'on' : 'off';
   root.style.setProperty('--bg-dim', String(background.dim / 100));
+  root.style.setProperty('--panel-opacity', String(background.panels / 100));
 }
 
 export function saveTheme(theme: ThemePreference, storage?: Storage): void {

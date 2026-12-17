@@ -5,6 +5,7 @@ import { NexusOverlayView } from './Overlay';
 import { XboxVoiceHost } from './XboxVoiceHost';
 import './styles.css';
 import './light-theme.css';
+import './panel-glass.css';
 import './ambient.css';
 
 applySavedTheme();

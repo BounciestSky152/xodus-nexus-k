@@ -162,6 +162,7 @@ export function AppearanceSettings({ settings, saveSettings }: { settings?: Sett
         {background.video ? <button className="secondary" onClick={() => void removeVideo()}><Trash2 />Remove video</button> : null}
         {background.kind !== 'none' ? <>
           <label>Dim<input type="range" min={0} max={90} step={5} value={background.dim} onChange={event => setBackground({ dim: Number(event.target.value) })} /></label>
+          <label title="Lower values let more of the background show through menus, cards and the sidebar.">Panel opacity<input type="range" min={20} max={100} step={5} value={background.panels} aria-valuetext={`${background.panels}%`} onChange={event => setBackground({ panels: Number(event.target.value) })} /><output>{background.panels}%</output></label>
           <label><input type="checkbox" checked={background.motion} onChange={event => setBackground({ motion: event.target.checked })} />Motion</label>
         </> : null}
       </div>

@@ -25,7 +25,8 @@ describe('background preference', () => {
   it('falls back safely from bad saved values', () => {
     expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"video"}' })).kind).toBe('none');
     expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"video","video":"file:///etc/passwd"}' })).kind).toBe('none');
-    expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"aurora","dim":400}' }))).toEqual({ kind: 'aurora', dim: 90, motion: true });
+    expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"aurora","dim":400}' }))).toEqual({ kind: 'aurora', dim: 90, motion: true, panels: 80 });
+    expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"waves","panels":5}' })).panels).toBe(20);
     expect(readBackground(memory({ 'xodus-nexus.background': 'nope' })).kind).toBe('none');
   });
 });

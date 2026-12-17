@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a Panel opacity slider under Settings → Appearance so the background shows through the sidebar, cards and menus (dark and light themes).
+- Trim the accent presets to six; the custom color picker stays.
 - Add Friends, Messages and Party to the Nexus overlay, with your gamerpic and gamertag at the top: see who's online, chat with friends, and start, join or leave Xbox voice parties, mute members and invite friends. The social and voice-party services are ported from upstream Xodus Nexus and need a backend with Xbox social support (0.2.12 or newer).
 - Fix "Play requires the current managed Xodus backend" with upstream backend 0.2.12 and newer: the launcher now plays with their linux-run-v25 protocol, only installs backends it can play with, and offers a reinstall when the installed one isn't supported.
 - Add the Nexus overlay: an always-on-top window you open over a running game with a shortcut (Shift+Tab by default), showing play time, achievements and downloads, with Resume, Open Nexus K and Quit game.
