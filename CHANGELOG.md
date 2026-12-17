@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix Experimental UWP Mode saying you don't own a game you do. The check used to match only the exact Store product ID. It now also recognises the game owned through a bundle, another edition (same package family), the console version of a Play Anywhere game (same Xbox title), or an active non-purchase entitlement such as Games with Gold or a shared console. When it still finds nothing, the message names the product ID and how many products it checked.
 - Experimental UWP Mode installs now download the game from the Microsoft Store instead of asking for a package file. Nexus K checks that your account owns the game (or has it through Game Pass), finds its UWP package through Microsoft's Store delivery service (the one Windows uses), downloads it with progress shown in the Store, unpacks it with wine-pogue and adds it to the library. Games Microsoft only delivers as encrypted packages are refused, since wine-pogue can't run them.
 - Settings → Appearance → Background is now **Off / Image / Video / Live backgrounds**. The new **Image** option imports a picture (PNG, JPEG, WebP, GIF, AVIF or BMP). The Import image and Import video buttons appear only once Image or Video is selected.
 - Every live background (Aurora, Waves, Nebula, Grid and the reactive ones) is now in one **Live backgrounds** subsection, each with a preview and a short description.

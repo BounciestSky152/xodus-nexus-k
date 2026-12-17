@@ -33,7 +33,7 @@ import { prepareGameWrapper, type GameWrapper } from './game-wrapper.js';
 import { normalizeLaunchTools } from '../shared/launch-tools.js';
 import { LauncherUpdater } from './launcher-update.js';
 import { ExperimentalUwp } from './experimental-uwp.js';
-import { StorePackages, encryptedPackage, pickGamePackage } from './store-packages.js';
+import { StorePackages, encryptedPackage, ownsGame, pickGamePackage } from './store-packages.js';
 import { NexusOverlay, clearKdeOverlayShortcuts, openShortcutSettings, overlayDesktop, overlayShortcut, shortcutSettingsCommands } from './overlay.js';
 import { SocialServices } from './social-services.js';
 import { copyDiagnosticFile, diagnosticLogFile, readDiagnosticTail } from './diagnostic-log.js';
@@ -1806,8 +1806,12 @@ app.whenReady().then(async () => {
     // Only games this account owns (or has through Game Pass) are downloaded.
     phase('Checking that you own this game…');
     accountLibrary.select(authState.username, backend.current.capabilities.library ? backend.current.binaryPath : undefined, currentMarket());
-    const access = await accountLibrary.access(true).catch(() => { throw Error('Sign in and load your library before installing with Experimental UWP Mode.'); });
-    if (!access.accessByProductId[productId]) throw Error(`Your Microsoft account doesn't own ${title}, so Nexus K won't download it.`);
+    const owned = await accountLibrary.activeProductIds(true).catch(() => { throw Error('Sign in and load your library before installing with Experimental UWP Mode.'); });
+    if (!owned.includes(productId)) {
+      // Owned through a bundle, another edition or the console version shows up under other product IDs.
+      const keys = await catalog.ownershipKeys([productId, ...owned], currentMarket());
+      if (!ownsGame(productId, owned, keys)) throw Error(`Nexus K couldn't find ${title} (${productId}) among the ${owned.length} products on your Microsoft account, including bundles and other editions. If you own it, check you're signed in with that account in Settings.`);
+    }
     phase('Finding the game\'s package in the Microsoft Store…');
     const info = await storePackages.info(productId, currentMarket());
     const file = pickGamePackage(await storePackages.files(info.wuCategoryId), info.packageFamilyName);

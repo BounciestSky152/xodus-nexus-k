@@ -32,3 +32,19 @@ describe('Store package downloads', () => {
     expect(parseFileUrls('<FileLocation><Url>http://tlu.dl.delivery.mp.microsoft.com/filestreamingservice/files/a?P1=1&amp;P2=2</Url></FileLocation>')).toEqual(['http://tlu.dl.delivery.mp.microsoft.com/filestreamingservice/files/a?P1=1&P2=2']);
   });
 });
+
+import { ownsGame } from './store-packages.js';
+describe('UWP ownership', () => {
+  const keys = new Map([
+    ['BASE00000001', { bundled: [], families: ['compulsion.wehappyfew_abc'], titleIds: ['1111'] }],
+    ['DELUXE000001', { bundled: ['BASE00000001'], families: [], titleIds: [] }],
+    ['XBOXONE00001', { bundled: [], families: ['compulsion.wehappyfew.xbox_abc'], titleIds: ['1111'] }],
+    ['OTHERGAME001', { bundled: [], families: ['other_abc'], titleIds: ['2222'] }],
+  ]);
+  it('accepts the product, a bundle, another edition or the console version', () => {
+    expect(ownsGame('BASE00000001', ['BASE00000001'], keys)).toBe(true);
+    expect(ownsGame('BASE00000001', ['DELUXE000001'], keys)).toBe(true);
+    expect(ownsGame('BASE00000001', ['XBOXONE00001'], keys)).toBe(true);
+    expect(ownsGame('BASE00000001', ['OTHERGAME001'], keys)).toBe(false);
+  });
+});

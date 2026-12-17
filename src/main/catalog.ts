@@ -348,6 +348,48 @@ export class CatalogService {
     return parseCatalogProducts({ productsList: rows }, catalog).filter(product => product.installability === 'supported');
   }
 
+  /**
+   * What identifies the same game across Store products: the products a bundle
+   * contains, package family names and Xbox title IDs. Used to recognise a game
+   * owned through a bundle, another edition or its console version.
+   */
+  async ownershipKeys(ids: string[], rawMarket: string): Promise<Map<string, { bundled: string[]; families: string[]; titleIds: string[] }>> {
+    const market = normalizeMarket(rawMarket);
+    const keys = new Map<string, { bundled: string[]; families: string[]; titleIds: string[] }>();
+    const unique = [...new Set(ids.filter(value => /^[A-Z0-9]{12}$/.test(value)))].slice(0, 1000);
+    for (let offset = 0; offset < unique.length; offset += 25) {
+      const url = new URL('https://displaycatalog.mp.microsoft.com/v7.0/products');
+      url.searchParams.set('bigIds', unique.slice(offset, offset + 25).join(','));
+      url.searchParams.set('market', market);
+      url.searchParams.set('languages', 'en-us,neutral');
+      const response = await this.fetcher(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
+      const catalog = response?.ok ? await response.json().catch(() => undefined) as DisplayCatalogResponse | undefined : undefined;
+      for (const entry of Array.isArray(catalog?.Products) ? catalog!.Products as unknown[] : []) {
+        const record = object(entry);
+        const id = string(record?.ProductId)?.toUpperCase();
+        if (!id || !record) continue;
+        const families = new Set<string>();
+        const family = string(object(record.Properties)?.PackageFamilyName);
+        if (family) families.add(family.toLowerCase());
+        for (const availability of Array.isArray(record.DisplaySkuAvailabilities) ? record.DisplaySkuAvailabilities : []) {
+          const properties = object(object(object(availability)?.Sku)?.Properties);
+          const fulfillment = string(object(properties?.FulfillmentData)?.PackageFamilyName);
+          if (fulfillment) families.add(fulfillment.toLowerCase());
+          for (const pkg of Array.isArray(properties?.Packages) ? properties.Packages : []) {
+            const name = string(object(pkg)?.PackageFamilyName);
+            if (name) families.add(name.toLowerCase());
+          }
+        }
+        const titleIds = (Array.isArray(record.AlternateIds) ? record.AlternateIds : []).flatMap(value => {
+          const alternate = object(value);
+          return string(alternate?.IdType) === 'XboxTitleId' && string(alternate?.Value) ? [string(alternate?.Value)!] : [];
+        });
+        keys.set(id, { bundled: bundleReferences(record).map(reference => reference.productId), families: [...families], titleIds });
+      }
+    }
+    return keys;
+  }
+
   private async details(ids: string[], market: string, required = false): Promise<DisplayCatalogResponse> {
     const details = new Map<string, Record<string, unknown>>();
     let pending = ids.filter((value, index, values) => values.indexOf(value) === index);

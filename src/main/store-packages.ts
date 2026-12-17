@@ -142,3 +142,19 @@ export class StorePackages {
     return best;
   }
 }
+
+export type OwnershipKeys = Map<string, { bundled: string[]; families: string[]; titleIds: string[] }>;
+/**
+ * Whether one of the account's active products is this game: the same product,
+ * a bundle containing it, or another product with the same package family or
+ * Xbox title (another edition, or the console version of a Play Anywhere game).
+ */
+export function ownsGame(target: string, owned: string[], keys: OwnershipKeys): boolean {
+  if (owned.includes(target)) return true;
+  const wanted = keys.get(target);
+  const families = new Set(wanted?.families ?? []), titles = new Set(wanted?.titleIds ?? []);
+  return owned.some(id => {
+    const key = keys.get(id);
+    return Boolean(key && (key.bundled.includes(target) || key.families.some(family => families.has(family)) || key.titleIds.some(title => titles.has(title))));
+  });
+}

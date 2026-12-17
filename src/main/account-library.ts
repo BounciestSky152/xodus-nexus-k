@@ -125,6 +125,11 @@ export class AccountLibrary {
     current();
     return this.cached!;
   }
+  /** Every product the account holds an active, non-trial entitlement for (bought, bundled, Game Pass, Gold or shared). */
+  async activeProductIds(refresh = false, now = Date.now()): Promise<string[]> {
+    const cached = await this.load(undefined, refresh);
+    return [...cached.entries.values()].filter(item => item.status === 'Active' && !item.isTrial && Date.parse(item.endDate) > now).map(item => item.productId);
+  }
   /** Scoped callers can read access without fetching unrelated library artwork. */
   async access(refresh = false): Promise<{ checkedAt: string; accessByProductId: AccountLibraryPage['accessByProductId'] }> {
     const cached = await this.load(undefined, refresh);
