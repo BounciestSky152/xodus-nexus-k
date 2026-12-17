@@ -13,7 +13,8 @@ import { defaultLaunchTools, normalizeLaunchTools } from '../shared/launch-tools
 import type { GameLaunchTools } from '../shared/types';
 import { PackageInstallProvider, usePackageInstall } from './PackageInstall';
 import { defaultLibraryFilters, loadLibraryFilters, saveLibraryFilters, type LibraryFilters } from './library-preferences';
-import { backgroundKinds, defaultBackground, defaultTheme, isLight, readBackground, readTheme, saveBackground, saveTheme, themeAccents, themeModes, type BackgroundPreference, type ThemePreference } from './theme';
+import { FusionBackground } from './FusionBackground';
+import { backgroundKinds, reactiveBackgrounds, defaultBackground, defaultTheme, isLight, readBackground, readTheme, saveBackground, saveTheme, themeAccents, themeModes, type BackgroundPreference, type ThemePreference } from './theme';
 import { InstallQueueShortcut } from './InstallQueueShortcut';
 import { GamepadNavigation } from './GamepadNavigation';
 import { ConfirmationProvider, useConfirmation } from './Confirmation';
@@ -119,6 +120,7 @@ export function AppBackground() {
   return <div className="app-background" aria-hidden="true">
     {background.kind === 'video' && background.video
       ? <video key={background.video} src={background.video} autoPlay={background.motion} loop muted playsInline />
+      : background.kind === 'fusion' ? <FusionBackground motion={background.motion} />
       : <div className={`ambient ambient-${background.kind}`} />}
   </div>;
 }
@@ -143,7 +145,8 @@ export function AppearanceSettings() {
     setBackground({ kind: 'none', video: undefined });
     await window.launcher.removeBackgroundVideo().catch(() => undefined);
   }
-  const kinds = backgroundKinds.filter(([kind]) => kind !== 'video' || background.video);
+  const kinds = backgroundKinds.filter(([kind]) => (kind !== 'video' || background.video) && !reactiveBackgrounds.includes(kind));
+  const reactive = backgroundKinds.filter(([kind]) => reactiveBackgrounds.includes(kind));
   return <section className="settings-card compact appearance-card">
     <div className="settings-heading"><div className="settings-icon"><Palette /></div><div><h2>Appearance</h2><p>Theme, accent color and background. Saved on this device.</p></div></div>
     <h3 className="settings-subheading">Theme</h3>
@@ -160,6 +163,9 @@ export function AppearanceSettings() {
     <div className="background-options">
       <h3 className="settings-subheading">Background</h3>
       <FilterPills label="Background" value={background.kind} options={kinds} change={kind => setBackground({ kind })} />
+      <h3 className="settings-subheading">Reactive backgrounds</h3>
+      <p className="muted-text">These follow your pointer and pulse when you click, press keys or move between items with a controller.</p>
+      <FilterPills label="Reactive background" value={background.kind} options={reactive} change={kind => setBackground({ kind })} />
       <div className="background-row">
         <button className="secondary" disabled={importing} onClick={() => void importVideo()}>{importing ? <LoaderCircle className="spin" /> : <Film />}{background.video ? 'Replace video' : 'Import video'}</button>
         {background.video ? <button className="secondary" onClick={() => void removeVideo()}><Trash2 />Remove video</button> : null}
@@ -216,7 +222,7 @@ export function OverlaySettings({ settings, saveSettings }: { settings: Settings
       <button className="secondary" onClick={() => void window.launcher.overlayShow()}><Layers />Open overlay now</button>
       <button className="secondary" disabled={!shortcut} onClick={() => void askAgain()} title="Release and register the shortcut again so your desktop asks for it."><RefreshCw />Ask the system again</button>
       {system?.canOpenSettings ? <button className="secondary" onClick={() => void openSystem()}><Settings2 />Open {desktopName} shortcuts</button> : null}
-      <button className={confirmReset ? 'danger' : 'secondary'} onClick={() => void resetOverlay()} title="Forget the saved key, release it, close the overlay window and clear old Nexus entries from the desktop's shortcut settings."><RotateCcw />{confirmReset ? 'Click again to reset' : 'Reset overlay settings'}</button>
+      <button className={`secondary overlay-reset${confirmReset ? ' danger' : ''}`} onClick={() => void resetOverlay()} title="Forget the saved key, release it, close the overlay window and clear old Nexus entries from the desktop's shortcut settings."><RotateCcw />{confirmReset ? 'Click again to reset' : 'Reset overlay settings'}</button>
     </div>
     {status ? <p className={status.kind === 'error' ? 'error-text' : 'muted-text'}>{status.text}</p> : null}
     <h3 className="settings-subheading">Any desktop or window manager</h3>

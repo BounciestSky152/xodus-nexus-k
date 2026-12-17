@@ -51,6 +51,14 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
     return () => { offParty(); offVoice(); offInvites(); };
   }, []);
 
+  // Creating, joining or leaving a party changes who is "in a party"; refresh friends right away.
+  const phaseSeen = useRef(party.phase);
+  useEffect(() => {
+    if (phaseSeen.current === party.phase) return;
+    phaseSeen.current = party.phase;
+    if (party.phase === 'connected' || party.phase === 'idle') void load();
+  }, [party.phase]);
+
   const sorted = useMemo(() => [...friends]
     .filter(friend => !query || friend.gamertag.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => Number(b.online) - Number(a.online) || Number(b.favorite) - Number(a.favorite) || a.gamertag.localeCompare(b.gamertag)), [friends, query]);
@@ -67,7 +75,7 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
     <nav className="social-tabs" role="tablist">
       <button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'active' : ''} onClick={() => { setTab('friends'); setChat(undefined); }}><Users />Friends{online ? <b>{online}</b> : null}</button>
       <button role="tab" aria-selected={tab === 'messages'} className={tab === 'messages' ? 'active' : ''} onClick={() => { setTab('messages'); setChat(undefined); }}><MessageSquare />Messages{unread ? <b className="alert">{unread}</b> : null}</button>
-      <button role="tab" aria-selected={tab === 'party'} className={tab === 'party' ? 'active' : ''} onClick={() => setTab('party')}><Headphones />Party{partyActive ? <b>{party.members.length || '…'}</b> : invites.length ? <b className="alert">{invites.length}</b> : null}</button>
+      <button role="tab" aria-selected={tab === 'party'} className={tab === 'party' ? 'active' : ''} onClick={() => { setTab('party'); setChat(undefined); void load(); }}><Headphones />Party{partyActive ? <b>{party.members.length || '…'}</b> : invites.length ? <b className="alert">{invites.length}</b> : null}</button>
       <button className="social-refresh" title="Refresh" aria-label="Refresh" disabled={loading} onClick={() => void load(true)}>{loading ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
     </nav>
     {error ? <p className="social-error">{error}</p> : null}
@@ -80,7 +88,7 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
             <span className="social-avatar-wrap"><Avatar src={friend.avatarUrl} name={friend.gamertag} /><i className={friend.online ? 'online' : ''} /></span>
             <span className="social-name"><strong>{friend.gamertag}</strong><small>{friend.inParty ? 'In a party · ' : ''}{friend.presence || (friend.online ? 'Online' : 'Offline')}</small></span>
           </button>
-          {party.phase === 'connected' ? <InviteButton xuid={friend.xuid} /> : null}
+          {partyActive && !party.members.some(member => member.xuid === friend.xuid) ? <InviteButton xuid={friend.xuid} ready={party.phase === 'connected'} /> : null}
         </div>)}
         {!loading && !sorted.length ? <p className="social-note">{query ? 'No friends match that name.' : 'No friends to show yet.'}</p> : null}</div>
       </> : null}
@@ -95,14 +103,14 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
           <span className="social-name"><strong>{name}</strong><small>{last ? (last.hidden ? 'Message hidden' : `${last.mine ? 'You: ' : ''}${last.text}`) : 'No messages yet'}</small></span>
         </button>;
       })}{!loading && !inbox.length ? <p className="social-note">No conversations yet. Pick a friend to start one.</p> : null}</div> : null}
-      {!chat && tab === 'party' ? <PartyPanel party={party} voice={voice} invites={invites} friends={friends} /> : null}
+      {!chat && tab === 'party' ? <PartyPanel account={account} party={party} voice={voice} invites={invites} friends={friends} /> : null}
     </div>
   </section>;
 }
 
-function InviteButton({ xuid }: { xuid: string }) {
+function InviteButton({ xuid, ready = true }: { xuid: string; ready?: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle');
-  return <button className="social-icon" title="Invite to party" aria-label="Invite to party" disabled={state !== 'idle'}
+  return <button className="social-icon" title={ready ? 'Invite to party' : 'Waiting for the party to connect'} aria-label="Invite to party" disabled={!ready || state !== 'idle'}
     onClick={() => { setState('busy'); void window.launcher.inviteXboxPartyFriend(xuid).then(() => setState('sent'), () => setState('idle')); }}>
     {state === 'busy' ? <LoaderCircle className="spin" /> : state === 'sent' ? '✓' : <UserPlus />}
   </button>;
@@ -157,7 +165,8 @@ function Conversation({ account, peer, back }: { account: string; peer: { xuid: 
   </div>;
 }
 
-function PartyPanel({ party, voice, invites, friends }: { party: XboxPartyState; voice: XboxVoiceState; invites: XboxInvite[]; friends: XboxFriend[] }) {
+function PartyPanel({ account, party, voice, invites, friends }: { account?: string; party: XboxPartyState; voice: XboxVoiceState; invites: XboxInvite[]; friends: XboxFriend[] }) {
+  const [asked, setAsked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [existing, setExisting] = useState<string[]>([]);
@@ -167,6 +176,11 @@ function PartyPanel({ party, voice, invites, friends }: { party: XboxPartyState;
     try { await run(); } catch (value) { setError(reason(value)); } finally { setBusy(false); }
   }
   const connected = party.phase === 'connected';
+  const partyActive = connected || party.phase === 'connecting';
+  const memberIds = new Set(party.members.map(member => member.xuid));
+  const inviteable = friends.filter(friend => friend.online && !memberIds.has(friend.xuid)).sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.gamertag.localeCompare(b.gamertag));
+  const inviteFrom = (friend: XboxFriend) => invites.find(invite => invite.kind === 'party' && (invite.sender === friend.xuid || invite.gamertag === friend.gamertag));
+  const partying = friends.filter(friend => friend.inParty || inviteFrom(friend)).sort((a, b) => a.gamertag.localeCompare(b.gamertag));
   const name = (xuid: string) => xuid === party.selfXuid ? 'You' : friends.find(friend => friend.xuid === xuid)?.gamertag ?? 'Player';
   const avatar = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.avatarUrl;
   return <div className="social-party">
@@ -176,7 +190,7 @@ function PartyPanel({ party, voice, invites, friends }: { party: XboxPartyState;
           <button className="party-primary" disabled={busy} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'start', partyId: existing[0] }))}>{busy ? <LoaderCircle className="spin" /> : <Headphones />}Connect here</button>
           <button disabled={busy} onClick={() => void act(async () => { await window.launcher.leaveExistingXboxParty(existing[0]); setExisting(await window.launcher.getXboxActiveParties()); })}><PhoneOff />Leave it</button>
         </div></div>
-      : <div className="social-party-card"><p>Start a voice party and invite friends from the Friends tab.</p>
+      : <div className="social-party-card"><p>Start a voice party, then invite friends right here.</p>
         <button className="party-primary" disabled={busy} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'start' }))}>{busy ? <LoaderCircle className="spin" /> : <Headphones />}Start a party</button></div>
       : <div className="social-party-card">
         <p><strong>{connected ? 'In a party' : party.phase === 'connecting' ? 'Connecting…' : party.phase === 'leaving' ? 'Leaving…' : 'Party'}</strong>{connected ? ` · ${party.members.length} ${party.members.length === 1 ? 'person' : 'people'}` : ''}</p>
@@ -195,6 +209,20 @@ function PartyPanel({ party, voice, invites, friends }: { party: XboxPartyState;
             onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'mute', xuid: member.xuid, muted: !muted }))}>{muted ? <MicOff /> : <Mic />}</button>}
       </div>;
     })}</div> : null}
+    {partyActive ? <><h3>Invite friends</h3>{inviteable.length ? <div className="social-list">{inviteable.map(friend => <div className="social-row" key={friend.xuid}>
+      <span className="social-person static"><Avatar src={friend.avatarUrl} name={friend.gamertag} /><span className="social-name"><strong>{friend.gamertag}</strong><small>{friend.inParty ? 'In a party · ' : ''}{friend.presence || 'Online'}</small></span></span>
+      <InviteButton xuid={friend.xuid} ready={connected} />
+    </div>)}</div> : <p className="social-note">No friends are online to invite right now.</p>}</> : null}
+    {!party.id ? <><h3>Friends' parties</h3>{partying.length ? <div className="social-list">{partying.map(friend => {
+      const invite = inviteFrom(friend);
+      return <div className="social-row" key={friend.xuid}>
+        <span className="social-person static"><Avatar src={friend.avatarUrl} name={friend.gamertag} /><span className="social-name"><strong>{friend.gamertag}</strong><small>{invite ? 'Invited you · ' : ''}{friend.presence || 'In a party'}</small></span></span>
+        {invite
+          ? <button className="party-join" disabled={busy || invite.expiresAt <= Date.now()} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'accept', inviteId: invite.id }))}>Join</button>
+          : <button disabled={busy || !account || asked.includes(friend.xuid)} title="Xbox only lets you into a friend's party with an invite. This messages them to send one; it shows up here as Join."
+            onClick={() => void act(async () => { await window.launcher.sendXboxMessage(account!, friend.xuid, 'Hey, can you invite me to your party?'); setAsked(list => [...list, friend.xuid]); })}>{asked.includes(friend.xuid) ? 'Asked' : 'Ask to join'}</button>}
+      </div>;
+    })}</div> : <p className="social-note">None of your friends are in a party right now.</p>}</> : null}
     {invites.length ? <><h3>Party invites</h3><div className="social-list">{invites.map(invite => <div className="social-row" key={invite.id}>
       <span className="social-person static"><Avatar name={invite.gamertag} /><span className="social-name"><strong>{invite.gamertag}</strong><small>{invite.titleName ?? 'Voice party'}</small></span></span>
       <button className="party-join" disabled={busy || Boolean(party.id) || invite.expiresAt <= Date.now()} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'accept', inviteId: invite.id }))}>Join</button>

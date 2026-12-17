@@ -1,6 +1,6 @@
 export type ThemeMode = 'dark' | 'light' | 'system';
 export type ThemeAccent = 'green' | 'blue' | 'purple' | 'pink' | 'red' | 'orange' | 'custom';
-export type BackgroundKind = 'none' | 'aurora' | 'waves' | 'nebula' | 'grid' | 'video';
+export type BackgroundKind = 'none' | 'aurora' | 'waves' | 'nebula' | 'grid' | 'fusion' | 'video';
 export interface ThemePreference { mode: ThemeMode; accent: ThemeAccent; customAccent?: string }
 /** `panels` is panel opacity in percent while a background is on (100 = solid). */
 export interface BackgroundPreference { kind: BackgroundKind; video?: string; dim: number; motion: boolean; panels: number }
@@ -10,8 +10,10 @@ export const themeAccents: [Exclude<ThemeAccent, 'custom'>, string, string][] = 
   ['green', 'Xbox green', '#65a945'], ['blue', 'Blue', '#3f8fe0'], ['purple', 'Purple', '#9b6bdf'],
   ['pink', 'Pink', '#e0609a'], ['red', 'Red', '#e5484d'], ['orange', 'Orange', '#e5893a'],
 ];
+/** Backgrounds that respond to the pointer, keys and focus. */
+export const reactiveBackgrounds: BackgroundKind[] = ['fusion'];
 export const backgroundKinds: [BackgroundKind, string][] = [
-  ['none', 'Off'], ['aurora', 'Aurora'], ['waves', 'Waves'], ['nebula', 'Nebula'], ['grid', 'Grid'], ['video', 'Video'],
+  ['none', 'Off'], ['aurora', 'Aurora'], ['waves', 'Waves'], ['nebula', 'Nebula'], ['grid', 'Grid'], ['video', 'Video'], ['fusion', 'Fusion'],
 ];
 const modeKey = 'xodus-nexus.theme';
 const accentKey = 'xodus-nexus.accent';

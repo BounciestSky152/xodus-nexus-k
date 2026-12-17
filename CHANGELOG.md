@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New **Reactive backgrounds** in Settings → Appearance, starting with **Fusion**: a glowing core inside looping energy tubes, in the style of early-2000s console dashboards. It leans toward the pointer and pulses on clicks, key presses, scrolling and controller focus moves. It follows the accent color, light/dark theme, Dim, Panel opacity and Motion settings (Motion off or reduced motion draws still frames).
+- Overlay social panel is wider. The Party tab now lists online friends to invite as soon as you start or join a party, with no tab switching, and the Friends tab refreshes by itself when a party is created, joined or left.
+- Party tab: **Friends' parties** lists friends who are in a party. **Join** accepts their invite when they've sent one; otherwise **Ask to join** messages them for an invite (Xbox only allows joining a friend's party by invite).
+- Fix the **Reset overlay settings** button changing shape and losing its style while confirming.
 - Xbox social errors the launcher doesn't recognise now show what the backend reported (stage, HTTP status or its last error line, with tokens redacted) and are written to the log, instead of only a generic message.
 - Fix the Nexus overlay on Wayland desktops (KDE Plasma and others): the launcher now runs through XWayland there, so the overlay key reaches it while a game is focused and the overlay stays above the game. Set `XODUS_NEXUS_K_NATIVE_WAYLAND=1` to opt out. The app also reports its desktop identity (`xodus-nexus-k.desktop`) to the shortcut portal.
 - Settings → Nexus overlay: **Reset overlay settings** forgets the saved key, releases it, closes the overlay window and removes old Nexus entries from KDE's shortcut settings (keeping a backup).
