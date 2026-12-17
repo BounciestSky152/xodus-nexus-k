@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import {
   ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound,
   Clock3, Cog, Download, FolderOpen, Gamepad2, Github, HardDrive, Home, Library,
-  LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, TriangleAlert, Rocket, Search, Settings2,
+  LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, TriangleAlert, Rocket, Search, Settings2,
   Store, Sun, Moon, Palette, Tag, Sparkles, Terminal, Trash2, X, Film, Layers,
 } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
@@ -13,8 +13,8 @@ import { defaultLaunchTools, normalizeLaunchTools } from '../shared/launch-tools
 import type { ExperimentalUwpStatus, GameLaunchTools } from '../shared/types';
 import { PackageInstallProvider, usePackageInstall } from './PackageInstall';
 import { defaultLibraryFilters, loadLibraryFilters, saveLibraryFilters, type LibraryFilters } from './library-preferences';
-import { FusionBackground } from './FusionBackground';
-import { backgroundKinds, reactiveBackgrounds, defaultBackground, defaultTheme, isLight, readBackground, readTheme, saveBackground, saveTheme, themeAccents, themeModes, type BackgroundPreference, type ThemePreference } from './theme';
+import { ReactiveBackground } from './ReactiveBackground';
+import { liveBackgrounds, reactiveBackgrounds, defaultBackground, defaultTheme, isLight, readBackground, readTheme, saveBackground, saveTheme, themeAccents, themeModes, type BackgroundPreference, type ThemePreference } from './theme';
 import { InstallQueueShortcut } from './InstallQueueShortcut';
 import { GamepadNavigation } from './GamepadNavigation';
 import { ConfirmationProvider, useConfirmation } from './Confirmation';
@@ -120,7 +120,8 @@ export function AppBackground() {
   return <div className="app-background" aria-hidden="true">
     {background.kind === 'video' && background.video
       ? <video key={background.video} src={background.video} autoPlay={background.motion} loop muted playsInline />
-      : background.kind === 'fusion' ? <FusionBackground motion={background.motion} />
+      : background.kind === 'image' && background.image ? <img className="background-image" src={background.image} alt="" />
+      : reactiveBackgrounds.includes(background.kind) ? <ReactiveBackground kind={background.kind} motion={background.motion} />
       : <div className={`ambient ambient-${background.kind}`} />}
   </div>;
 }
@@ -133,20 +134,32 @@ export function AppearanceSettings() {
   const [videoError, setVideoError] = useState('');
   const [importing, setImporting] = useState(false);
   const setBackground = (patch: Partial<BackgroundPreference>) => saveBackground({ ...background, ...patch });
-  async function importVideo() {
+  async function importMedia(kind: 'video' | 'image') {
     setImporting(true); setVideoError('');
     try {
-      const video = await window.launcher.importBackgroundVideo();
-      if (video) setBackground({ kind: 'video', video });
+      const url = kind === 'video' ? await window.launcher.importBackgroundVideo() : await window.launcher.importBackgroundImage();
+      if (url) { setBackground(kind === 'video' ? { kind, video: url } : { kind, image: url }); setPicked(undefined); }
     } catch (error) { setVideoError(errorMessage(error)); }
     finally { setImporting(false); }
   }
-  async function removeVideo() {
-    setBackground({ kind: 'none', video: undefined });
-    await window.launcher.removeBackgroundVideo().catch(() => undefined);
+  async function removeMedia(kind: 'video' | 'image') {
+    setBackground(kind === 'video' ? { kind: 'none', video: undefined } : { kind: 'none', image: undefined });
+    await (kind === 'video' ? window.launcher.removeBackgroundVideo() : window.launcher.removeBackgroundImage()).catch(() => undefined);
   }
-  const kinds = backgroundKinds.filter(([kind]) => (kind !== 'video' || background.video) && !reactiveBackgrounds.includes(kind));
-  const reactive = backgroundKinds.filter(([kind]) => reactiveBackgrounds.includes(kind));
+  // Off, Image and Video are the main choices; every live background is in its own subsection.
+  const live = liveBackgrounds.some(([kind]) => kind === background.kind);
+  const [liveOpen, setLiveOpen] = useState(live);
+  // Image or Video picked before anything is imported: show its Import button without switching the background yet.
+  const [picked, setPicked] = useState<'image' | 'video'>();
+  const mainChoice: 'none' | 'image' | 'video' | 'live' = picked ?? (live ? 'live' : background.kind === 'image' || background.kind === 'video' ? background.kind : 'none');
+  const chooseMain = (choice: typeof mainChoice) => {
+    setPicked(undefined);
+    if (choice === 'live') { setLiveOpen(true); if (!live) setBackground({ kind: 'fusion' }); return; }
+    setLiveOpen(false);
+    if (choice === 'image' && !background.image || choice === 'video' && !background.video) { setPicked(choice); return; }
+    setBackground({ kind: choice });
+  };
+  const mainChoices: [typeof mainChoice, string][] = [['none', 'Off'], ['image', 'Image'], ['video', 'Video'], ['live', 'Live backgrounds']];
   return <section className="settings-card compact appearance-card">
     <div className="settings-heading"><div className="settings-icon"><Palette /></div><div><h2>Appearance</h2><p>Theme, accent color and background. Saved on this device.</p></div></div>
     <h3 className="settings-subheading">Theme</h3>
@@ -162,13 +175,23 @@ export function AppearanceSettings() {
       </label></div>
     <div className="background-options">
       <h3 className="settings-subheading">Background</h3>
-      <FilterPills label="Background" value={background.kind} options={kinds} change={kind => setBackground({ kind })} />
-      <h3 className="settings-subheading">Reactive backgrounds</h3>
-      <p className="muted-text">These follow your pointer and pulse when you click, press keys or move between items with a controller.</p>
-      <FilterPills label="Reactive background" value={background.kind} options={reactive} change={kind => setBackground({ kind })} />
+      <FilterPills label="Background" value={mainChoice} options={mainChoices} change={chooseMain} />
+      {mainChoice === 'image' ? <div className="background-row">
+        <button className="secondary" disabled={importing} onClick={() => void importMedia('image')}>{importing ? <LoaderCircle className="spin" /> : <ImageIcon />}{background.image ? 'Replace image' : 'Import image'}</button>
+        {background.image ? <button className="secondary" onClick={() => void removeMedia('image')}><Trash2 />Remove image</button> : null}
+      </div> : null}
+      {mainChoice === 'video' ? <div className="background-row">
+        <button className="secondary" disabled={importing} onClick={() => void importMedia('video')}>{importing ? <LoaderCircle className="spin" /> : <Film />}{background.video ? 'Replace video' : 'Import video'}</button>
+        {background.video ? <button className="secondary" onClick={() => void removeMedia('video')}><Trash2 />Remove video</button> : null}
+      </div> : null}
+      {mainChoice === 'live' || liveOpen ? <details className="live-backgrounds" open={liveOpen} onToggle={event => setLiveOpen((event.target as HTMLDetailsElement).open)}>
+        <summary>Live backgrounds</summary>
+        <p className="muted-text">Drawn live. Reactive ones follow your pointer and pulse when you click, press keys or move between items with a controller.</p>
+        <div className="live-background-grid" role="radiogroup" aria-label="Live background">{liveBackgrounds.map(([kind, label, note]) =>
+          <button key={kind} type="button" role="radio" aria-checked={background.kind === kind} className={background.kind === kind ? 'active' : ''} onClick={() => { setPicked(undefined); setBackground({ kind }); }}>
+            <i className={`live-swatch live-swatch-${kind}`} /><strong>{label}</strong><small>{note}</small></button>)}</div>
+      </details> : null}
       <div className="background-row">
-        <button className="secondary" disabled={importing} onClick={() => void importVideo()}>{importing ? <LoaderCircle className="spin" /> : <Film />}{background.video ? 'Replace video' : 'Import video'}</button>
-        {background.video ? <button className="secondary" onClick={() => void removeVideo()}><Trash2 />Remove video</button> : null}
         {background.kind !== 'none' ? <>
           <label>Dim<input type="range" min={0} max={90} step={5} value={background.dim} onChange={event => setBackground({ dim: Number(event.target.value) })} /></label>
           <label title="Lower values let more of the background show through menus, cards and the sidebar.">Panel opacity<input type="range" min={20} max={100} step={5} value={background.panels} aria-valuetext={`${background.panels}%`} onChange={event => setBackground({ panels: Number(event.target.value) })} /><output>{background.panels}%</output></label>
@@ -506,7 +529,18 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange }: {
     finally { setLoadingMore(false); }
   }
 
+  const uwpMode = data.settings.experimentalUwp === true;
+  const uwpInstall = (product: CatalogProduct) => uwpMode && product.installability !== 'supported';
   async function install(product: CatalogProduct, target = installDestination(product)) {
+    if (uwpInstall(product)) {
+      setBusy(product.productId);
+      try {
+        const game = await window.launcher.installUwpPackage({ productId: product.installProductId ?? product.productId, title: product.title });
+        if (game) { toast({ kind: 'success', message: `${game.title} was added with Experimental UWP Mode.` }); go('library'); }
+      } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
+      finally { setBusy(undefined); }
+      return;
+    }
     setBusy(product.productId);
     try {
       if (!await startPackageInstall({ productId: product.installProductId ?? product.productId, title: product.title, destination: target })) return;
@@ -537,8 +571,8 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange }: {
   const productGrid = (products: CatalogProduct[]) => <div className="catalog-grid" data-gamepad-grid>{products.map((product) => {
     const installed = isInstalled(product);
     return <StoreProductCard key={product.productId} product={product} selected={selected?.productId === product.productId}
-      disabled={product.installability !== 'supported' || Boolean(busy) || !data.backend.capabilities.streaming || installed || isQueued(product)}
-      label={installed ? 'Installed' : isQueued(product) ? 'In Install Queue' : busy === product.productId ? 'Preparing…' : 'Install'}
+      disabled={uwpInstall(product) ? Boolean(busy) || installed : product.installability !== 'supported' || Boolean(busy) || !data.backend.capabilities.streaming || installed || isQueued(product)}
+      label={installed ? 'Installed' : isQueued(product) ? 'In Install Queue' : busy === product.productId ? 'Preparing…' : uwpInstall(product) ? 'Install (UWP Mode)…' : 'Install'}
       select={selectProduct} install={install} />;
   })}</div>;
   return <main className="page store-page">
@@ -549,7 +583,7 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange }: {
 
     {selected ? <section className={`catalog-selection ${selected.heroUrl ? 'has-art' : ''}`} style={selected.heroUrl ? { '--catalog-hero': `url(${selected.heroUrl})` } as React.CSSProperties : undefined}>
       <div className="catalog-selection-copy"><span className="overline">SELECTED PRODUCT</span><h2>{selected.title}</h2><div className="catalog-badges">{selected.purchasePrice ? <span>{selected.purchasePrice}</span> : null}{passName(selected) ? <span className="pass">Available with {passName(selected)}</span> : null}<span className={selected.installability}>{selected.installability === 'supported' ? 'PC MSIXVC verified' : selected.installability}</span></div><p>{selected.description}</p><small>{selected.publisher ?? 'Publisher unavailable'} · Store ID {selected.productId}{selected.installProductId ? ` · Package ID ${selected.installProductId}` : ''}</small></div>
-      <div className="catalog-install-box"><p className={selected.installability === 'supported' ? 'supported' : 'unsupported'}>{selected.supportNote}</p><label>Install location<div className="input-action"><input value={destination} onChange={(event) => setDestination(event.target.value)} /><button type="button" onClick={chooseDestination} title="Choose folder"><FolderOpen /></button></div></label><div className="button-row"><button className="primary" disabled={selected.installability !== 'supported' || Boolean(busy) || !data.backend.capabilities.streaming || isInstalled(selected) || isQueued(selected)} onClick={() => install(selected, destination)}>{busy === selected.productId ? <LoaderCircle className="spin" /> : isInstalled(selected) ? <Check /> : <ArrowDownToLine />}{isInstalled(selected) ? 'Installed' : isQueued(selected) ? 'In Install Queue' : 'Install with Xodus'}</button>{selected.storeUrl ? <button className="secondary" onClick={() => window.open(selected.storeUrl, '_blank')}>Store page</button> : null}</div></div>
+      <div className="catalog-install-box"><p className={selected.installability === 'supported' ? 'supported' : 'unsupported'}>{selected.supportNote}</p>{uwpInstall(selected) ? <p className="uwp-install-note"><FlaskConical />Experimental UWP Mode: Xodus can't download this format, so Install asks for the game's .appx/.msix package and runs it with wine-pogue. Untested; online play could get the account banned.</p> : null}<label>Install location<div className="input-action"><input value={destination} onChange={(event) => setDestination(event.target.value)} /><button type="button" onClick={chooseDestination} title="Choose folder"><FolderOpen /></button></div></label><div className="button-row"><button className="primary" disabled={uwpInstall(selected) ? Boolean(busy) || isInstalled(selected) : selected.installability !== 'supported' || Boolean(busy) || !data.backend.capabilities.streaming || isInstalled(selected) || isQueued(selected)} onClick={() => install(selected, destination)}>{busy === selected.productId ? <LoaderCircle className="spin" /> : isInstalled(selected) ? <Check /> : <ArrowDownToLine />}{isInstalled(selected) ? 'Installed' : isQueued(selected) ? 'In Install Queue' : uwpInstall(selected) ? 'Install with UWP Mode…' : 'Install with Xodus'}</button>{selected.storeUrl ? <button className="secondary" onClick={() => window.open(selected.storeUrl, '_blank')}>Store page</button> : null}</div></div>
     </section> : null}
 
     {catalog ? <><SectionTitle title={`Results for “${catalog.query}”`}><label className="catalog-sort">Sort<select aria-label="Sort results" value={sort} onChange={event => onSortChange(event.target.value as StoreSort)}><option value="relevance">Relevance</option><option value="pass-tier">Game Pass tier</option></select></label></SectionTitle>{productGrid(sortCatalogProducts(catalog.products, sort))}{catalog.products.length === 0 ? <div className="empty-state compact"><div><Search /></div><h2>No games found</h2><p>Try a different title or a Microsoft Store Product ID.</p></div> : null}{catalog.hasMore ? <div className="load-more"><button className="secondary" disabled={loadingMore} onClick={loadMore}>{loadingMore ? <LoaderCircle className="spin" /> : <Plus />}Load more results</button></div> : null}</> : null}

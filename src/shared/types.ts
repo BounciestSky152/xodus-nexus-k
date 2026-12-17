@@ -423,6 +423,8 @@ export interface LauncherApi {
   overlayRebind(): Promise<string>;
   experimentalUwpStatus(): Promise<ExperimentalUwpStatus>;
   enableExperimentalUwp(): Promise<ExperimentalUwpStatus>;
+  /** Installs an unsupported (UWP) game from a package file with wine-pogue. Null when cancelled. */
+  installUwpPackage(request: { productId?: string; title?: string }): Promise<Game | null>;
   disableExperimentalUwp(removeRunner: boolean): Promise<ExperimentalUwpStatus>;
   onExperimentalUwpStatus(listener: (status: ExperimentalUwpStatus) => void): () => void;
   overlayReset(): Promise<{ cleared: number; shortcut: string }>;
@@ -435,6 +437,8 @@ export interface LauncherApi {
   /** Copies a chosen video into the app's data and returns its media URL. */
   importBackgroundVideo(): Promise<string | null>;
   removeBackgroundVideo(): Promise<void>;
+  importBackgroundImage(): Promise<string | null>;
+  removeBackgroundImage(): Promise<void>;
   isDemoTour(): boolean;
   getXboxFriends(): Promise<XboxFriend[]>;
   getXboxInbox(): Promise<XboxConversation[]>;

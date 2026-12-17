@@ -96,36 +96,45 @@ if (process.env.XDG_SESSION_TYPE === 'wayland' && !process.env.XODUS_NEXUS_K_NAT
 protocol.registerSchemesAsPrivileged([{ scheme: 'nexus-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
 const backgroundVideoTypes = ['mp4', 'webm', 'mkv', 'mov', 'm4v', 'ogv'];
 function backgroundDirectory(): string { return path.join(app.getPath('userData'), 'backgrounds'); }
-async function clearBackgroundVideos(): Promise<void> {
+const backgroundImageTypes = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'avif', 'bmp'];
+/** Removes the imported background video or image (each kind keeps one file). */
+async function clearBackgroundMedia(kind: 'video' | 'image'): Promise<void> {
   const directory = backgroundDirectory();
-  for (const name of await fs.readdir(directory).catch(() => [] as string[])) await fs.rm(path.join(directory, name), { force: true });
+  for (const name of await fs.readdir(directory).catch(() => [] as string[])) {
+    if (name.startsWith(`${kind}-`)) await fs.rm(path.join(directory, name), { force: true });
+  }
+}
+async function importBackgroundMedia(kind: 'video' | 'image'): Promise<string | null> {
+  const types = kind === 'video' ? backgroundVideoTypes : backgroundImageTypes;
+  const owner = BrowserWindow.getFocusedWindow() ?? mainWindow;
+  const options: Electron.OpenDialogOptions = { title: `Choose a background ${kind}`, properties: ['openFile'],
+    filters: [{ name: kind === 'video' ? 'Videos' : 'Images', extensions: types }] };
+  const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+  const source = result.filePaths[0];
+  if (result.canceled || !source) return null;
+  const extension = path.extname(source).slice(1).toLowerCase();
+  if (!types.includes(extension)) throw new Error(kind === 'video' ? 'Choose an MP4, WebM, MKV, MOV or OGV video.' : 'Choose a PNG, JPEG, WebP, GIF, AVIF or BMP image.');
+  const stats = await fs.stat(source);
+  if (!stats.isFile()) throw new Error(`Choose a ${kind} file.`);
+  const limit = kind === 'video' ? 2 * 1024 ** 3 : 100 * 1024 ** 2;
+  if (stats.size > limit) throw new Error(kind === 'video' ? 'That video is larger than 2 GB. Choose a smaller one.' : 'That image is larger than 100 MB. Choose a smaller one.');
+  await fs.mkdir(backgroundDirectory(), { recursive: true });
+  await clearBackgroundMedia(kind);
+  const name = `${kind}-${randomUUID()}.${extension}`;
+  await fs.copyFile(source, path.join(backgroundDirectory(), name));
+  return `nexus-media://background/${name}`;
 }
 function registerBackgroundMedia(): void {
   protocol.handle('nexus-media', async (request) => {
     const url = new URL(request.url);
     const name = decodeURIComponent(url.pathname.replace(/^\//, ''));
-    if (url.hostname !== 'background' || !/^video-[\w-]+\.[a-z0-9]+$/.test(name)) return new Response('Not found', { status: 404 });
+    if (url.hostname !== 'background' || !/^(video|image)-[\w-]+\.[a-z0-9]+$/.test(name)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(path.join(backgroundDirectory(), name)).toString(), { headers: request.headers });
   });
-  ipcMain.handle('background-video-import', async () => {
-    const owner = BrowserWindow.getFocusedWindow() ?? mainWindow;
-    const options: Electron.OpenDialogOptions = { title: 'Choose a background video', properties: ['openFile'],
-      filters: [{ name: 'Videos', extensions: backgroundVideoTypes }] };
-    const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
-    const source = result.filePaths[0];
-    if (result.canceled || !source) return null;
-    const extension = path.extname(source).slice(1).toLowerCase();
-    if (!backgroundVideoTypes.includes(extension)) throw new Error('Choose an MP4, WebM, MKV, MOV or OGV video.');
-    const stats = await fs.stat(source);
-    if (!stats.isFile()) throw new Error('Choose a video file.');
-    if (stats.size > 2 * 1024 ** 3) throw new Error('That video is larger than 2 GB. Choose a smaller one.');
-    await fs.mkdir(backgroundDirectory(), { recursive: true });
-    await clearBackgroundVideos();
-    const name = `video-${randomUUID()}.${extension}`;
-    await fs.copyFile(source, path.join(backgroundDirectory(), name));
-    return `nexus-media://background/${name}`;
-  });
-  ipcMain.handle('background-video-remove', () => clearBackgroundVideos());
+  ipcMain.handle('background-video-import', () => importBackgroundMedia('video'));
+  ipcMain.handle('background-image-import', () => importBackgroundMedia('image'));
+  ipcMain.handle('background-image-remove', () => clearBackgroundMedia('image'));
+  ipcMain.handle('background-video-remove', () => clearBackgroundMedia('video'));
 }
 let store: StateStore;
 let backend: BackendManager;
@@ -1780,6 +1789,28 @@ app.whenReady().then(async () => {
     await store.setSettings({ experimentalUwp: true });
     emitSnapshot();
     return status;
+  });
+  // Unsupported (UWP) Store games: Xodus can't download their packages, so they're
+  // installed from a package file the player already has, unpacked by wine-pogue.
+  ipcMain.handle('experimental-uwp-install-package', async (_event, request: unknown) => {
+    if (store.settings.experimentalUwp !== true) throw Error('Turn on Experimental UWP Mode in Settings first.');
+    const fields = (request && typeof request === 'object' ? request : {}) as { productId?: unknown; title?: unknown };
+    const productId = typeof fields.productId === 'string' && /^[A-Z0-9]{12}$/i.test(fields.productId) ? fields.productId.toUpperCase() : undefined;
+    const title = typeof fields.title === 'string' ? fields.title.slice(0, 200) : 'the game';
+    const chosen = await dialog.showOpenDialog(mainWindow!, {
+      title: `Choose the package for ${title}`, properties: ['openFile'],
+      filters: [{ name: 'UWP packages', extensions: ['appx', 'msix', 'appxbundle', 'msixbundle'] }, { name: 'All files', extensions: ['*'] }],
+    });
+    if (chosen.canceled || !chosen.filePaths[0]) return null;
+    const folder = await experimentalUwp!.extractPackage(chosen.filePaths[0], path.join(store.settings.installRoot, 'UWP'));
+    const game = await importGame(folder);
+    if (!game) return null;
+    await store.patchGame(game.id, {
+      launchTools: { ...normalizeLaunchTools(game.launchTools), experimentalUwp: true },
+      ...(productId && !game.storeId ? { storeId: productId } : {}),
+    });
+    emitSnapshot();
+    return store.games.find(entry => entry.id === game.id) ?? game;
   });
   ipcMain.handle('experimental-uwp-disable', async (_event, removeRunner: unknown) => {
     await store.setSettings({ experimentalUwp: false });

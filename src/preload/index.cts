@@ -77,6 +77,7 @@ const api: LauncherApi = {
   overlayRebind: () => ipcRenderer.invoke('overlay-rebind'),
   experimentalUwpStatus: () => ipcRenderer.invoke('experimental-uwp-status'),
   enableExperimentalUwp: () => ipcRenderer.invoke('experimental-uwp-enable'),
+  installUwpPackage: (request) => ipcRenderer.invoke('experimental-uwp-install-package', request),
   disableExperimentalUwp: (removeRunner: boolean) => ipcRenderer.invoke('experimental-uwp-disable', removeRunner),
   onExperimentalUwpStatus: (callback) => {
     const listener = (_event: unknown, status: Parameters<typeof callback>[0]) => callback(status);
@@ -95,6 +96,8 @@ const api: LauncherApi = {
   },
   importBackgroundVideo: () => ipcRenderer.invoke('background-video-import'),
   removeBackgroundVideo: () => ipcRenderer.invoke('background-video-remove'),
+  importBackgroundImage: () => ipcRenderer.invoke('background-image-import'),
+  removeBackgroundImage: () => ipcRenderer.invoke('background-image-remove'),
   getXboxFriends: () => ipcRenderer.invoke('xbox-social-friends'),
   getXboxInbox: () => ipcRenderer.invoke('xbox-social-inbox'),
   getXboxConversation: xuid => ipcRenderer.invoke('xbox-social-conversation', xuid),

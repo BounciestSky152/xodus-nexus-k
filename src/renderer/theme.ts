@@ -1,19 +1,30 @@
 export type ThemeMode = 'dark' | 'light' | 'system';
 export type ThemeAccent = 'green' | 'blue' | 'purple' | 'pink' | 'red' | 'orange' | 'custom';
-export type BackgroundKind = 'none' | 'aurora' | 'waves' | 'nebula' | 'grid' | 'fusion' | 'video';
+export type BackgroundKind = 'none' | 'image' | 'video' | 'aurora' | 'waves' | 'nebula' | 'grid'
+  | 'fusion' | 'metal' | 'era' | 'failure' | 'the-end' | 'seriesous';
 export interface ThemePreference { mode: ThemeMode; accent: ThemeAccent; customAccent?: string }
 /** `panels` is panel opacity in percent while a background is on (100 = solid). */
-export interface BackgroundPreference { kind: BackgroundKind; video?: string; dim: number; motion: boolean; panels: number }
+export interface BackgroundPreference { kind: BackgroundKind; video?: string; image?: string; dim: number; motion: boolean; panels: number }
 
 export const themeModes: [ThemeMode, string][] = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']];
 export const themeAccents: [Exclude<ThemeAccent, 'custom'>, string, string][] = [
   ['green', 'Xbox green', '#65a945'], ['blue', 'Blue', '#3f8fe0'], ['purple', 'Purple', '#9b6bdf'],
   ['pink', 'Pink', '#e0609a'], ['red', 'Red', '#e5484d'], ['orange', 'Orange', '#e5893a'],
 ];
-/** Backgrounds that respond to the pointer, keys and focus. */
-export const reactiveBackgrounds: BackgroundKind[] = ['fusion'];
+/** Backgrounds drawn live, each with a short note for Settings. Reactive ones follow the pointer, keys and controller focus. */
+export const liveBackgrounds: [BackgroundKind, string, string][] = [
+  ['aurora', 'Aurora', 'Soft drifting light'], ['waves', 'Waves', 'Slow layered waves'], ['nebula', 'Nebula', 'Colored clouds'], ['grid', 'Grid', 'Receding grid'],
+  ['fusion', 'Fusion', 'Reactive · glowing core and energy tubes, original Xbox era'],
+  ['metal', 'Metal', 'Reactive · curved brushed-metal blades, Xbox 360 blades era'],
+  ['era', 'ERA', 'Reactive · bright floating tiles, later Xbox 360 era'],
+  ['failure', 'Failure', 'Reactive · dark flat tile wall, early Xbox One era'],
+  ['the-end', 'The End', 'Reactive · glassy cards over soft light, late Xbox One era'],
+  ['seriesous', 'Seriesous', 'Reactive · green light under a dotted black surface, Xbox Series X|S era'],
+];
+export const reactiveBackgrounds: BackgroundKind[] = ['fusion', 'metal', 'era', 'failure', 'the-end', 'seriesous'];
+/** The main choices; every live background sits in its own subsection. */
 export const backgroundKinds: [BackgroundKind, string][] = [
-  ['none', 'Off'], ['aurora', 'Aurora'], ['waves', 'Waves'], ['nebula', 'Nebula'], ['grid', 'Grid'], ['video', 'Video'], ['fusion', 'Fusion'],
+  ['none', 'Off'], ['image', 'Image'], ['video', 'Video'], ...liveBackgrounds.map(([kind, label]) => [kind, label] as [BackgroundKind, string]),
 ];
 const modeKey = 'xodus-nexus.theme';
 const accentKey = 'xodus-nexus.accent';
@@ -45,11 +56,12 @@ export function readBackground(storage?: Storage): BackgroundPreference {
     const parsed = JSON.parse(storageOf(storage).getItem(backgroundKey) ?? 'null') as Partial<BackgroundPreference> | null;
     if (!parsed || typeof parsed !== 'object') return defaultBackground;
     const video = typeof parsed.video === 'string' && parsed.video.startsWith('nexus-media://background/') ? parsed.video : undefined;
+    const image = typeof parsed.image === 'string' && parsed.image.startsWith('nexus-media://background/') ? parsed.image : undefined;
     let kind = backgroundKinds.some(([value]) => value === parsed.kind) ? parsed.kind! : 'none';
-    if (kind === 'video' && !video) kind = 'none';
+    if (kind === 'video' && !video || kind === 'image' && !image) kind = 'none';
     const dim = typeof parsed.dim === 'number' && Number.isFinite(parsed.dim) ? Math.max(0, Math.min(90, Math.round(parsed.dim))) : defaultBackground.dim;
     const panels = typeof parsed.panels === 'number' && Number.isFinite(parsed.panels) ? Math.max(20, Math.min(100, Math.round(parsed.panels))) : defaultBackground.panels;
-    return { kind, dim, motion: parsed.motion !== false, panels, ...(video ? { video } : {}) };
+    return { kind, dim, motion: parsed.motion !== false, panels, ...(video ? { video } : {}), ...(image ? { image } : {}) };
   } catch { return defaultBackground; }
 }
 

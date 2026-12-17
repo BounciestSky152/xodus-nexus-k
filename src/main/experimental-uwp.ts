@@ -31,6 +31,24 @@ export function pogueChecksum(text: string): string {
   return match[1].toLowerCase();
 }
 
+/** Package files wine-pogue's uwptool can unpack. Encrypted Store downloads (.eappx, .emsix) can't run. */
+export function uwpPackageKind(file: string): 'package' | 'encrypted' | undefined {
+  const name = file.toLowerCase();
+  if (/\.e(appx|msix)(bundle)?$/.test(name)) return 'encrypted';
+  return /\.(appx|msix)(bundle)?$/.test(name) ? 'package' : undefined;
+}
+
+/** The folder uwptool prints last; it must lie inside the target folder. */
+export function extractedPackageFolder(output: string, parent: string): string | undefined {
+  const lines = output.split('\n').map(line => line.trim()).filter(Boolean).reverse();
+  for (const line of lines) {
+    const resolved = path.resolve(parent, line);
+    const relative = path.relative(parent, resolved);
+    if (relative && !relative.startsWith('..') && !path.isAbsolute(relative)) return resolved;
+  }
+  return undefined;
+}
+
 export class ExperimentalUwp {
   private state: ExperimentalUwpStatus = { installed: false, installing: false };
   constructor(private readonly root: string, private readonly fetcher: typeof fetch = fetch) {}
@@ -96,6 +114,23 @@ export class ExperimentalUwp {
       await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
       onStatus(this.status);
     }
+  }
+
+  /** Unpacks an .appx/.msix (or bundle) with the runner's own uwptool into `parent`; returns the app folder. */
+  async extractPackage(file: string, parent: string): Promise<string> {
+    const kind = uwpPackageKind(file);
+    if (kind === 'encrypted') throw Error('This is an encrypted Store download (.eappx/.emsix). wine-pogue can only use unencrypted .appx/.msix packages.');
+    if (!kind) throw Error('Choose an .appx, .msix, .appxbundle or .msixbundle package.');
+    const wine = await this.wine();
+    if (!wine) throw Error('wine-pogue is not installed. Turn Experimental UWP Mode on again in Settings.');
+    const tool = path.join(path.dirname(path.dirname(wine)), 'share', 'wine', 'uwp', 'uwptool.py');
+    await fs.access(tool, constants.R_OK).catch(() => { throw Error('This wine-pogue build has no uwptool.py to unpack packages.'); });
+    await fs.mkdir(parent, { recursive: true });
+    const result = await run('python3', [tool, 'extract-package', file, parent], { maxOutput: 2_000_000, stdoutOnly: true });
+    if (result.code !== 0) throw Error(`wine-pogue could not unpack this package (uwptool exited with ${result.code}). python3 is required.`);
+    const folder = extractedPackageFolder(result.output, parent);
+    if (!folder) throw Error('wine-pogue unpacked the package but did not report its folder.');
+    return folder;
   }
 
   /** Deletes the runner. Game prefixes are kept so saves made under it survive. */

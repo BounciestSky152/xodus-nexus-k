@@ -20,3 +20,17 @@ describe('Experimental UWP Mode', () => {
     expect(() => normalizeLaunchTools({ ...defaultLaunchTools, experimentalUwp: 'yes' })).toThrow();
   });
 });
+
+import { extractedPackageFolder, uwpPackageKind } from './experimental-uwp.js';
+describe('UWP package installs', () => {
+  it('accepts plain packages and refuses encrypted ones', () => {
+    expect(uwpPackageKind('/x/Game.msixbundle')).toBe('package');
+    expect(uwpPackageKind('/x/Game.Appx')).toBe('package');
+    expect(uwpPackageKind('/x/Game.eappxbundle')).toBe('encrypted');
+    expect(uwpPackageKind('/x/Game.zip')).toBeUndefined();
+  });
+  it('takes the folder uwptool prints, only inside the target', () => {
+    expect(extractedPackageFolder('Extracting…\n/games/UWP/Contoso.Game_1.0\n', '/games/UWP')).toBe('/games/UWP/Contoso.Game_1.0');
+    expect(extractedPackageFolder('/etc\n', '/games/UWP')).toBeUndefined();
+  });
+});

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Settings → Appearance → Background is now **Off / Image / Video / Live backgrounds**. The new **Image** option imports a picture (PNG, JPEG, WebP, GIF, AVIF or BMP). The Import image and Import video buttons appear only once Image or Video is selected.
+- Every live background (Aurora, Waves, Nebula, Grid and the reactive ones) is now in one **Live backgrounds** subsection, each with a preview and a short description.
+- Five new reactive backgrounds, all original designs that follow the accent color, theme, Dim, Panel opacity and Motion:
+  - **Metal**: curved brushed-metal blades, inspired by the Xbox 360 blades menu. Clicks slide to the next blade.
+  - **ERA**: bright tiles over a reflective floor, inspired by the later Xbox 360 dashboard.
+  - **Failure**: a dark, flat tile wall that pulses and lights up around the pointer, inspired by the early Xbox One dashboard.
+  - **The End**: glassy cards over soft moving light with a glow that follows the pointer, inspired by the late Xbox One dashboard.
+  - **Seriesous**: accent light flowing under a black dotted surface, inspired by the Xbox Series X|S.
+- With Experimental UWP Mode on, Store games marked Unsupported (UWP/APPX packages, which Xodus can't download) can be installed. **Install with UWP Mode…** asks for the game's `.appx`/`.msix` package (or bundle), unpacks it with wine-pogue's own tool into `<install folder>/UWP`, adds it to the library and turns on Experimental UWP Mode for it. Encrypted Store downloads (`.eappx`/`.emsix`) are refused because wine-pogue can't run them.
 - New **Experimental UWP Mode** in Settings: runs older UWP and Windows 8 games that Xodus can't start yet with [wine-pogue](https://github.com/geoffwoollams/wine-pogue). Turning it on shows a confirmation that it is untested and could get the account banned in online games. It then downloads the wine-pogue runner from its latest GitHub release and checks it against the release's SHA-256. Games opt in one at a time with **Use Experimental UWP Mode** in their settings, and run directly through wine-pogue in their own prefix (`pogue-prefixes/<game>`). **Turn off and remove wine-pogue** deletes the runner and keeps the prefixes.
 - New **Reactive backgrounds** in Settings → Appearance, starting with **Fusion**: a glowing core inside looping energy tubes, in the style of early-2000s console dashboards. It leans toward the pointer and pulses on clicks, key presses, scrolling and controller focus moves. It follows the accent color, light/dark theme, Dim, Panel opacity and Motion settings (Motion off or reduced motion draws still frames).
 - Overlay social panel is wider. The Party tab now lists online friends to invite as soon as you start or join a party, with no tab switching, and the Friends tab refreshes by itself when a party is created, joined or left.
