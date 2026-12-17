@@ -411,6 +411,8 @@ export interface LauncherApi {
   onSnapshot(callback: (snapshot: AppSnapshot) => void): () => void;
   onOperationLog(callback: (entry: { scope: string; line: string }) => void): () => void;
   overlayHide(): Promise<void>;
+  /** Opens the overlay now, even without a running game. */
+  overlayShow(): Promise<void>;
   overlayOpenLauncher(): Promise<void>;
   /** The shortcut currently grabbed for the overlay, or '' when none is. */
   overlayShortcut(): Promise<string>;

@@ -73,6 +73,7 @@ const api: LauncherApi = {
     return () => ipcRenderer.removeListener('operation-log', listener);
   },
   overlayHide: () => ipcRenderer.invoke('overlay-hide'),
+  overlayShow: () => ipcRenderer.invoke('overlay-show'),
   overlayOpenLauncher: () => ipcRenderer.invoke('overlay-open-launcher'),
   overlayShortcut: () => ipcRenderer.invoke('overlay-shortcut'),
   onOverlayShown: (callback) => {

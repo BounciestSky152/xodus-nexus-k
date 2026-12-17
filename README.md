@@ -37,7 +37,7 @@ and adds the changes below.
 - **Xbox-style library filters.** Access and play state are clickable rows
   instead of dropdowns.
 - **Nexus overlay.** While a game runs, press **Shift+Tab** (changeable in
-  **Settings → Appearance**) to open an overlay on top of it: play time,
+  **Settings → Nexus overlay**, which also has an Open overlay now button) to open an overlay on top of it: play time,
   achievements, downloads, and buttons to resume, open Nexus K or quit the game.
   It also has your gamerpic and gamertag, a **Friends** list with who's online,
   **Messages** to chat with friends, and **Party** for Xbox voice parties (start,

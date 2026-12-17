@@ -183,3 +183,6 @@
 .overlay-social { height: min(640px, 100%); }
 .overlay-now .art { aspect-ratio: auto; height: clamp(110px, 24vh, 280px); }
 .social-party .social-party-card button.party-primary, .social-party .social-row button.party-join { background: var(--accent-strong); color: var(--on-accent); }
+
+.settings-subheading { margin: 4px 0 -4px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.settings-heading kbd { padding: 1px 6px; border-radius: 4px; background: var(--surface-hover); color: inherit; font: inherit; font-weight: 700; }

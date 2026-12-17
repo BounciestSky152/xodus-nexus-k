@@ -1749,6 +1749,7 @@ app.whenReady().then(async () => {
   overlay = new NexusOverlay({ createWindow: createOverlayWindow, showLauncher: () => void showLauncher() });
   overlay.setShortcut(store.settings.overlayShortcut);
   ipcMain.handle('overlay-hide', () => overlay?.hide());
+  ipcMain.handle('overlay-show', () => overlay?.show());
   ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
   social = new SocialServices({ directory: __dirname, connection: socialConnection,

@@ -3,7 +3,7 @@ import {
   ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound,
   Clock3, Cog, Download, FolderOpen, Gamepad2, Github, HardDrive, Home, Library,
   LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, Rocket, Search, Settings2,
-  Store, Sun, Moon, Palette, Tag, Sparkles, Terminal, Trash2, X, Film,
+  Store, Sun, Moon, Palette, Tag, Sparkles, Terminal, Trash2, X, Film, Layers,
 } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { estimateTimeRemaining } from '../shared/utils';
@@ -125,7 +125,7 @@ export function AppBackground() {
 
 const overlayShortcutOptions: [string, string][] = [['Shift+Tab', 'Shift+Tab'], ['Shift+F1', 'Shift+F1'], ['Control+Shift+O', 'Ctrl+Shift+O'], ['Super+Escape', 'Super+Esc'], ['F12', 'F12'], ['', 'Off']];
 
-export function AppearanceSettings({ settings, saveSettings }: { settings?: Settings; saveSettings?: (patch: Partial<Settings>) => void } = {}) {
+export function AppearanceSettings() {
   const [theme, save] = useTheme();
   const background = useBackground();
   const [videoError, setVideoError] = useState('');
@@ -145,8 +145,10 @@ export function AppearanceSettings({ settings, saveSettings }: { settings?: Sett
   }
   const kinds = backgroundKinds.filter(([kind]) => kind !== 'video' || background.video);
   return <section className="settings-card compact appearance-card">
-    <div className="settings-heading"><div className="settings-icon"><Palette /></div><div><h2>Appearance</h2><p>Theme, accent color, background and overlay. Saved on this device.</p></div></div>
+    <div className="settings-heading"><div className="settings-icon"><Palette /></div><div><h2>Appearance</h2><p>Theme, accent color and background. Saved on this device.</p></div></div>
+    <h3 className="settings-subheading">Theme</h3>
     <FilterPills label="Theme" value={theme.mode} options={themeModes} change={mode => save({ ...theme, mode })} />
+    <h3 className="settings-subheading">Accent color</h3>
     <div className="accent-swatches" role="radiogroup" aria-label="Accent color">{themeAccents.map(([accent, label, color]) =>
       <button key={accent} role="radio" aria-checked={theme.accent === accent} className={theme.accent === accent ? 'active' : ''} title={label}
         style={{ '--swatch': color } as React.CSSProperties} onClick={() => save({ ...theme, accent })}><i />{label}</button>)}
@@ -156,6 +158,7 @@ export function AppearanceSettings({ settings, saveSettings }: { settings?: Sett
         <input type="color" aria-label="Custom accent color" value={theme.customAccent ?? '#65a945'} onChange={event => save({ ...theme, accent: 'custom', customAccent: event.target.value.toLowerCase() })} />
       </label></div>
     <div className="background-options">
+      <h3 className="settings-subheading">Background</h3>
       <FilterPills label="Background" value={background.kind} options={kinds} change={kind => setBackground({ kind })} />
       <div className="background-row">
         <button className="secondary" disabled={importing} onClick={() => void importVideo()}>{importing ? <LoaderCircle className="spin" /> : <Film />}{background.video ? 'Replace video' : 'Import video'}</button>
@@ -168,8 +171,17 @@ export function AppearanceSettings({ settings, saveSettings }: { settings?: Sett
       </div>
       {videoError ? <p className="error-text">{videoError}</p> : null}
     </div>
-    {settings && saveSettings ? <FilterPills label="Overlay shortcut" value={settings.overlayShortcut ?? 'Shift+Tab'} options={overlayShortcutOptions} change={overlayShortcut => saveSettings({ overlayShortcut })} /> : null}
-    {settings && saveSettings ? <p className="muted-text">While a game is running, press the shortcut to open the Nexus overlay on top of it.</p> : null}
+  </section>;
+}
+
+export function OverlaySettings({ settings, saveSettings }: { settings: Settings; saveSettings: (patch: Partial<Settings>) => void }) {
+  const shortcut = settings.overlayShortcut ?? 'Shift+Tab';
+  return <section className="settings-card compact appearance-card">
+    <div className="settings-heading"><div className="settings-icon"><Layers /></div><div><h2>Nexus overlay</h2>
+      <p>{shortcut ? <>While a game is running, press <kbd>{overlayShortcutOptions.find(([value]) => value === shortcut)?.[1] ?? shortcut}</kbd> to open the overlay on top of it: play time, achievements, friends, messages and party.</> : 'The overlay shortcut is off. You can still open the overlay with the button below.'}</p></div></div>
+    <h3 className="settings-subheading">Shortcut</h3>
+    <FilterPills label="Overlay shortcut" value={shortcut} options={overlayShortcutOptions} change={overlayShortcut => saveSettings({ overlayShortcut })} />
+    <div className="button-row"><button className="secondary" onClick={() => void window.launcher.overlayShow()}><Layers />Open overlay now</button></div>
   </section>;
 }
 
@@ -1017,7 +1029,8 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
       <PasskeySignInNotice />
     </section>
 
-    <AppearanceSettings settings={data.settings} saveSettings={patch => invoke('overlay-shortcut', () => window.launcher.updateSettings(patch), 'Overlay shortcut saved.')} />
+    <AppearanceSettings />
+    <OverlaySettings settings={data.settings} saveSettings={patch => invoke('overlay-shortcut', () => window.launcher.updateSettings(patch), 'Overlay shortcut saved.')} />
 
     <section className="settings-card">
       <div className="settings-heading"><div className="settings-icon"><Terminal /></div><div><h2>Xodus backend</h2><p>{data.backend.version ? `Nexus backend ${data.backend.version}` : data.backend.available ? `Backend CLI ${data.backend.capabilities.version ?? 'unknown version'}` : 'Install the prebuilt Nexus backend'}</p></div><span className={`status-label ${data.backend.available ? 'ready' : 'off'}`}><StatusDot tone={data.backend.available ? 'green' : 'red'} />{data.backend.available ? 'VALIDATED' : 'OFFLINE'}</span></div>

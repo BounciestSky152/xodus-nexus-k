@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Move the overlay settings into their own **Nexus overlay** card in Settings, with an **Open overlay now** button, and label the Theme, Accent color and Background rows.
 - Add a Panel opacity slider under Settings → Appearance so the background shows through the sidebar, cards and menus (dark and light themes).
 - Trim the accent presets to six; the custom color picker stays.
 - Add Friends, Messages and Party to the Nexus overlay, with your gamerpic and gamertag at the top: see who's online, chat with friends, and start, join or leave Xbox voice parties, mute members and invite friends. The social and voice-party services are ported from upstream Xodus Nexus and need a backend with Xbox social support (0.2.12 or newer).
