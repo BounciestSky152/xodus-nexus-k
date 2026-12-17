@@ -16,6 +16,11 @@ export const backendRecipeSha256 = createHash('sha256').update(lockBytes).digest
 // backend source ahead of upstream's published releases, so the floor is the
 // oldest published release on the same compatibility line, not backendLock.version.
 export const minimumBackendVersion = '0.2.9';
+// Launch protocols this launcher can Play with. linux-run-v22 is what this
+// fork's own backend build produces; upstream's v25 releases take the same
+// `run` arguments (their newer flags are optional), so they work as-is.
+// Releases on any other protocol are skipped instead of installed.
+export const supportedRunPatches: ReadonlySet<string> = new Set([backendLock.compatibility, 'linux-run-v25']);
 export const backendPackageName = (version: string) => `xodus-nexus-backend-${version}-linux-x86_64`;
 
 export function compareVersions(a: string, b: string): number {

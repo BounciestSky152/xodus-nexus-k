@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { run } from './process.js';
 import {
-  BACKEND_REPOSITORY, backendPackageName, backendAssetUrl, compareVersions, minimumBackendVersion,
+  BACKEND_REPOSITORY, backendPackageName, backendAssetUrl, compareVersions, minimumBackendVersion, supportedRunPatches,
   validateBackendManifest, validateBackendArchive, type BackendPackageManifest,
 } from './backend-package.js';
 
@@ -47,27 +47,30 @@ export async function discoverBackend(fetcher: typeof fetch): Promise<BackendArt
     assets?: Array<{ name?: string; browser_download_url?: string }>;
   }>;
   if (!Array.isArray(releases)) throw new Error('Invalid backend release list.');
-  // The Electron-hosted backend requires the updated launcher.
-  let selected: { tag: string; version: string; release: NonNullable<typeof releases[number]> } | undefined;
-  for (const item of releases) {
-    if (item.draft || item.prerelease) continue;
+  // The Electron-hosted backend requires the updated launcher. Take the newest
+  // release whose launch protocol this launcher supports.
+  const candidates = releases.flatMap(item => {
     const match = /^backend-v(\d+\.\d+\.\d+)$/.exec(item.tag_name ?? '');
-    if (!match || compareVersions(match[1], minimumBackendVersion) < 0) continue;
-    if (!selected || compareVersions(match[1], selected.version) > 0) selected = { tag: item.tag_name!, version: match[1], release: item };
+    return !item.draft && !item.prerelease && match && compareVersions(match[1], minimumBackendVersion) >= 0
+      ? [{ tag: item.tag_name!, version: match[1], release: item }] : [];
+  }).sort((a, b) => compareVersions(b.version, a.version));
+  if (!candidates.length) throw new Error('No compatible Nexus backend release has been published yet.');
+  for (const selected of candidates.slice(0, 8)) {
+    const tag = selected.tag;
+    const packageName = backendPackageName(selected.version);
+    const asset = (name: string) => backendAssetUrl(tag, name, selected.release.assets?.find(item => item.name === name)?.browser_download_url);
+    const archive = `${packageName}.tar.xz`;
+    const manifest = validateBackendManifest(JSON.parse((await bytes(asset(`${packageName}.manifest.json`), fetcher, 100_000)).toString()));
+    if (manifest.version !== selected.version) throw new Error('The backend release does not match its manifest.');
+    if (!supportedRunPatches.has(manifest.compatibility)) continue;
+    const checksum = (await bytes(asset(`${packageName}.sha512sum`), fetcher, 1000)).toString().trim();
+    if (checksum !== `${manifest.archiveSha512}  ${archive}`) throw new Error('Backend SHA-512 manifest mismatch.');
+    // Distribution must include the matching corresponding source, not just binaries.
+    asset(`${packageName}-source.tar.xz`);
+    asset(`${packageName}-source.sha512sum`);
+    return { tag, manifest, archiveUrl: asset(archive) };
   }
-  if (!selected) throw new Error('No compatible Nexus backend release has been published yet.');
-  const tag = selected.tag;
-  const packageName = backendPackageName(selected.version);
-  const asset = (name: string) => backendAssetUrl(tag, name, selected!.release.assets?.find(item => item.name === name)?.browser_download_url);
-  const archive = `${packageName}.tar.xz`;
-  const manifest = validateBackendManifest(JSON.parse((await bytes(asset(`${packageName}.manifest.json`), fetcher, 100_000)).toString()));
-  if (manifest.version !== selected.version) throw new Error('The backend release does not match its manifest.');
-  const checksum = (await bytes(asset(`${packageName}.sha512sum`), fetcher, 1000)).toString().trim();
-  if (checksum !== `${manifest.archiveSha512}  ${archive}`) throw new Error('Backend SHA-512 manifest mismatch.');
-  // Distribution must include the matching corresponding source, not just binaries.
-  asset(`${packageName}-source.tar.xz`);
-  asset(`${packageName}-source.sha512sum`);
-  return { tag, manifest, archiveUrl: asset(archive) };
+  throw new Error('No compatible Nexus backend release has been published yet. Newer backends need a launcher update.');
 }
 
 export async function installBackend(

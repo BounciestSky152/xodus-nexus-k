@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix "Play requires the current managed Xodus backend" with upstream backend 0.2.12 and newer: the launcher now plays with their linux-run-v25 protocol, only installs backends it can play with, and offers a reinstall when the installed one isn't supported.
 - Add the Nexus overlay: an always-on-top window you open over a running game with a shortcut (Shift+Tab by default), showing play time, achievements and downloads, with Resume, Open Nexus K and Quit game.
 - Replace the inverted light mode with a real light theme generated from the dark styles.
 - Add more accent colors and a custom color picker; button and accent text now pick a readable color for each accent.

@@ -1,5 +1,6 @@
 import type { Game } from '../shared/types.js';
 import { LINUX_RUN_PATCH } from './backend.js';
+import { supportedRunPatches } from './backend-package.js';
 
 /** The prepared runner owns WINEPREFIX and runtime libraries, even without tools. */
 export function preparedGameWine(runner: { command: string; launchCommand?: string } | undefined, fallback: string): string {
@@ -16,8 +17,8 @@ export function gameLaunchArguments(
   if (!backendPatch) {
     throw new Error('Play needs the Nexus backend. Install it in Settings → Xodus backend.');
   }
-  if (backendPatch !== LINUX_RUN_PATCH) {
-    throw new Error('Play requires the current managed Xodus backend. Update the backend in Settings.');
+  if (backendPatch !== LINUX_RUN_PATCH && !supportedRunPatches.has(backendPatch)) {
+    throw new Error(`This launcher can't Play with the installed backend (${backendPatch}). Open Settings → Xodus backend and choose Check for updates, then install the backend it offers.`);
   }
   if (!game.executable?.trim()) throw new Error('The package manifest has no launch executable.');
   const args = ['run', game.path, wine, '--exe', game.executable, '--materialize-chain'];

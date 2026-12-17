@@ -27,7 +27,8 @@ describe('generic package launch', () => {
       .toEqual(['run', '/package', '/shared/wine', '--exe', 'Launcher.exe', '--materialize-chain']);
   });
   it('fails closed on an old backend or a missing manifest entry', () => {
-    expect(() => gameLaunchArguments({ path: '/package', executable: 'Game.exe' }, '/wine', '', 'old')).toThrow('Update the backend');
+    expect(() => gameLaunchArguments({ path: '/package', executable: 'Game.exe' }, '/wine', '', 'old')).toThrow("can't Play with the installed backend (old)");
+    expect(gameLaunchArguments({ path: '/package', executable: 'Game.exe' }, '/wine', '', 'linux-run-v25')).toContain('--materialize-chain');
     expect(() => gameLaunchArguments({ path: '/package', executable: 'Game.exe' }, '/wine', '', undefined)).toThrow('Install it in Settings');
     expect(() => gameLaunchArguments({ path: '/package' }, '/wine', '', LINUX_RUN_PATCH)).toThrow('manifest has no launch executable');
   });

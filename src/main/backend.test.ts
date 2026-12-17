@@ -147,7 +147,7 @@ describe('prebuilt backend', () => {
   it('discovers the newest stable backend release above the launcher minimum, ignoring older ones', async () => {
     const newest = `backend-v9.9.9`;
     const name = (version: string, suffix: string) => `xodus-nexus-backend-${version}-linux-x86_64${suffix}`;
-    const manifest = { schema: 1, authUi: 'electron', version: '9.9.9', commit: 'a'.repeat(40), recipeSha256: 'b'.repeat(64), compatibility: 'linux-run-fixture',
+    const manifest = { schema: 1, authUi: 'electron', version: '9.9.9', commit: 'a'.repeat(40), recipeSha256: 'b'.repeat(64), compatibility: 'linux-run-v25',
       platform: 'linux', arch: 'x64', archive: name('9.9.9', '.tar.xz'), archiveSha512: 'c'.repeat(128),
       files: { 'xodus-cli': 'd'.repeat(64), 'xodus-service': 'e'.repeat(64), LICENSE: 'f'.repeat(64) } };
     const newestUrl = (asset: string) => `https://github.com/domsvoboda/xodus-nexus/releases/download/${newest}/${asset}`;
@@ -167,6 +167,25 @@ describe('prebuilt backend', () => {
     const artifact = await discoverBackend(fetcher);
     expect(artifact.tag).toBe(newest);
     expect(artifact.manifest.version).toBe('9.9.9');
+  });
+
+  it('skips newer releases on a launch protocol this launcher cannot Play with', async () => {
+    const name = (version: string, suffix: string) => `xodus-nexus-backend-${version}-linux-x86_64${suffix}`;
+    const release = (version: string) => ({ tag_name: `backend-v${version}`, assets: ['.tar.xz', '.manifest.json', '.sha512sum', '-source.tar.xz', '-source.sha512sum']
+      .map(suffix => ({ name: name(version, suffix), browser_download_url: `https://github.com/domsvoboda/xodus-nexus/releases/download/backend-v${version}/${name(version, suffix)}` })) });
+    const manifest = (version: string, compatibility: string) => ({ schema: 1, authUi: 'electron', version, commit: 'a'.repeat(40), recipeSha256: 'b'.repeat(64), compatibility,
+      platform: 'linux', arch: 'x64', archive: name(version, '.tar.xz'), archiveSha512: 'c'.repeat(128),
+      files: { 'xodus-cli': 'd'.repeat(64), 'xodus-service': 'e'.repeat(64), LICENSE: 'f'.repeat(64) } });
+    const fetcher = (async (input: URL | RequestInfo) => {
+      const target = String(input);
+      if (target.includes('/releases?')) return new Response(JSON.stringify([release('9.9.9'), release('9.9.8')]));
+      if (target.endsWith('9.9.9-linux-x86_64.manifest.json')) return new Response(JSON.stringify(manifest('9.9.9', 'linux-run-v99')));
+      if (target.endsWith('9.9.8-linux-x86_64.manifest.json')) return new Response(JSON.stringify(manifest('9.9.8', 'linux-run-v22')));
+      if (target.endsWith('.sha512sum')) return new Response(`${'c'.repeat(128)}  ${name('9.9.8', '.tar.xz')}\n`);
+      return new Response('bytes');
+    }) as unknown as typeof fetch;
+    const artifact = await discoverBackend(fetcher);
+    expect(artifact.manifest.version).toBe('9.9.8');
   });
 
   it('rejects backend releases older than the launcher minimum', async () => {

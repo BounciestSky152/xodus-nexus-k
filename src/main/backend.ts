@@ -4,7 +4,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import type { BackendCapabilities, BackendStatus } from '../shared/types.js';
 import { parseBackendHelp } from '../shared/utils.js';
 import { run } from './process.js';
-import { backendLock, backendRecipeSha256, backendAssets, compareVersions } from './backend-package.js';
+import { backendLock, backendRecipeSha256, backendAssets, compareVersions, supportedRunPatches } from './backend-package.js';
 import { discoverBackend, installBackend, type BackendArtifact } from './backend-releases.js';
 
 const REPOSITORY = backendLock.repository;
@@ -145,7 +145,10 @@ export class BackendManager {
       const pointer = await this.readPointer();
       this.status.releaseAvailable = true;
       this.status.releaseVersion = this.artifact.manifest.version;
-      this.status.updateAvailable = !this.status.available || pointer?.delivery !== 'release' ||
+      // A backend on a launch protocol this launcher can't Play with counts as
+      // out of date, even when it is newer, so Settings offers the right one.
+      const unsupported = pointer?.linuxRunPatch !== undefined && !supportedRunPatches.has(pointer.linuxRunPatch);
+      this.status.updateAvailable = !this.status.available || pointer?.delivery !== 'release' || unsupported ||
         !pointer?.version || compareVersions(pointer.version, this.artifact.manifest.version) < 0;
       this.status.blockReason = undefined;
     } catch (error) {
