@@ -33,7 +33,7 @@ import { prepareGameWrapper, type GameWrapper } from './game-wrapper.js';
 import { normalizeLaunchTools } from '../shared/launch-tools.js';
 import { LauncherUpdater } from './launcher-update.js';
 import { ExperimentalUwp } from './experimental-uwp.js';
-import { StorePackages, encryptedPackage, ownsGame, pickGamePackage } from './store-packages.js';
+import { StorePackages, encryptedPackage, networkError, ownsGame, pickGamePackage } from './store-packages.js';
 import { NexusOverlay, clearKdeOverlayShortcuts, openShortcutSettings, overlayDesktop, overlayShortcut, shortcutSettingsCommands } from './overlay.js';
 import { SocialServices } from './social-services.js';
 import { copyDiagnosticFile, diagnosticLogFile, readDiagnosticTail } from './diagnostic-log.js';
@@ -1823,7 +1823,8 @@ app.whenReady().then(async () => {
     const packagePath = path.join(downloads, `${file.identifier.replace(/[^\w.~-]/g, '_')}${extension}`);
     let folder: string;
     try {
-      const response = await fetch(await storePackages.url(file));
+      const packageUrl = await storePackages.url(file);
+      const response = await fetch(packageUrl).catch(error => { throw networkError(new URL(packageUrl).host, error); });
       if (!response.ok || !response.body) throw Error(`The package download failed (HTTP ${response.status}).`);
       const total = Number(response.headers.get('content-length') ?? 0);
       let received = 0, shown = -1;

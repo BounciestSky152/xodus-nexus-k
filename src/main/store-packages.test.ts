@@ -48,3 +48,12 @@ describe('UWP ownership', () => {
     expect(ownsGame('BASE00000001', ['OTHERGAME001'], keys)).toBe(false);
   });
 });
+
+import { networkError } from './store-packages.js';
+describe('network errors', () => {
+  it('names the host and the real cause', () => {
+    const failed = Object.assign(new TypeError('fetch failed'), { cause: { code: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', message: 'unable to get local issuer certificate' } });
+    expect(networkError('fe3.delivery.mp.microsoft.com', failed).message).toBe("Couldn't reach fe3.delivery.mp.microsoft.com: its security certificate could not be verified (UNABLE_TO_GET_ISSUER_CERT_LOCALLY).");
+    expect(networkError('x.test', Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } })).message).toContain('could not be resolved');
+  });
+});

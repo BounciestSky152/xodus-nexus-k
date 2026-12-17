@@ -6,7 +6,9 @@
  * (https://github.com/StoreDev/StoreLib, MPL-2.0), sent with an anonymous
  * ticket: no account tokens leave the backend.
  */
-import { randomUUID } from 'node:crypto';
+import { X509Certificate, randomUUID } from 'node:crypto';
+import https from 'node:https';
+import tls from 'node:tls';
 
 const CATALOG = 'https://displaycatalog.mp.microsoft.com/v7.0/products';
 const FE3 = 'https://fe3.delivery.mp.microsoft.com/ClientWebService/client.asmx';
@@ -32,11 +34,89 @@ function envelope(action: string, to: string, body: string): string {
     + `<TicketType Name="MSA" Version="1.0" Policy="MBI_SSL"><User /></TicketType></wuws:WindowsUpdateTicketsToken></o:Security></s:Header><s:Body>${body}</s:Body></s:Envelope>`;
 }
 
+/**
+ * Microsoft's update servers use certificates from Microsoft's own roots, which
+ * Windows trusts but Linux and Node don't. Those roots are pinned here by their
+ * SHA-1 thumbprints (Microsoft Root Certificate Authority 2011 and 2010) and
+ * trusted only for these requests.
+ */
+const MICROSOFT_ROOTS = new Set(['8F:43:28:8A:D2:72:F3:10:3B:6F:B1:42:84:85:EA:30:14:C0:BC:FE', '3B:1E:FD:3A:66:EA:28:B1:66:97:39:47:03:A7:2C:A3:40:A0:5B:D5']);
+const CERT_ERRORS = new Set(['UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'UNABLE_TO_GET_ISSUER_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_UNTRUSTED', 'DEPTH_ZERO_SELF_SIGNED_CERT']);
+const extraRoots = new Map<string, Promise<string[]>>();
+
+/** Turns Node's bare "fetch failed" into what actually went wrong. */
+export function networkError(host: string, error: unknown): Error {
+  const cause = (error as { cause?: { code?: string; message?: string } })?.cause ?? error as { code?: string; message?: string };
+  const code = cause?.code ?? '';
+  const reason = code === 'ENOTFOUND' || code === 'EAI_AGAIN' ? 'the name could not be resolved'
+    : code === 'ECONNREFUSED' || code === 'ECONNRESET' ? 'the connection was refused or reset'
+    : code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT' || (error as Error)?.name === 'TimeoutError' ? 'it timed out'
+    : CERT_ERRORS.has(code) ? 'its security certificate could not be verified'
+    : cause?.message || (error as Error)?.message || 'unknown error';
+  return Error(`Couldn't reach ${host}: ${reason}${code ? ` (${code})` : ''}.`, { cause: error });
+}
+
+/** Finds the Microsoft root the server's chain leads to and checks it against the pins. */
+function microsoftRoot(host: string, fetcher: typeof fetch): Promise<string[]> {
+  let job = extraRoots.get(host);
+  if (!job) {
+    job = (async () => {
+      // Only reads the chain the server presents; nothing is sent over this connection.
+      const top = await new Promise<tls.DetailedPeerCertificate>((resolve, reject) => {
+        const socket = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false }, () => {
+          let cert = socket.getPeerCertificate(true);
+          while (cert.issuerCertificate && cert.issuerCertificate !== cert && cert.issuerCertificate.fingerprint !== cert.fingerprint) cert = cert.issuerCertificate;
+          socket.end(); resolve(cert);
+        });
+        socket.setTimeout(20_000, () => socket.destroy(Error('timed out')));
+        socket.on('error', reject);
+      });
+      let root: X509Certificate;
+      if (MICROSOFT_ROOTS.has(top.fingerprint)) root = new X509Certificate(top.raw);
+      else {
+        const issuerUrl = (top.infoAccess?.['CA Issuers - URI'] ?? []).find(url => /^https?:\/\/(www\.)?microsoft\.com\//i.test(url));
+        if (!issuerUrl) throw Error(`${host} presented a certificate that doesn't lead to a known Microsoft root.`);
+        const response = await fetcher(issuerUrl, { signal: AbortSignal.timeout(20_000) });
+        if (!response.ok) throw Error(`Microsoft's root certificate could not be downloaded (HTTP ${response.status}).`);
+        root = new X509Certificate(Buffer.from(await response.arrayBuffer()));
+      }
+      if (!MICROSOFT_ROOTS.has(root.fingerprint)) throw Error(`${host} uses a root certificate (${root.subject.split('\n').find(line => line.startsWith('CN=')) ?? 'unknown'}) that isn't one of Microsoft's pinned roots.`);
+      return [root.toString()];
+    })();
+    job.catch(() => extraRoots.delete(host));
+    extraRoots.set(host, job);
+  }
+  return job;
+}
+
+function postWithRoots(url: string, xml: string, roots: string[]): Promise<{ status: number; text: string }> {
+  return new Promise((resolve, reject) => {
+    const request = https.request(url, { method: 'POST', ca: [...tls.rootCertificates, ...roots], headers: { 'Content-Type': 'application/soap+xml; charset=utf-8', 'Content-Length': Buffer.byteLength(xml) }, timeout: 60_000 }, response => {
+      const chunks: Buffer[] = [];
+      response.on('data', (chunk: Buffer) => chunks.push(chunk));
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, text: Buffer.concat(chunks).toString('utf8') }));
+      response.on('error', reject);
+    });
+    request.on('timeout', () => request.destroy(Object.assign(Error('timed out'), { code: 'ETIMEDOUT' })));
+    request.on('error', reject);
+    request.end(xml);
+  });
+}
+
 async function soap(fetcher: typeof fetch, url: string, xml: string): Promise<string> {
-  const response = await fetcher(url, { method: 'POST', headers: { 'Content-Type': 'application/soap+xml; charset=utf-8' }, body: xml, signal: AbortSignal.timeout(60_000) });
-  const text = await response.text();
-  if (!response.ok) throw Error(`Microsoft's Store delivery service refused the request (HTTP ${response.status}).`);
-  return text;
+  const host = new URL(url).host;
+  let result: { status: number; text: string };
+  try {
+    const response = await fetcher(url, { method: 'POST', headers: { 'Content-Type': 'application/soap+xml; charset=utf-8' }, body: xml, signal: AbortSignal.timeout(60_000) });
+    result = { status: response.status, text: await response.text() };
+  } catch (error) {
+    const code = (error as { cause?: { code?: string } })?.cause?.code ?? '';
+    if (!CERT_ERRORS.has(code)) throw networkError(host, error);
+    try { result = await postWithRoots(url, xml, await microsoftRoot(host, fetcher)); }
+    catch (retry) { throw retry instanceof Error && retry.message.startsWith(host) ? retry : networkError(host, retry); }
+  }
+  if (result.status < 200 || result.status >= 300) throw Error(`Microsoft's Store delivery service refused the request (HTTP ${result.status}).`);
+  return result.text;
 }
 
 /** The catalog's Windows Update category for a product (only UWP/APPX products have one). */
@@ -107,7 +187,7 @@ export class StorePackages {
 
   async info(productId: string, market: string): Promise<StorePackageInfo> {
     const url = `${CATALOG}?bigIds=${encodeURIComponent(productId)}&market=${encodeURIComponent(market || 'US')}&languages=en-US,neutral&MS-CV=DGU1mcuYo0WMMp+F.1`;
-    const response = await this.fetcher(url, { signal: AbortSignal.timeout(30_000) });
+    const response = await this.fetcher(url, { signal: AbortSignal.timeout(30_000) }).catch(error => { throw networkError('displaycatalog.mp.microsoft.com', error); });
     if (!response.ok) throw Error(`The Store catalog did not answer (HTTP ${response.status}).`);
     return parseStorePackageInfo(await response.json());
   }
@@ -133,7 +213,9 @@ export class StorePackages {
       + `<infoTypes><XmlUpdateFragmentType>FileUrl</XmlUpdateFragmentType><XmlUpdateFragmentType>FileDecryption</XmlUpdateFragmentType></infoTypes><deviceAttributes>${DEVICE}</deviceAttributes></GetExtendedUpdateInfo2>`));
     const urls = parseFileUrls(response);
     if (!urls.length) throw Error('Microsoft did not provide a download link for this package.');
-    let best = urls[0], bestSize = -1;
+    // Block-map links come with the package link; the package is the largest file.
+    // If sizes can't be read, block-map links are the 99-character ones.
+    let best = urls.find(url => url.length !== 99) ?? urls[0], bestSize = -1;
     for (const url of urls) {
       const head = await this.fetcher(url, { method: 'HEAD', signal: AbortSignal.timeout(30_000) }).catch(() => undefined);
       const size = Number(head?.headers.get('content-length') ?? -1);
