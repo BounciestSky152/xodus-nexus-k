@@ -415,6 +415,7 @@ export interface LauncherApi {
   overlayShow(): Promise<void>;
   /** Re-registers the overlay shortcut so the desktop asks for it again; returns the grabbed key or ''. */
   overlayRebind(): Promise<string>;
+  overlayReset(): Promise<{ cleared: number; shortcut: string }>;
   overlaySystem(): Promise<{ session: 'wayland' | 'x11' | 'unknown'; desktop: 'kde' | 'gnome' | 'other'; command: string; canOpenSettings: boolean }>;
   openSystemShortcuts(): Promise<void>;
   overlayOpenLauncher(): Promise<void>;

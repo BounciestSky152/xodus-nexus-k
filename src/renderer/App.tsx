@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import {
   ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound,
   Clock3, Cog, Download, FolderOpen, Gamepad2, Github, HardDrive, Home, Library,
-  LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, Rocket, Search, Settings2,
+  LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, Rocket, Search, Settings2,
   Store, Sun, Moon, Palette, Tag, Sparkles, Terminal, Trash2, X, Film, Layers,
 } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
@@ -191,6 +191,17 @@ export function OverlaySettings({ settings, saveSettings }: { settings: Settings
         : { kind: 'error', text: `${desktopName === 'your desktop' ? 'Your desktop' : desktopName} did not give Nexus ${label}. Another app may use it: pick another key, change it in the system shortcut settings, or bind the command below.` });
     } catch (error) { setStatus({ kind: 'error', text: errorMessage(error) }); }
   }
+  const [confirmReset, setConfirmReset] = useState(false);
+  async function resetOverlay() {
+    if (!confirmReset) { setConfirmReset(true); setTimeout(() => setConfirmReset(false), 4000); return; }
+    setConfirmReset(false);
+    setStatus(undefined);
+    try {
+      const result = await window.launcher.overlayReset();
+      saveSettings({ overlayShortcut: 'Shift+Tab' });
+      setStatus({ kind: 'ok', text: `Overlay settings cleared and set back to Shift+Tab.${result.cleared ? ` Removed ${result.cleared} old Nexus ${result.cleared === 1 ? 'entry' : 'entries'} from KDE shortcuts (a backup was kept); sign out and back in if Plasma still shows the old key.` : ''}` });
+    } catch (error) { setStatus({ kind: 'error', text: errorMessage(error) }); }
+  }
   async function openSystem() {
     setStatus(undefined);
     try { await window.launcher.openSystemShortcuts(); setStatus({ kind: 'ok', text: system?.desktop === 'kde' ? 'Opened Shortcuts. Find Xodus Nexus K (or add it with Add Application) and set the key for Toggle Nexus overlay.' : 'Opened keyboard settings. Add a custom shortcut that runs the command below.' }); }
@@ -205,6 +216,7 @@ export function OverlaySettings({ settings, saveSettings }: { settings: Settings
       <button className="secondary" onClick={() => void window.launcher.overlayShow()}><Layers />Open overlay now</button>
       <button className="secondary" disabled={!shortcut} onClick={() => void askAgain()} title="Release and register the shortcut again so your desktop asks for it."><RefreshCw />Ask the system again</button>
       {system?.canOpenSettings ? <button className="secondary" onClick={() => void openSystem()}><Settings2 />Open {desktopName} shortcuts</button> : null}
+      <button className={confirmReset ? 'danger' : 'secondary'} onClick={() => void resetOverlay()} title="Forget the saved key, release it, close the overlay window and clear old Nexus entries from the desktop's shortcut settings."><RotateCcw />{confirmReset ? 'Click again to reset' : 'Reset overlay settings'}</button>
     </div>
     {status ? <p className={status.kind === 'error' ? 'error-text' : 'muted-text'}>{status.text}</p> : null}
     <h3 className="settings-subheading">Any desktop or window manager</h3>

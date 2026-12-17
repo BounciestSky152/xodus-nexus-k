@@ -1,5 +1,8 @@
 import { BrowserWindow, globalShortcut, screen } from 'electron';
 import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
 export type OverlayDesktop = 'kde' | 'gnome' | 'other';
 export interface OverlaySystem { session: 'wayland' | 'x11' | 'unknown'; desktop: OverlayDesktop; command: string; canOpenSettings: boolean }
@@ -119,6 +122,17 @@ export class NexusOverlay {
     this.host.showLauncher();
   }
 
+  /** Forgets everything the overlay set up: pinned rebind, grabbed key and window. */
+  reset(): void {
+    clearTimeout(this.pinTimer);
+    this.pinnedUntil = 0;
+    this.shortcut = defaultOverlayShortcut;
+    this.release();
+    if (this.window && !this.window.isDestroyed()) this.window.destroy();
+    this.window = undefined;
+    this.sync();
+  }
+
   dispose(): void {
     clearTimeout(this.pinTimer);
     this.release();
@@ -150,4 +164,32 @@ export class NexusOverlay {
     if (this.registered) globalShortcut.unregister(this.registered);
     this.registered = undefined;
   }
+}
+
+/** Drops every Xodus Nexus group (portal grabs and desktop actions) from a kglobalshortcutsrc. */
+export function stripKdeOverlayGroups(text: string): { text: string; removed: number } {
+  const kept: string[] = [];
+  let skipping = false;
+  let removed = 0;
+  for (const line of text.split('\n')) {
+    const header = /^\s*\[.*\]\s*$/.test(line);
+    if (header) {
+      skipping = /xodus-nexus/i.test(line);
+      if (skipping) removed += 1;
+    }
+    if (!skipping) kept.push(line);
+  }
+  return { text: kept.join('\n'), removed };
+}
+
+/** Clears stale KDE shortcut entries for Nexus, keeping a .bak of the old file. */
+export async function clearKdeOverlayShortcuts(env = process.env): Promise<number> {
+  const file = path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'kglobalshortcutsrc');
+  const text = await fs.readFile(file, 'utf8').catch(() => undefined);
+  if (text === undefined) return 0;
+  const result = stripKdeOverlayGroups(text);
+  if (!result.removed) return 0;
+  await fs.writeFile(`${file}.xodus-nexus-k.bak`, text);
+  await fs.writeFile(file, result.text);
+  return result.removed;
 }

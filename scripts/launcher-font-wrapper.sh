@@ -69,4 +69,10 @@ if ! { [ -u "$app_root/chrome-sandbox" ] && [ "$(stat -c %u "$app_root/chrome-sa
     set -- --no-sandbox "$@"
   fi
 fi
+# Native Wayland windows get no global shortcuts or keep-above, so the overlay
+# key never arrives and the overlay can't sit over a game. XWayland has both.
+# Set XODUS_NEXUS_K_NATIVE_WAYLAND=1 to opt out.
+if [ "${XDG_SESSION_TYPE-}" = wayland ] && [ -z "${XODUS_NEXUS_K_NATIVE_WAYLAND-}" ]; then
+  set -- --ozone-platform=x11 "$@"
+fi
 exec "$binary" "$@"

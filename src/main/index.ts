@@ -30,7 +30,7 @@ import { gameLaunchArguments, preparedGameWine } from './game-launch.js';
 import { prepareGameWrapper, type GameWrapper } from './game-wrapper.js';
 import { normalizeLaunchTools } from '../shared/launch-tools.js';
 import { LauncherUpdater } from './launcher-update.js';
-import { NexusOverlay, openShortcutSettings, overlayDesktop, overlayShortcut, shortcutSettingsCommands } from './overlay.js';
+import { NexusOverlay, clearKdeOverlayShortcuts, openShortcutSettings, overlayDesktop, overlayShortcut, shortcutSettingsCommands } from './overlay.js';
 import { SocialServices } from './social-services.js';
 import { copyDiagnosticFile, diagnosticLogFile, readDiagnosticTail } from './diagnostic-log.js';
 import { BackendDiagnostics, setBackendDiagnostics } from './backend-diagnostics.js';
@@ -83,6 +83,13 @@ function socialConnection() {
 }
 // Lets the overlay shortcut work on Wayland desktops through the portal.
 app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
+// The portal and window identity must match the installed xodus-nexus-k.desktop.
+app.setDesktopName('xodus-nexus-k.desktop');
+// Native Wayland gives Electron no global key grabs or keep-above, so the overlay
+// runs through XWayland (the launcher wrapper passes the same flag).
+if (process.env.XDG_SESSION_TYPE === 'wayland' && !process.env.XODUS_NEXUS_K_NATIVE_WAYLAND && !app.commandLine.hasSwitch('ozone-platform')) {
+  app.commandLine.appendSwitch('ozone-platform', 'x11');
+}
 // nexus-media://background/<file> serves the imported background video.
 protocol.registerSchemesAsPrivileged([{ scheme: 'nexus-media', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } }]);
 const backgroundVideoTypes = ['mp4', 'webm', 'mkv', 'mov', 'm4v', 'ogv'];
@@ -1756,6 +1763,13 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-hide', () => overlay?.hide());
   ipcMain.handle('overlay-show', () => overlay?.show());
   ipcMain.handle('overlay-rebind', () => overlay?.rebind() ?? '');
+  ipcMain.handle('overlay-reset', async () => {
+    await store.setSettings({ overlayShortcut: undefined });
+    overlay?.reset();
+    const cleared = overlayDesktop().desktop === 'kde' ? await clearKdeOverlayShortcuts() : 0;
+    emitSnapshot();
+    return { cleared, shortcut: overlay?.registeredShortcut ?? '' };
+  });
   ipcMain.handle('overlay-system', async () => {
     const { session, desktop } = overlayDesktop();
     const bin = path.join(os.homedir(), '.local', 'bin', 'xodus-nexus-k');

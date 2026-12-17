@@ -75,6 +75,7 @@ const api: LauncherApi = {
   overlayHide: () => ipcRenderer.invoke('overlay-hide'),
   overlayShow: () => ipcRenderer.invoke('overlay-show'),
   overlayRebind: () => ipcRenderer.invoke('overlay-rebind'),
+  overlayReset: () => ipcRenderer.invoke('overlay-reset'),
   overlaySystem: () => ipcRenderer.invoke('overlay-system'),
   openSystemShortcuts: () => ipcRenderer.invoke('overlay-open-system-shortcuts'),
   overlayOpenLauncher: () => ipcRenderer.invoke('overlay-open-launcher'),

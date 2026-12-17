@@ -9,7 +9,7 @@ vi.mock('electron', () => ({
   screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), getDisplayNearestPoint: () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }) },
 }));
 
-import { NexusOverlay, overlayDesktop, overlayShortcut, shortcutSettingsCommands } from './overlay.js';
+import { NexusOverlay, overlayDesktop, stripKdeOverlayGroups, overlayShortcut, shortcutSettingsCommands } from './overlay.js';
 
 function fakeWindow() {
   const window = { visible: false, destroyed: false, isDestroyed: () => window.destroyed, isVisible: () => window.visible,
@@ -78,5 +78,11 @@ describe('overlay system shortcuts', () => {
     expect(h.register).toHaveBeenCalledTimes(2);
     overlay.dispose();
     expect(h.registered.size).toBe(0);
+  });
+  it('strips only Nexus groups from KDE shortcuts', () => {
+    const input = '[kwin]\nShow Desktop=Meta+D\n\n[xodus-nexus-k]\ntoggle=Shift+Tab,none,Toggle\n\n[services][xodus-nexus-k.desktop]\ntoggle-overlay=Meta+O\n[plasmashell]\nx=y\n';
+    const result = stripKdeOverlayGroups(input);
+    expect(result.removed).toBe(2);
+    expect(result.text).toBe('[kwin]\nShow Desktop=Meta+D\n\n[plasmashell]\nx=y\n');
   });
 });
