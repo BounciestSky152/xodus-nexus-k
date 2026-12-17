@@ -186,3 +186,6 @@
 
 .settings-subheading { margin: 4px 0 -4px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .settings-heading kbd { padding: 1px 6px; border-radius: 4px; background: var(--surface-hover); color: inherit; font: inherit; font-weight: 700; }
+.overlay-command { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.overlay-command code { flex: 1; min-width: 240px; padding: 9px 12px; border-radius: 5px; background: var(--surface-hover); font-family: ui-monospace, "Cascadia Mono", monospace; font-size: 12px; overflow-wrap: anywhere; }
+.muted-text { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }

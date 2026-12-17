@@ -30,7 +30,7 @@ import { gameLaunchArguments, preparedGameWine } from './game-launch.js';
 import { prepareGameWrapper, type GameWrapper } from './game-wrapper.js';
 import { normalizeLaunchTools } from '../shared/launch-tools.js';
 import { LauncherUpdater } from './launcher-update.js';
-import { NexusOverlay, overlayShortcut } from './overlay.js';
+import { NexusOverlay, openShortcutSettings, overlayDesktop, overlayShortcut, shortcutSettingsCommands } from './overlay.js';
 import { SocialServices } from './social-services.js';
 import { copyDiagnosticFile, diagnosticLogFile, readDiagnosticTail } from './diagnostic-log.js';
 import { BackendDiagnostics, setBackendDiagnostics } from './backend-diagnostics.js';
@@ -179,9 +179,14 @@ if (process.platform === 'linux') {
   } catch (error) { console.warn('Launcher fallback font unavailable:', (error as Error).message); }
 }
 // Electron's lock is scoped to userData, so independent profiles stay isolated.
-const primaryInstance = demoMode || app.requestSingleInstanceLock(shortcutInstanceData(startupRequest, Boolean(startupError)));
+// `--toggle-overlay` lets any window manager bind a key to the overlay.
+const toggleOverlayRequest = process.argv.includes('--toggle-overlay');
+// A toggle request never starts Nexus: with no running instance there is nothing to toggle.
+const primaryInstance = (demoMode || app.requestSingleInstanceLock({ ...shortcutInstanceData(startupRequest, Boolean(startupError)), ...(toggleOverlayRequest ? { nexusOverlay: 'toggle' } : {}) }))
+  && !(toggleOverlayRequest && !demoMode);
 if (!primaryInstance) app.quit();
 else if (!demoMode) app.on('second-instance', (_event, _argv, _workingDirectory, additionalData) => {
+  if ((additionalData as { nexusOverlay?: unknown } | null)?.nexusOverlay === 'toggle') { overlay?.toggle(); return; }
   try { receiveLaunchRequest(shortcutInstanceRequest(additionalData, app.getPath('userData')).gameId); }
   catch (error) {
     if (launchReady) void shortcutError(error);
@@ -1750,6 +1755,15 @@ app.whenReady().then(async () => {
   overlay.setShortcut(store.settings.overlayShortcut);
   ipcMain.handle('overlay-hide', () => overlay?.hide());
   ipcMain.handle('overlay-show', () => overlay?.show());
+  ipcMain.handle('overlay-rebind', () => overlay?.rebind() ?? '');
+  ipcMain.handle('overlay-system', async () => {
+    const { session, desktop } = overlayDesktop();
+    const bin = path.join(os.homedir(), '.local', 'bin', 'xodus-nexus-k');
+    const installed = await fs.access(bin, constants.X_OK).then(() => true, () => false);
+    const executable = installed ? bin : path.basename(process.execPath) === 'xodus-nexus.bin' ? path.join(path.dirname(process.execPath), 'xodus-nexus') : process.execPath;
+    return { session, desktop, command: `${executable.includes(' ') ? `"${executable}"` : executable} --toggle-overlay`, canOpenSettings: shortcutSettingsCommands(desktop).length > 0 };
+  });
+  ipcMain.handle('overlay-open-system-shortcuts', () => openShortcutSettings(overlayDesktop().desktop));
   ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
   social = new SocialServices({ directory: __dirname, connection: socialConnection,

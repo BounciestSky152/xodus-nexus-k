@@ -1,4 +1,35 @@
 import { BrowserWindow, globalShortcut, screen } from 'electron';
+import { spawn } from 'node:child_process';
+
+export type OverlayDesktop = 'kde' | 'gnome' | 'other';
+export interface OverlaySystem { session: 'wayland' | 'x11' | 'unknown'; desktop: OverlayDesktop; command: string; canOpenSettings: boolean }
+
+/** Which desktop handles global shortcuts, from the session environment. */
+export function overlayDesktop(env: NodeJS.ProcessEnv = process.env): Pick<OverlaySystem, 'session' | 'desktop'> {
+  const session = env.XDG_SESSION_TYPE === 'wayland' || env.WAYLAND_DISPLAY ? 'wayland' : env.XDG_SESSION_TYPE === 'x11' || env.DISPLAY ? 'x11' : 'unknown';
+  const name = `${env.XDG_CURRENT_DESKTOP ?? ''}:${env.XDG_SESSION_DESKTOP ?? ''}:${env.DESKTOP_SESSION ?? ''}`.toLowerCase();
+  const desktop = /kde|plasma/.test(name) ? 'kde' : /gnome|unity|ubuntu/.test(name) ? 'gnome' : 'other';
+  return { session, desktop };
+}
+
+/** Commands that open the desktop's own keyboard-shortcut settings, best first. */
+export function shortcutSettingsCommands(desktop: OverlayDesktop): string[][] {
+  if (desktop === 'kde') return [['systemsettings', 'kcm_keys'], ['kcmshell6', 'kcm_keys'], ['systemsettings5', 'keys'], ['kcmshell5', 'keys']];
+  if (desktop === 'gnome') return [['gnome-control-center', 'keyboard']];
+  return [];
+}
+
+export async function openShortcutSettings(desktop: OverlayDesktop): Promise<void> {
+  for (const [command, ...args] of shortcutSettingsCommands(desktop)) {
+    const started = await new Promise<boolean>(resolve => {
+      const child = spawn(command, args, { detached: true, stdio: 'ignore' });
+      child.once('error', () => resolve(false));
+      child.once('spawn', () => { child.unref(); resolve(true); });
+    });
+    if (started) return;
+  }
+  throw new Error('Could not open your desktop\'s shortcut settings. Bind the command shown in Settings to a key instead.');
+}
 
 // Shortcuts offered in Settings. Each one is grabbed system-wide only while a
 // game is running, so it never steals the key from other apps otherwise.
@@ -25,6 +56,9 @@ export class NexusOverlay {
   private registered?: string;
   private shortcut = defaultOverlayShortcut;
   private active = false;
+  /** Keeps the shortcut registered briefly after "Ask the system again", even without a game. */
+  private pinnedUntil = 0;
+  private pinTimer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly host: OverlayHost) {}
 
@@ -43,6 +77,21 @@ export class NexusOverlay {
     this.active = active;
     if (!active) this.hide();
     this.sync();
+  }
+
+  /**
+   * Drops and re-registers the shortcut so the desktop's shortcut service
+   * (on Wayland, the global-shortcuts portal) is asked for it again. It stays
+   * registered for two minutes so the desktop's prompt can be answered.
+   */
+  rebind(): string | undefined {
+    clearTimeout(this.pinTimer);
+    this.pinnedUntil = Date.now() + 120_000;
+    this.pinTimer = setTimeout(() => { this.pinnedUntil = 0; this.sync(); }, 120_000);
+    this.pinTimer.unref?.();
+    this.release();
+    this.sync();
+    return this.registered;
   }
 
   toggle(): void {
@@ -71,6 +120,7 @@ export class NexusOverlay {
   }
 
   dispose(): void {
+    clearTimeout(this.pinTimer);
     this.release();
     if (this.window && !this.window.isDestroyed()) this.window.destroy();
     this.window = undefined;
@@ -84,7 +134,7 @@ export class NexusOverlay {
   }
 
   private sync(): void {
-    const wanted = this.active && this.shortcut ? this.shortcut : undefined;
+    const wanted = (this.active || Date.now() < this.pinnedUntil) && this.shortcut ? this.shortcut : undefined;
     if (wanted === this.registered) return;
     this.release();
     if (!wanted) return;

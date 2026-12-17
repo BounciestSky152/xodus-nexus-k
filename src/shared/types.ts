@@ -413,6 +413,10 @@ export interface LauncherApi {
   overlayHide(): Promise<void>;
   /** Opens the overlay now, even without a running game. */
   overlayShow(): Promise<void>;
+  /** Re-registers the overlay shortcut so the desktop asks for it again; returns the grabbed key or ''. */
+  overlayRebind(): Promise<string>;
+  overlaySystem(): Promise<{ session: 'wayland' | 'x11' | 'unknown'; desktop: 'kde' | 'gnome' | 'other'; command: string; canOpenSettings: boolean }>;
+  openSystemShortcuts(): Promise<void>;
   overlayOpenLauncher(): Promise<void>;
   /** The shortcut currently grabbed for the overlay, or '' when none is. */
   overlayShortcut(): Promise<string>;

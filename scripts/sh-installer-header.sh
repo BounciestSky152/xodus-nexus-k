@@ -63,6 +63,11 @@ Icon=xodus-nexus-k
 Terminal=false
 Categories=Game;
 StartupWMClass=xodus-nexus-k
+Actions=toggle-overlay;
+
+[Desktop Action toggle-overlay]
+Name=Toggle Nexus overlay
+Exec="$root/current/xodus-nexus" --toggle-overlay
 EOF
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$data_home/applications" >/dev/null 2>&1 || true
 

@@ -42,6 +42,9 @@ and adds the changes below.
   It also has your gamerpic and gamertag, a **Friends** list with who's online,
   **Messages** to chat with friends, and **Party** for Xbox voice parties (start,
   join invites, mute, invite friends). Works with a controller once open (B resumes).
+  On KDE Plasma and other Wayland desktops, use **Ask the system again** or
+  **Open … shortcuts** in that card if the key doesn't respond; in any window
+  manager you can also bind a key to `xodus-nexus-k --toggle-overlay`.
 - **Themes.** A real light mode, dark mode or match your system, six accent
   colors plus a custom color picker, with button text that stays readable on any
   accent. In **Settings → Appearance** or from the sun/moon button at the top.

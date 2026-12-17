@@ -9,7 +9,7 @@ vi.mock('electron', () => ({
   screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), getDisplayNearestPoint: () => ({ bounds: { x: 0, y: 0, width: 1920, height: 1080 } }) },
 }));
 
-import { NexusOverlay, overlayShortcut } from './overlay.js';
+import { NexusOverlay, overlayDesktop, overlayShortcut, shortcutSettingsCommands } from './overlay.js';
 
 function fakeWindow() {
   const window = { visible: false, destroyed: false, isDestroyed: () => window.destroyed, isVisible: () => window.visible,
@@ -56,5 +56,27 @@ describe('Nexus overlay', () => {
     overlay.setShortcut('');
     expect(h.registered.size).toBe(0);
     overlay.dispose();
+  });
+});
+
+describe('overlay system shortcuts', () => {
+  it('detects KDE, GNOME and other sessions', () => {
+    expect(overlayDesktop({ XDG_SESSION_TYPE: 'wayland', XDG_CURRENT_DESKTOP: 'KDE' })).toEqual({ session: 'wayland', desktop: 'kde' });
+    expect(overlayDesktop({ XDG_SESSION_TYPE: 'x11', XDG_CURRENT_DESKTOP: 'ubuntu:GNOME' })).toEqual({ session: 'x11', desktop: 'gnome' });
+    expect(overlayDesktop({ WAYLAND_DISPLAY: 'wayland-1', XDG_CURRENT_DESKTOP: 'Hyprland' })).toEqual({ session: 'wayland', desktop: 'other' });
+    expect(shortcutSettingsCommands('kde')[0]).toEqual(['systemsettings', 'kcm_keys']);
+    expect(shortcutSettingsCommands('other')).toEqual([]);
+  });
+
+  it('asks again by re-registering, even without a running game', () => {
+    const overlay = new NexusOverlay({ createWindow: () => fakeWindow() as any, showLauncher: vi.fn() });
+    overlay.setShortcut('Shift+F1');
+    expect(overlay.registeredShortcut).toBeUndefined();
+    h.register.mockClear();
+    expect(overlay.rebind()).toBe('Shift+F1');
+    expect(overlay.rebind()).toBe('Shift+F1');
+    expect(h.register).toHaveBeenCalledTimes(2);
+    overlay.dispose();
+    expect(h.registered.size).toBe(0);
   });
 });

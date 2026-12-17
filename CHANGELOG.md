@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Settings → Nexus overlay: **Ask the system again** re-registers the shortcut so KDE Plasma (or another desktop's shortcut service) prompts for it again, **Open KDE Plasma/GNOME shortcuts** opens the desktop's own shortcut settings, and a copyable `xodus-nexus-k --toggle-overlay` command works as a key binding in any window manager (Sway, Hyprland and others). The app menu entry gains a **Toggle Nexus overlay** action for desktops that bind keys to app actions.
 - Move the overlay settings into their own **Nexus overlay** card in Settings, with an **Open overlay now** button, and label the Theme, Accent color and Background rows.
 - Add a Panel opacity slider under Settings → Appearance so the background shows through the sidebar, cards and menus (dark and light themes).
 - Trim the accent presets to six; the custom color picker stays.

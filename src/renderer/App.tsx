@@ -176,12 +176,44 @@ export function AppearanceSettings() {
 
 export function OverlaySettings({ settings, saveSettings }: { settings: Settings; saveSettings: (patch: Partial<Settings>) => void }) {
   const shortcut = settings.overlayShortcut ?? 'Shift+Tab';
+  const label = overlayShortcutOptions.find(([value]) => value === shortcut)?.[1] ?? shortcut;
+  const [system, setSystem] = useState<Awaited<ReturnType<typeof window.launcher.overlaySystem>>>();
+  const [status, setStatus] = useState<{ kind: 'ok' | 'error'; text: string }>();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { void window.launcher.overlaySystem().then(setSystem, () => undefined); }, []);
+  const desktopName = system?.desktop === 'kde' ? 'KDE Plasma' : system?.desktop === 'gnome' ? 'GNOME' : 'your desktop';
+  async function askAgain() {
+    setStatus(undefined);
+    try {
+      const grabbed = await window.launcher.overlayRebind();
+      setStatus(grabbed
+        ? { kind: 'ok', text: system?.session === 'wayland' ? `Asked ${desktopName} for ${label} again. If a shortcut prompt appears, accept or change the key there. The key works for the next 2 minutes even without a game, so you can try it.` : `${label} is registered again. Try it now; it works for the next 2 minutes even without a game.` }
+        : { kind: 'error', text: `${desktopName === 'your desktop' ? 'Your desktop' : desktopName} did not give Nexus ${label}. Another app may use it: pick another key, change it in the system shortcut settings, or bind the command below.` });
+    } catch (error) { setStatus({ kind: 'error', text: errorMessage(error) }); }
+  }
+  async function openSystem() {
+    setStatus(undefined);
+    try { await window.launcher.openSystemShortcuts(); setStatus({ kind: 'ok', text: system?.desktop === 'kde' ? 'Opened Shortcuts. Find Xodus Nexus K (or add it with Add Application) and set the key for Toggle Nexus overlay.' : 'Opened keyboard settings. Add a custom shortcut that runs the command below.' }); }
+    catch (error) { setStatus({ kind: 'error', text: errorMessage(error) }); }
+  }
   return <section className="settings-card compact appearance-card">
     <div className="settings-heading"><div className="settings-icon"><Layers /></div><div><h2>Nexus overlay</h2>
-      <p>{shortcut ? <>While a game is running, press <kbd>{overlayShortcutOptions.find(([value]) => value === shortcut)?.[1] ?? shortcut}</kbd> to open the overlay on top of it: play time, achievements, friends, messages and party.</> : 'The overlay shortcut is off. You can still open the overlay with the button below.'}</p></div></div>
+      <p>{shortcut ? <>While a game is running, press <kbd>{label}</kbd> to open the overlay on top of it: play time, achievements, friends, messages and party.</> : 'The overlay shortcut is off. You can still open the overlay with the button below or the command.'}</p></div></div>
     <h3 className="settings-subheading">Shortcut</h3>
     <FilterPills label="Overlay shortcut" value={shortcut} options={overlayShortcutOptions} change={overlayShortcut => saveSettings({ overlayShortcut })} />
-    <div className="button-row"><button className="secondary" onClick={() => void window.launcher.overlayShow()}><Layers />Open overlay now</button></div>
+    <div className="button-row">
+      <button className="secondary" onClick={() => void window.launcher.overlayShow()}><Layers />Open overlay now</button>
+      <button className="secondary" disabled={!shortcut} onClick={() => void askAgain()} title="Release and register the shortcut again so your desktop asks for it."><RefreshCw />Ask the system again</button>
+      {system?.canOpenSettings ? <button className="secondary" onClick={() => void openSystem()}><Settings2 />Open {desktopName} shortcuts</button> : null}
+    </div>
+    {status ? <p className={status.kind === 'error' ? 'error-text' : 'muted-text'}>{status.text}</p> : null}
+    <h3 className="settings-subheading">Any desktop or window manager</h3>
+    <p className="muted-text">{system?.session === 'wayland' && system.desktop === 'other'
+      ? 'Some Wayland window managers (Sway, Hyprland, niri and others) do not pass global shortcuts to apps. Bind this command to a key in your window manager instead:'
+      : 'If the shortcut does not reach Nexus, bind this command to a key in your desktop or window manager:'}</p>
+    <div className="overlay-command"><code>{system?.command ?? 'xodus-nexus-k --toggle-overlay'}</code>
+      <button className="secondary" onClick={() => { void navigator.clipboard.writeText(system?.command ?? 'xodus-nexus-k --toggle-overlay').then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>{copied ? <Check /> : null}{copied ? 'Copied' : 'Copy'}</button></div>
+    {system ? <p className="muted-text">Detected: {desktopName} on {system.session === 'unknown' ? 'an unknown session' : system.session === 'wayland' ? 'Wayland' : 'X11'}.</p> : null}
   </section>;
 }
 
