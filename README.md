@@ -39,7 +39,8 @@ and adds the changes below.
 - **Experimental UWP Mode.** Off by default. Turning it on in Settings asks you to confirm the risks first, then
   downloads [wine-pogue](https://github.com/geoffwoollams/wine-pogue), a patched Wine for older UWP and Windows 8 games,
   and checks it against the release's SHA-256. Each game then opts in from its settings (**Use Experimental UWP Mode**)
-  and runs in its own prefix. It is untested with Nexus K, and because wine-pogue answers Xbox Live and Store checks
+  and runs in its own prefix. Store games marked Unsupported (UWP) that your account owns can then be installed from the
+  Store page: Nexus K downloads them from Microsoft and unpacks them with wine-pogue (encrypted packages can't be used). It is untested with Nexus K, and because wine-pogue answers Xbox Live and Store checks
   locally, online games could ban the account. wine-pogue needs `python3` and Vulkan.
 - **Nexus overlay.** While a game runs, press **Shift+Tab** (changeable in
   **Settings → Nexus overlay**, which also has an Open overlay now button) to open an overlay on top of it: play time,

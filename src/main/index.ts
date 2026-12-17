@@ -1,5 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, net, Notification, powerSaveBlocker, protocol, screen, shell } from 'electron';
 import { constants, createWriteStream, promises as fs, readFileSync, writeFileSync } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -31,6 +33,7 @@ import { prepareGameWrapper, type GameWrapper } from './game-wrapper.js';
 import { normalizeLaunchTools } from '../shared/launch-tools.js';
 import { LauncherUpdater } from './launcher-update.js';
 import { ExperimentalUwp } from './experimental-uwp.js';
+import { StorePackages, encryptedPackage, pickGamePackage } from './store-packages.js';
 import { NexusOverlay, clearKdeOverlayShortcuts, openShortcutSettings, overlayDesktop, overlayShortcut, shortcutSettingsCommands } from './overlay.js';
 import { SocialServices } from './social-services.js';
 import { copyDiagnosticFile, diagnosticLogFile, readDiagnosticTail } from './diagnostic-log.js';
@@ -76,6 +79,7 @@ const downloadNotifications = new DownloadCompletionNotifications({
 let mainWindow: BrowserWindow | null = null;
 let overlay: NexusOverlay | undefined;
 let experimentalUwp: ExperimentalUwp | undefined;
+const storePackages = new StorePackages();
 let social: SocialServices | undefined;
 function socialConnection() {
   const status = backend?.current;
@@ -1797,12 +1801,41 @@ app.whenReady().then(async () => {
     const fields = (request && typeof request === 'object' ? request : {}) as { productId?: unknown; title?: unknown };
     const productId = typeof fields.productId === 'string' && /^[A-Z0-9]{12}$/i.test(fields.productId) ? fields.productId.toUpperCase() : undefined;
     const title = typeof fields.title === 'string' ? fields.title.slice(0, 200) : 'the game';
-    const chosen = await dialog.showOpenDialog(mainWindow!, {
-      title: `Choose the package for ${title}`, properties: ['openFile'],
-      filters: [{ name: 'UWP packages', extensions: ['appx', 'msix', 'appxbundle', 'msixbundle'] }, { name: 'All files', extensions: ['*'] }],
-    });
-    if (chosen.canceled || !chosen.filePaths[0]) return null;
-    const folder = await experimentalUwp!.extractPackage(chosen.filePaths[0], path.join(store.settings.installRoot, 'UWP'));
+    if (!productId) throw Error('This Store product has no valid product ID.');
+    const phase = (text?: string) => sendUwpStatus({ ...experimentalUwp!.status, phase: text });
+    // Only games this account owns (or has through Game Pass) are downloaded.
+    phase('Checking that you own this game…');
+    accountLibrary.select(authState.username, backend.current.capabilities.library ? backend.current.binaryPath : undefined, currentMarket());
+    const access = await accountLibrary.access(true).catch(() => { throw Error('Sign in and load your library before installing with Experimental UWP Mode.'); });
+    if (!access.accessByProductId[productId]) throw Error(`Your Microsoft account doesn't own ${title}, so Nexus K won't download it.`);
+    phase('Finding the game\'s package in the Microsoft Store…');
+    const info = await storePackages.info(productId, currentMarket());
+    const file = pickGamePackage(await storePackages.files(info.wuCategoryId), info.packageFamilyName);
+    if (!file) throw Error('Microsoft lists no Windows package for this game that wine-pogue can run.');
+    if (encryptedPackage(file.fileName)) throw Error(`${title} is only delivered as an encrypted Store package. wine-pogue can't run encrypted packages, so it can't be installed in Experimental UWP Mode.`);
+    const downloads = path.join(store.settings.installRoot, 'UWP', '.downloads');
+    await fs.mkdir(downloads, { recursive: true });
+    const extension = /\.(appx|msix)(bundle)?$/i.exec(file.fileName)?.[0].toLowerCase() ?? '.appx';
+    const packagePath = path.join(downloads, `${file.identifier.replace(/[^\w.~-]/g, '_')}${extension}`);
+    let folder: string;
+    try {
+      const response = await fetch(await storePackages.url(file));
+      if (!response.ok || !response.body) throw Error(`The package download failed (HTTP ${response.status}).`);
+      const total = Number(response.headers.get('content-length') ?? 0);
+      let received = 0, shown = -1;
+      const progress = new Transform({ transform(chunk: Buffer, _encoding, done) {
+        received += chunk.length;
+        const percent = total ? Math.floor(received / total * 100) : -1;
+        if (percent !== shown) { shown = percent; phase(total ? `Downloading ${title}… ${percent}%` : `Downloading ${title}… ${Math.round(received / 1024 ** 2)} MB`); }
+        done(null, chunk);
+      } });
+      await pipeline(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), progress, createWriteStream(packagePath));
+      phase(`Unpacking ${title} with wine-pogue…`);
+      folder = await experimentalUwp!.extractPackage(packagePath, path.join(store.settings.installRoot, 'UWP'));
+    } finally {
+      await fs.rm(packagePath, { force: true }).catch(() => undefined);
+      phase(undefined);
+    }
     const game = await importGame(folder);
     if (!game) return null;
     await store.patchGame(game.id, {

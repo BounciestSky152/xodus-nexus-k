@@ -423,7 +423,7 @@ export interface LauncherApi {
   overlayRebind(): Promise<string>;
   experimentalUwpStatus(): Promise<ExperimentalUwpStatus>;
   enableExperimentalUwp(): Promise<ExperimentalUwpStatus>;
-  /** Installs an unsupported (UWP) game from a package file with wine-pogue. Null when cancelled. */
+  /** Downloads an owned unsupported (UWP) game from the Store and installs it with wine-pogue. */
   installUwpPackage(request: { productId?: string; title?: string }): Promise<Game | null>;
   disableExperimentalUwp(removeRunner: boolean): Promise<ExperimentalUwpStatus>;
   onExperimentalUwpStatus(listener: (status: ExperimentalUwpStatus) => void): () => void;
