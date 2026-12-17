@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New **Experimental UWP Mode** in Settings: runs older UWP and Windows 8 games that Xodus can't start yet with [wine-pogue](https://github.com/geoffwoollams/wine-pogue). Turning it on shows a confirmation that it is untested and could get the account banned in online games. It then downloads the wine-pogue runner from its latest GitHub release and checks it against the release's SHA-256. Games opt in one at a time with **Use Experimental UWP Mode** in their settings, and run directly through wine-pogue in their own prefix (`pogue-prefixes/<game>`). **Turn off and remove wine-pogue** deletes the runner and keeps the prefixes.
 - New **Reactive backgrounds** in Settings → Appearance, starting with **Fusion**: a glowing core inside looping energy tubes, in the style of early-2000s console dashboards. It leans toward the pointer and pulses on clicks, key presses, scrolling and controller focus moves. It follows the accent color, light/dark theme, Dim, Panel opacity and Motion settings (Motion off or reduced motion draws still frames).
 - Overlay social panel is wider. The Party tab now lists online friends to invite as soon as you start or join a party, with no tab switching, and the Friends tab refreshes by itself when a party is created, joined or left.
 - Party tab: **Friends' parties** lists friends who are in a party. **Join** accepts their invite when they've sent one; otherwise **Ask to join** messages them for an invite (Xbox only allows joining a friend's party by invite).

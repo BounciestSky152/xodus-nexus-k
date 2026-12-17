@@ -36,6 +36,11 @@ and adds the changes below.
   tags on every game, and quick shelves for Game Pass, free and ready-to-install games.
 - **Xbox-style library filters.** Access and play state are clickable rows
   instead of dropdowns.
+- **Experimental UWP Mode.** Off by default. Turning it on in Settings asks you to confirm the risks first, then
+  downloads [wine-pogue](https://github.com/geoffwoollams/wine-pogue), a patched Wine for older UWP and Windows 8 games,
+  and checks it against the release's SHA-256. Each game then opts in from its settings (**Use Experimental UWP Mode**)
+  and runs in its own prefix. It is untested with Nexus K, and because wine-pogue answers Xbox Live and Store checks
+  locally, online games could ban the account. wine-pogue needs `python3` and Vulkan.
 - **Nexus overlay.** While a game runs, press **Shift+Tab** (changeable in
   **Settings → Nexus overlay**, which also has an Open overlay now button) to open an overlay on top of it: play time,
   achievements, downloads, and buttons to resume, open Nexus K or quit the game.

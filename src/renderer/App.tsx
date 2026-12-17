@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import {
   ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound,
   Clock3, Cog, Download, FolderOpen, Gamepad2, Github, HardDrive, Home, Library,
-  LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, Rocket, Search, Settings2,
+  LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, TriangleAlert, Rocket, Search, Settings2,
   Store, Sun, Moon, Palette, Tag, Sparkles, Terminal, Trash2, X, Film, Layers,
 } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
@@ -10,7 +10,7 @@ import { estimateTimeRemaining } from '../shared/utils';
 import { nexusRuntimeUpdateAvailable, runtimeDisplay } from '../shared/runtime-display';
 import { gamePassTierLabels, gamePassTierRank, subscriptionBadge } from '../shared/subscription';
 import { defaultLaunchTools, normalizeLaunchTools } from '../shared/launch-tools';
-import type { GameLaunchTools } from '../shared/types';
+import type { ExperimentalUwpStatus, GameLaunchTools } from '../shared/types';
 import { PackageInstallProvider, usePackageInstall } from './PackageInstall';
 import { defaultLibraryFilters, loadLibraryFilters, saveLibraryFilters, type LibraryFilters } from './library-preferences';
 import { FusionBackground } from './FusionBackground';
@@ -177,6 +177,53 @@ export function AppearanceSettings() {
       </div>
       {videoError ? <p className="error-text">{videoError}</p> : null}
     </div>
+  </section>;
+}
+
+export function ExperimentalUwpSettings({ settings, refresh }: { settings: Settings; refresh: () => void }) {
+  const enabled = settings.experimentalUwp === true;
+  const [status, setStatus] = useState<ExperimentalUwpStatus>();
+  const [confirming, setConfirming] = useState(false);
+  const [understood, setUnderstood] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    void window.launcher.experimentalUwpStatus().then(setStatus, () => undefined);
+    return window.launcher.onExperimentalUwpStatus(setStatus);
+  }, []);
+  async function run(task: () => Promise<ExperimentalUwpStatus>) {
+    setBusy(true); setError('');
+    try { setStatus(await task()); refresh(); }
+    catch (reason) { setError(errorMessage(reason)); }
+    finally { setBusy(false); }
+  }
+  return <section className="settings-card compact experimental-uwp-card">
+    <div className="settings-heading"><div className="settings-icon"><FlaskConical /></div><div><h2>Experimental UWP Mode</h2>
+      <p>Runs older UWP and Windows 8 games that Xodus can't start yet with <a href="https://github.com/geoffwoollams/wine-pogue" target="_blank" rel="noreferrer">wine-pogue</a>, a patched Wine. After turning it on, choose <strong>Use Experimental UWP Mode</strong> in a game's settings.</p></div>
+      <span className={`status-label ${enabled ? 'ready' : 'off'}`}><StatusDot tone={enabled ? 'amber' : 'red'} />{enabled ? 'On' : 'Off'}</span></div>
+    {status?.installed ? <p className="muted-text">Installed: {status.version}</p> : null}
+    {busy && status?.phase ? <p role="status" className="muted-text"><LoaderCircle className="spin" />{status.phase}</p> : null}
+    <div className="button-row">
+      {enabled
+        ? <><button className="secondary" disabled={busy} onClick={() => void run(() => window.launcher.disableExperimentalUwp(false))}>Turn off</button>
+          <button className="secondary" disabled={busy || !status?.installed} onClick={() => void run(() => window.launcher.disableExperimentalUwp(true))}><Trash2 />Turn off and remove wine-pogue</button></>
+        : <button className="secondary" disabled={busy} onClick={() => { setUnderstood(false); setConfirming(true); }}>{busy ? <LoaderCircle className="spin" /> : <FlaskConical />}Turn on…</button>}
+    </div>
+    {error || status?.error ? <p className="error-text" role="alert">{error || status?.error}</p> : null}
+    {confirming ? <div className="dialog-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) setConfirming(false); }}>
+      <section className="game-dialog experimental-uwp-dialog" role="alertdialog" aria-modal="true" aria-labelledby="uwp-confirm-title">
+        <h2 id="uwp-confirm-title"><TriangleAlert />Turn on Experimental UWP Mode?</h2>
+        <ul>
+          <li><strong>Not tested.</strong> Experimental UWP Mode hasn't been tested with Xodus Nexus K. Games may not start, may crash, or may lose saves.</li>
+          <li><strong>Online games could get you banned.</strong> wine-pogue answers Xbox Live and Store licence checks on your PC instead of Microsoft's servers. Online services or anti-cheat may treat that as tampering and ban the account.</li>
+          <li>Only use it with games you own. It downloads about 160 MB from wine-pogue's GitHub releases and checks it against the release's SHA-256.</li>
+        </ul>
+        <label className="tool-checkbox"><input type="checkbox" checked={understood} onChange={event => setUnderstood(event.target.checked)} /><span>I understand this is untested and could get my account banned in online games.</span></label>
+        <div className="dialog-actions">
+          <button className="secondary" data-gamepad-cancel onClick={() => setConfirming(false)}>Cancel</button>
+          <button className="secondary danger" disabled={!understood} onClick={() => { setConfirming(false); void run(() => window.launcher.enableExperimentalUwp()); }}>Turn on</button>
+        </div>
+      </section></div> : null}
   </section>;
 }
 
@@ -747,9 +794,13 @@ function GameContentDialog({ game, data, close, toast }: { game: Game; data: App
   </section></div>;
 }
 
-export function GameLaunchToolFields({ value, change }: { value: GameLaunchTools; change: (value: GameLaunchTools) => void }) {
+export function GameLaunchToolFields({ value, change, experimentalUwp = false }: { value: GameLaunchTools; change: (value: GameLaunchTools) => void; experimentalUwp?: boolean }) {
   const update = (patch: Partial<GameLaunchTools>) => change({ ...value, ...patch });
   return <fieldset className="game-launch-tools"><legend>Launch tools</legend>
+    {experimentalUwp || value.experimentalUwp ? <>
+      <label className="tool-checkbox"><input type="checkbox" checked={value.experimentalUwp === true} onChange={event => update({ experimentalUwp: event.target.checked })} /><span>Use Experimental UWP Mode (wine-pogue)</span></label>
+      <small>{experimentalUwp ? 'Untested. Runs this game with wine-pogue instead of Xodus, in its own prefix. Avoid online play: it could get your account banned.' : 'Experimental UWP Mode is off in Settings, so this game runs with Xodus.'}</small>
+    </> : null}
     <label className="tool-checkbox"><input type="checkbox" checked={value.dualSenseCompatibility === true} onChange={event => update({ dualSenseCompatibility: event.target.checked })} /><span>DualSense compatibility mode</span></label>
     <small>Try this if a standard DualSense controller is not detected. Disables its native HIDRAW input for this game only. Advanced haptics and adaptive triggers may be unavailable. Does not change Xbox controller settings.</small>
     <label className="tool-checkbox"><input type="checkbox" checked={value.mangoHud} onChange={event => update({ mangoHud: event.target.checked })} /><span>Enable MangoHud</span></label>
@@ -942,7 +993,7 @@ export function LibraryPage({ data, toast, filters, onFiltersChange, selection }
         <label>Display name<input required value={editTitle} onChange={(event) => setEditTitle(event.target.value)} /></label>
         <label>Game language<select value={editLocale} onChange={(event) => setEditLocale(event.target.value)}><option value="">System default</option>{localeOptions.map((locale) => <option key={locale} value={locale}>{locale}</option>)}{editLocale && !localeOptions.some((locale) => locale.toLowerCase() === editLocale.toLowerCase()) ? <option value={editLocale}>{editLocale}</option> : null}</select></label>
         <p>Available languages come from the game manifest. All games use the active Xodus Runtime.</p>
-        <GameLaunchToolFields value={editTools} change={setEditTools} />
+        <GameLaunchToolFields value={editTools} change={setEditTools} experimentalUwp={data.settings.experimentalUwp === true} />
         <div className="dialog-actions"><button type="button" className="secondary" disabled={dialogBusy} data-gamepad-cancel onClick={() => setDialogGame(undefined)}>Cancel</button><button className="primary" disabled={dialogBusy || !editTitle.trim()}><Check />Save</button></div>
       </form>}
     </section></div> : null}
@@ -1080,6 +1131,7 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
     </section>
 
     <AppearanceSettings />
+    <ExperimentalUwpSettings settings={data.settings} refresh={() => undefined} />
     <OverlaySettings settings={data.settings} saveSettings={patch => invoke('overlay-shortcut', () => window.launcher.updateSettings(patch), 'Overlay shortcut saved.')} />
 
     <section className="settings-card">

@@ -75,6 +75,14 @@ const api: LauncherApi = {
   overlayHide: () => ipcRenderer.invoke('overlay-hide'),
   overlayShow: () => ipcRenderer.invoke('overlay-show'),
   overlayRebind: () => ipcRenderer.invoke('overlay-rebind'),
+  experimentalUwpStatus: () => ipcRenderer.invoke('experimental-uwp-status'),
+  enableExperimentalUwp: () => ipcRenderer.invoke('experimental-uwp-enable'),
+  disableExperimentalUwp: (removeRunner: boolean) => ipcRenderer.invoke('experimental-uwp-disable', removeRunner),
+  onExperimentalUwpStatus: (callback) => {
+    const listener = (_event: unknown, status: Parameters<typeof callback>[0]) => callback(status);
+    ipcRenderer.on('experimental-uwp-status', listener);
+    return () => ipcRenderer.removeListener('experimental-uwp-status', listener);
+  },
   overlayReset: () => ipcRenderer.invoke('overlay-reset'),
   overlaySystem: () => ipcRenderer.invoke('overlay-system'),
   openSystemShortcuts: () => ipcRenderer.invoke('overlay-open-system-shortcuts'),

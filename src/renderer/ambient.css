@@ -197,3 +197,10 @@
 .button-row .overlay-reset.danger { border-color: rgba(229, 72, 77, .6); background: rgba(229, 72, 77, .14); }
 .button-row .overlay-reset.danger:is(:hover, :focus-visible) { background: rgba(229, 72, 77, .24); border-color: #e5484d; }
 :root[data-theme="light"] .button-row .overlay-reset.danger { background: rgba(194, 0, 0, .08); border-color: rgba(194, 0, 0, .45); }
+/* Experimental UWP Mode confirmation. */
+.experimental-uwp-dialog { max-width: 560px; }
+.experimental-uwp-dialog h2 { display: flex; align-items: center; gap: 10px; }
+.experimental-uwp-dialog h2 svg { width: 22px; height: 22px; color: #f5a524; flex: none; }
+.experimental-uwp-dialog ul { margin: 4px 0 14px; padding-left: 20px; display: grid; gap: 8px; line-height: 1.45; }
+.experimental-uwp-dialog .tool-checkbox { margin-bottom: 6px; }
+.experimental-uwp-card .muted-text svg { width: 14px; height: 14px; vertical-align: -2px; margin-right: 6px; }

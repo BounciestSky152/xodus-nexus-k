@@ -30,6 +30,7 @@ import { gameLaunchArguments, preparedGameWine } from './game-launch.js';
 import { prepareGameWrapper, type GameWrapper } from './game-wrapper.js';
 import { normalizeLaunchTools } from '../shared/launch-tools.js';
 import { LauncherUpdater } from './launcher-update.js';
+import { ExperimentalUwp } from './experimental-uwp.js';
 import { NexusOverlay, clearKdeOverlayShortcuts, openShortcutSettings, overlayDesktop, overlayShortcut, shortcutSettingsCommands } from './overlay.js';
 import { SocialServices } from './social-services.js';
 import { copyDiagnosticFile, diagnosticLogFile, readDiagnosticTail } from './diagnostic-log.js';
@@ -74,6 +75,7 @@ const downloadNotifications = new DownloadCompletionNotifications({
 });
 let mainWindow: BrowserWindow | null = null;
 let overlay: NexusOverlay | undefined;
+let experimentalUwp: ExperimentalUwp | undefined;
 let social: SocialServices | undefined;
 function socialConnection() {
   const status = backend?.current;
@@ -832,20 +834,25 @@ async function prepareGameLaunch(id: string): Promise<void> {
   if (inspected.installState !== 'ready') throw new Error(inspected.installMessage ?? 'The installation is not ready for Xodus run.');
   const locale = supportedGameLocale(game.locale ?? '', await gameLocales(game));
   const titleId = await gameTitleId(game);
-  const wine = selectedWinePath(store.settings.winePath, store.settings.runtimeRoot, runtime.current.winePath);
+  // Experimental UWP Mode: this game runs straight through wine-pogue, not Xodus run.
+  const uwpMode = store.settings.experimentalUwp === true && game.launchTools?.experimentalUwp === true;
+  const pogueWine = uwpMode ? await experimentalUwp?.wine() : undefined;
+  if (uwpMode && !pogueWine) throw new Error('This game uses Experimental UWP Mode, but wine-pogue is not installed. Turn Experimental UWP Mode on again in Settings.');
+  const wine = pogueWine ?? selectedWinePath(store.settings.winePath, store.settings.runtimeRoot, runtime.current.winePath);
   if (!wine) throw new Error('Select a Wine/Xodus Proton binary in Settings.');
   try { await fs.access(wine, constants.X_OK); }
   catch { throw new Error(`The selected Wine runtime is unavailable: ${wine}. Select or reinstall Xodus Runtime in Settings.`); }
-  const cloudRuntime = await cloudSaveRuntime(wine);
-  if (await unbridgedCloudSaveRuntime(wine)) {
+  const cloudRuntime = pogueWine ? false : await cloudSaveRuntime(wine);
+  if (!pogueWine && await unbridgedCloudSaveRuntime(wine)) {
     throw new Error('The active runtime has cloud saves without the required service bridge. Update the active runtime in Settings.');
   }
   // A launch right after startup (or from a shortcut) can run before the first backend refresh.
   const backendPatch = backend.current.linuxRunPatch ?? (await backend.refresh()).linuxRunPatch;
-  if (!backendPatch && backend.current.source === 'external') {
+  if (!pogueWine && !backendPatch && backend.current.source === 'external') {
     throw new Error('Play needs the Nexus backend, not the external Xodus build. Install the Nexus backend in Settings → Xodus backend.');
   }
-  const args = gameLaunchArguments(inspected, wine, store.settings.market, backendPatch);
+  if (pogueWine && !inspected.executable?.trim()) throw new Error('The package manifest has no launch executable.');
+  const args = pogueWine ? [] : gameLaunchArguments(inspected, wine, store.settings.market, backendPatch);
   const operationId = `game-${id}`;
   const dataRoot = path.dirname(store.settings.runtimeRoot);
   const logDirectory = path.join(dataRoot, 'logs');
@@ -886,11 +893,12 @@ async function prepareGameLaunch(id: string): Promise<void> {
   let releaseDisplay = () => {};
   try {
     if (game.launchTools?.dualSenseCompatibility) writeLaunchLog('DualSense compatibility mode enabled for this game (054c:0ce6).');
-    const legacyPrefixRoot = path.join(dataRoot, 'prefixes', game.id);
+    const legacyPrefixRoot = path.join(dataRoot, pogueWine ? 'pogue-prefixes' : 'prefixes', game.id);
+    if (pogueWine) addGameLog('Experimental UWP Mode: running with wine-pogue. Untested; online play may risk a ban.');
     const compatibilityDataPath = path.join(dataRoot, 'compatdata', game.id);
     const steamRoot = path.join(app.getPath('home'), '.steam', 'root');
     launchWrapper = await prepareGameWrapper(wine, game.launchTools, path.join(dataRoot, 'launch-wrappers'), process.env, game.path);
-    const protonRunner = await prepareProtonRunner(wine, compatibilityDataPath, steamRoot, launchWrapper.command);
+    const protonRunner = pogueWine ? undefined : await prepareProtonRunner(wine, compatibilityDataPath, steamRoot, launchWrapper.command);
     const wineCommand = protonRunner?.command ?? wine;
     args[2] = preparedGameWine(protonRunner, launchWrapper.command);
     if (inspected.vcRedistEncrypted) {
@@ -925,7 +933,7 @@ async function prepareGameLaunch(id: string): Promise<void> {
     }
     if (protonRunner) addGameLog(`Proton prefix: ${protonRunner.compatibilityDataPath}/pfx`);
     else await fs.mkdir(legacyPrefixRoot, { recursive: true });
-    const tracked = await spawnGameProcess(binary, args, {
+    const tracked = await spawnGameProcess(pogueWine ? launchWrapper.command : binary, pogueWine ? [path.join(game.path, inspected.executable!)] : args, {
       cwd: game.path,
       env: environment,
       onLine: addGameLog,
@@ -1763,6 +1771,22 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-hide', () => overlay?.hide());
   ipcMain.handle('overlay-show', () => overlay?.show());
   ipcMain.handle('overlay-rebind', () => overlay?.rebind() ?? '');
+  experimentalUwp = new ExperimentalUwp(path.join(app.getPath('userData'), 'wine-pogue'));
+  const sendUwpStatus = (status: unknown) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('experimental-uwp-status', status); };
+  ipcMain.handle('experimental-uwp-status', () => experimentalUwp!.refresh());
+  ipcMain.handle('experimental-uwp-enable', async () => {
+    ensureIdle();
+    const status = (await experimentalUwp!.refresh()).installed ? experimentalUwp!.status : await experimentalUwp!.install(sendUwpStatus);
+    await store.setSettings({ experimentalUwp: true });
+    emitSnapshot();
+    return status;
+  });
+  ipcMain.handle('experimental-uwp-disable', async (_event, removeRunner: unknown) => {
+    await store.setSettings({ experimentalUwp: false });
+    const status = removeRunner === true ? await experimentalUwp!.remove() : await experimentalUwp!.refresh();
+    emitSnapshot();
+    return status;
+  });
   ipcMain.handle('overlay-reset', async () => {
     await store.setSettings({ overlayShortcut: undefined });
     overlay?.reset();

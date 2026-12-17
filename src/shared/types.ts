@@ -91,6 +91,8 @@ export interface RuntimeStatus {
 
 export interface GameLaunchTools {
   dualSenseCompatibility?: boolean;
+  /** Run this game with wine-pogue (Settings → Experimental UWP Mode). */
+  experimentalUwp?: boolean;
   mangoHud: boolean;
   gamescope: boolean;
   gamescopeArgs: string;
@@ -173,7 +175,11 @@ export interface GameOperation {
   error?: string;
 }
 
+export interface ExperimentalUwpStatus { installed: boolean; installing: boolean; version?: string; phase?: string; error?: string }
+
 export interface Settings {
+  /** Experimental UWP Mode: lets games opt in to wine-pogue. */
+  experimentalUwp?: boolean;
   installRoot: string;
   market: string;
   parallelDownloads: number;
@@ -415,6 +421,10 @@ export interface LauncherApi {
   overlayShow(): Promise<void>;
   /** Re-registers the overlay shortcut so the desktop asks for it again; returns the grabbed key or ''. */
   overlayRebind(): Promise<string>;
+  experimentalUwpStatus(): Promise<ExperimentalUwpStatus>;
+  enableExperimentalUwp(): Promise<ExperimentalUwpStatus>;
+  disableExperimentalUwp(removeRunner: boolean): Promise<ExperimentalUwpStatus>;
+  onExperimentalUwpStatus(listener: (status: ExperimentalUwpStatus) => void): () => void;
   overlayReset(): Promise<{ cleared: number; shortcut: string }>;
   overlaySystem(): Promise<{ session: 'wayland' | 'x11' | 'unknown'; desktop: 'kde' | 'gnome' | 'other'; command: string; canOpenSettings: boolean }>;
   openSystemShortcuts(): Promise<void>;
