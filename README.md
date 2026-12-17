@@ -39,7 +39,9 @@ and adds the changes below.
 - **Nexus overlay.** While a game runs, press **Shift+Tab** (changeable in
   **Settings → Appearance**) to open an overlay on top of it: play time,
   achievements, downloads, and buttons to resume, open Nexus K or quit the game.
-  Works with a controller once open (B resumes).
+  It also has your gamerpic and gamertag, a **Friends** list with who's online,
+  **Messages** to chat with friends, and **Party** for Xbox voice parties (start,
+  join invites, mute, invite friends). Works with a controller once open (B resumes).
 - **Themes.** A real light mode, dark mode or match your system, twelve accent
   colors plus a custom color picker, with button text that stays readable on any
   accent. In **Settings → Appearance** or from the sun/moon button at the top.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Clock3, LayoutGrid, Play, Power, Trophy } from 'lucide-react';
 import type { AppSnapshot, GameAchievements } from '../shared/types';
+import { Avatar, OverlaySocial } from './OverlaySocial';
 
 export function elapsed(since: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
@@ -18,6 +19,7 @@ export function NexusOverlayView() {
   const [confirmStop, setConfirmStop] = useState(false);
   const [error, setError] = useState('');
   const [achievements, setAchievements] = useState<GameAchievements>();
+  const [shown, setShown] = useState(0);
   const actions = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export function NexusOverlayView() {
   const game = operation ? data?.games.find(entry => entry.id === operation.gameId) : undefined;
 
   useEffect(() => window.launcher.onOverlayShown(() => {
-    setConfirmStop(false); setError('');
+    setConfirmStop(false); setError(''); setShown(value => value + 1);
     void window.launcher.overlayShortcut().then(setShortcut);
     void window.launcher.getSnapshot().then(setData);
     requestAnimationFrame(() => actions.current?.querySelector('button')?.focus());
@@ -54,7 +56,7 @@ export function NexusOverlayView() {
       if (pad) {
         const pressed = pad.buttons.map(button => button.pressed);
         const edge = (index: number) => pressed[index] && !previous[index];
-        const buttons = [...(actions.current?.querySelectorAll('button') ?? [])] as HTMLButtonElement[];
+        const buttons = [...document.querySelectorAll('.nexus-overlay :is(button, input):not(:disabled)')] as HTMLButtonElement[];
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
         if (edge(12) || edge(13)) buttons[Math.max(0, Math.min(buttons.length - 1, (index < 0 ? 0 : index) + (edge(13) ? 1 : -1)))]?.focus();
         if (edge(0) && index >= 0) buttons[index].click();
@@ -82,8 +84,11 @@ export function NexusOverlayView() {
   const clock = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return <div className="nexus-overlay" onClick={event => { if (event.target === event.currentTarget) void window.launcher.overlayHide(); }}>
-    <header className="nexus-overlay-top"><div className="brand-mark">K</div><strong>Nexus overlay</strong><span className="clock">{clock}</span></header>
-    {operation ? <div className="nexus-overlay-body">
+    <header className="nexus-overlay-top"><div className="brand-mark">K</div><strong>Nexus overlay</strong>
+      {data?.auth.stored ? <div className="overlay-account"><Avatar src={data.auth.avatarDataUrl} name={data.auth.gamertag ?? data.auth.username ?? 'Player'} size={38} />
+        <span><b>{data.auth.gamertag ?? data.auth.username}</b><small>{data.auth.subscription?.status === 'active' ? 'Game Pass' : 'Xbox'}</small></span></div> : null}
+      <span className="clock">{clock}</span></header>
+    <div className="nexus-overlay-body"><div className="overlay-column">{operation ? <>
       <section className="overlay-card overlay-now">
         <div className="art" style={art ? { backgroundImage: `url("${art}")` } : undefined} />
         <div className="copy">
@@ -109,7 +114,8 @@ export function NexusOverlayView() {
           {download.progress !== null ? <div className="bar"><i style={{ width: `${download.progress}%` }} /></div> : null}
         </div> : null}
       </section>
-    </div> : <div className="nexus-overlay-empty"><strong>No game is running.</strong><button className="primary" onClick={() => void window.launcher.overlayHide()}>Close</button></div>}
+    </> : <div className="overlay-card nexus-overlay-empty"><strong>No game is running.</strong><button className="primary" onClick={() => void window.launcher.overlayHide()}>Close</button></div>}</div>
+    <OverlaySocial visibleKey={shown} /></div>
     <footer className="nexus-overlay-hints"><span><kbd>Esc</kbd>Resume</span>{shortcut ? <span><kbd>{shortcut}</kbd>Toggle overlay</span> : null}<span><kbd>B</kbd>Back on controller</span></footer>
   </div>;
 }

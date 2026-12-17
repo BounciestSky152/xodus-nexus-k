@@ -31,6 +31,7 @@ import { prepareGameWrapper, type GameWrapper } from './game-wrapper.js';
 import { normalizeLaunchTools } from '../shared/launch-tools.js';
 import { LauncherUpdater } from './launcher-update.js';
 import { NexusOverlay, overlayShortcut } from './overlay.js';
+import { SocialServices } from './social-services.js';
 import { copyDiagnosticFile, diagnosticLogFile, readDiagnosticTail } from './diagnostic-log.js';
 import { BackendDiagnostics, setBackendDiagnostics } from './backend-diagnostics.js';
 import { queryGameUpdate } from './game-updates.js';
@@ -73,6 +74,13 @@ const downloadNotifications = new DownloadCompletionNotifications({
 });
 let mainWindow: BrowserWindow | null = null;
 let overlay: NexusOverlay | undefined;
+let social: SocialServices | undefined;
+function socialConnection() {
+  const status = backend?.current;
+  const account = authState.stored === true ? authState.username : undefined;
+  return !demoMode && !authState.running && account && status?.available && status.binaryPath && status.capabilities.nativeSocial
+    ? { account, binary: status.binaryPath } : undefined;
+}
 // Lets the overlay shortcut work on Wayland desktops through the portal.
 app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
 // nexus-media://background/<file> serves the imported background video.
@@ -271,6 +279,7 @@ function emitSnapshot(): void {
   const op = current.gameOperation;
   overlay?.setGameActive(Boolean(op && op.kind !== 'prerequisite' && ['preparing', 'running', 'stopping'].includes(op.status)));
   overlay?.webContents?.send('snapshot', current);
+  social?.sync();
 }
 
 function scheduleSnapshot(): void {
@@ -1742,6 +1751,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-hide', () => overlay?.hide());
   ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
+  social = new SocialServices({ directory: __dirname, connection: socialConnection,
+    surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents] });
   launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
   await launcherUpdater.initialize();
   const dataHome = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
@@ -1833,6 +1844,7 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => { gameDisplay.stop(); overlay?.dispose(); });
 
 app.on('before-quit', (event) => {
+  void social?.shutdown();
   installQueue.stop();
   installQueue.stop();
   accountLibrary.reset();

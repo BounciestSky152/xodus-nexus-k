@@ -54,7 +54,8 @@
 .nexus-overlay-top .brand-mark { width: 34px; height: 34px; font-size: 16px; }
 .nexus-overlay-top strong { font-size: 14px; letter-spacing: .14em; text-transform: uppercase; }
 .nexus-overlay-top .clock { margin-left: auto; font-size: 26px; font-weight: 300; font-variant-numeric: tabular-nums; }
-.nexus-overlay-body { display: grid; grid-template-columns: minmax(320px, 520px) minmax(280px, 420px); gap: 22px; align-content: center; justify-content: center; }
+.nexus-overlay-body { display: grid; grid-template-columns: minmax(320px, 500px) minmax(340px, 440px); gap: 22px; align-content: center; justify-content: center; min-height: 0; }
+.overlay-column { display: grid; gap: 16px; align-content: start; }
 .overlay-card { border-radius: 10px; background: rgba(28, 31, 37, .82); border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); overflow: hidden; }
 .overlay-now { display: grid; }
 .overlay-now .art { aspect-ratio: 16 / 9; background: #1b1e23 center / cover no-repeat; position: relative; }
@@ -95,7 +96,90 @@
 :root[data-theme="light"] :is(.overlay-section, .overlay-section .bar) { border-color: rgba(15, 23, 42, .08); }
 :root[data-theme="light"] .overlay-section .bar { background: rgba(15, 23, 42, .1); }
 :root[data-theme="light"] .nexus-overlay-hints kbd { background: rgba(15, 23, 42, .1); color: #121418; }
-@media (max-width: 900px) { .nexus-overlay-body { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .nexus-overlay-body { grid-template-columns: 1fr; overflow-y: auto; } }
+.overlay-account { display: flex; align-items: center; gap: 10px; margin-left: 18px; padding: 5px 14px 5px 5px; border-radius: 30px; background: rgba(255, 255, 255, .08); }
+.overlay-account span { display: grid; line-height: 1.2; }
+.overlay-account b { font-size: 14px; }
+.overlay-account small { font-size: 11px; color: #aeb4bb; }
+.social-avatar { flex: none; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: rgba(var(--accent-rgb), .3); color: #fff; font-weight: 700; }
+.social-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.overlay-social { display: flex; flex-direction: column; height: min(640px, 72vh); }
+.social-tabs { display: flex; gap: 4px; padding: 8px; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.social-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #c3c7cc; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.social-tabs button svg { width: 17px; height: 17px; }
+.social-tabs button b { min-width: 18px; padding: 1px 5px; border-radius: 9px; background: rgba(255, 255, 255, .14); color: #fff; font-size: 10px; }
+.social-tabs button b.alert { background: var(--green); color: var(--on-accent); }
+.social-tabs button.active { background: rgba(255, 255, 255, .1); color: #fff; }
+.social-tabs button:is(:hover, :focus-visible) { outline: none; border-color: rgba(var(--accent-rgb), .7); }
+.social-tabs .social-refresh { flex: 0 0 40px; }
+.social-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+.social-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; min-height: 38px; border-radius: 6px; background: rgba(255, 255, 255, .06); }
+.social-search svg { width: 16px; height: 16px; color: #9aa1a9; }
+.social-search input { flex: 1; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; }
+.social-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 2px; }
+.social-row { display: flex; align-items: center; gap: 6px; }
+.social-person { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 7px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.social-person.static { cursor: default; }
+.social-person:not(.static):is(:hover, :focus-visible) { outline: none; background: rgba(255, 255, 255, .08); border-color: rgba(var(--accent-rgb), .6); }
+.social-person.thread.unread strong::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--green); vertical-align: 2px; }
+.social-avatar-wrap { position: relative; display: inline-flex; }
+.social-avatar-wrap i { position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid #1c1f25; background: #6b7179; }
+.social-avatar-wrap i.online { background: #5cc93b; }
+.social-name { min-width: 0; display: grid; gap: 2px; }
+.social-name strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.social-name small { font-size: 12px; color: #9aa1a9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.social-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 6px; background: rgba(255, 255, 255, .06); color: inherit; cursor: pointer; }
+.social-icon svg { width: 17px; height: 17px; }
+.social-icon.passive { background: transparent; cursor: default; }
+.social-icon:not(.passive):is(:hover, :focus-visible) { outline: none; border-color: rgba(var(--accent-rgb), .7); }
+.social-note { color: #9aa1a9; font-size: 13px; text-align: center; padding: 18px 8px; margin: 0; }
+.social-error { margin: 0; padding: 8px 10px; border-radius: 6px; background: rgba(229, 72, 77, .15); color: #ff9ea1; font-size: 12px; }
+.social-empty { margin: auto; padding: 30px; display: grid; justify-items: center; gap: 10px; text-align: center; color: #c3c7cc; }
+.social-empty svg { width: 34px; height: 34px; color: var(--green); }
+.social-empty p { margin: 0; font-size: 13px; color: #9aa1a9; }
+.social-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.social-chat header { display: flex; align-items: center; gap: 10px; }
+.social-messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px 2px; }
+.social-messages p { margin: 0; max-width: 82%; align-self: flex-start; display: grid; gap: 2px; }
+.social-messages p span { padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: rgba(255, 255, 255, .09); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.social-messages p.mine { align-self: flex-end; justify-items: end; }
+.social-messages p.mine span { border-radius: 14px 14px 4px 14px; background: var(--accent-strong); color: var(--on-accent); }
+.social-messages p small { font-size: 10px; color: #8a9199; padding: 0 4px; }
+.social-messages .social-note { max-width: none; align-self: stretch; }
+.social-chat form { display: flex; gap: 6px; }
+.social-chat form input { flex: 1; min-height: 40px; padding: 0 12px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 20px; background: rgba(255, 255, 255, .06); color: inherit; font: inherit; font-size: 13px; outline: 0; }
+.social-chat form input:focus { border-color: rgba(var(--accent-rgb), .8); }
+.social-send { width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent-strong); color: var(--on-accent); cursor: pointer; }
+.social-send:disabled { opacity: .45; cursor: default; }
+.social-send svg { width: 17px; height: 17px; }
+.social-party { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.social-party h3 { margin: 6px 0 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9aa1a9; }
+.social-party-card { display: grid; gap: 10px; padding: 14px; border-radius: 8px; background: rgba(255, 255, 255, .05); }
+.social-party-card p { margin: 0; font-size: 13px; color: #c3c7cc; }
+.social-party-card strong { color: #f4f5f6; }
+.social-party-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.social-party button:not(.social-icon):not(.social-person) { min-height: 40px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid transparent; border-radius: 6px; background: rgba(255, 255, 255, .08); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.social-party button svg { width: 17px; height: 17px; }
+.social-party button.party-primary, .social-party button.party-join { background: var(--accent-strong); color: var(--on-accent); }
+.social-party button:not(:disabled):is(:hover, :focus-visible) { outline: none; border-color: rgba(var(--accent-rgb), .8); }
+.social-party button:disabled { opacity: .45; cursor: default; }
+:root[data-theme="light"] :is(.overlay-account, .social-search, .social-icon:not(.passive), .social-party-card, .social-messages p:not(.mine) span, .social-chat form input) { background: rgba(15, 23, 42, .06); }
+:root[data-theme="light"] .social-tabs button { color: #4a5059; }
+:root[data-theme="light"] .social-tabs button.active { background: rgba(15, 23, 42, .08); color: #121418; }
+:root[data-theme="light"] .social-tabs button b { background: rgba(15, 23, 42, .12); color: #121418; }
+:root[data-theme="light"] :is(.social-name small, .social-note, .overlay-account small, .social-party-card p, .social-party h3, .social-empty p) { color: #545b64; }
+:root[data-theme="light"] .social-party-card strong { color: #121418; }
+:root[data-theme="light"] .social-person:not(.static):is(:hover, :focus-visible) { background: rgba(15, 23, 42, .07); }
+:root[data-theme="light"] .social-avatar-wrap i { border-color: #fff; }
+:root[data-theme="light"] .social-party button:not(.social-icon):not(.social-person):not(.party-primary):not(.party-join) { background: rgba(15, 23, 42, .07); }
+:root[data-theme="light"] .social-error { color: #b42318; }
+:root[data-theme="light"] :is(.social-tabs, .social-chat form input) { border-color: rgba(15, 23, 42, .1); }
 /* Artwork banners stay dark in light mode, so their text stays light. */
 :root[data-theme="light"] :is(.spotlight, .featured-tile, .gd-hero, .catalog-selection.has-art) { color: #f5f5f5; }
 :root[data-theme="light"] :is(.spotlight, .featured-tile, .gd-hero, .catalog-selection.has-art) .overline { color: var(--green-hover); }
+/* Fit the overlay on short screens: columns scroll instead of overflowing. */
+.nexus-overlay-body { align-content: stretch; align-items: center; overflow: hidden; }
+.overlay-column { max-height: 100%; overflow-y: auto; }
+.overlay-social { height: min(640px, 100%); }
+.overlay-now .art { aspect-ratio: auto; height: clamp(110px, 24vh, 280px); }
+.social-party .social-party-card button.party-primary, .social-party .social-row button.party-join { background: var(--accent-strong); color: var(--on-accent); }

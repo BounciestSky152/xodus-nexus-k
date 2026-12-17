@@ -1,3 +1,5 @@
+export * from './xbox-social.js';
+import type { XboxConversation, XboxFriend, XboxMessage, XboxMessageReceipt, XboxPlayerProfile, XboxVoiceApi, XboxVoiceControlApi, XboxVoiceHostApi } from './xbox-social.js';
 export type Page = 'home' | 'store' | 'library' | 'downloads' | 'settings';
 
 export interface BackendCapabilities {
@@ -16,6 +18,7 @@ export interface BackendCapabilities {
   streamingControls?: boolean;
   streamingBandwidthLimit?: boolean;
   packageSelection?: boolean;
+  nativeSocial?: boolean;
   run: boolean;
   version?: string;
 }
@@ -416,4 +419,12 @@ export interface LauncherApi {
   importBackgroundVideo(): Promise<string | null>;
   removeBackgroundVideo(): Promise<void>;
   isDemoTour(): boolean;
+  getXboxFriends(): Promise<XboxFriend[]>;
+  getXboxInbox(): Promise<XboxConversation[]>;
+  getXboxConversation(xuid: string): Promise<XboxMessage[]>;
+  sendXboxMessage(account: string, xuid: string, text: string): Promise<XboxMessageReceipt>;
+  getXboxPlayerProfile(xuid: string): Promise<XboxPlayerProfile>;
+  /** The account Xbox social requests are bound to, or undefined when social is unavailable. */
+  getXboxSocialAccount(): Promise<string | undefined>;
 }
+export interface LauncherApi extends XboxVoiceApi, XboxVoiceControlApi, XboxVoiceHostApi {}
