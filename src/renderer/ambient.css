@@ -251,3 +251,13 @@
 .store-filters-clear:hover { text-decoration: underline; }
 .section-title .store-home { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; border-radius: 17px; padding: 0 14px; }
 .section-title .store-home svg { width: 16px; height: 16px; }
+/* Settings → Nexus runtime: Stable / Experimental channel. */
+.runtime-channel { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin: 4px 0 12px; }
+.runtime-channel-option { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .03); cursor: pointer; }
+.runtime-channel-option input { margin-top: 3px; accent-color: var(--green); }
+.runtime-channel-option span { display: grid; gap: 3px; }
+.runtime-channel-option strong { font-size: 13px; }
+.runtime-channel-option small { font-size: 12px; line-height: 1.4; opacity: .72; }
+.runtime-channel-option.active { border-color: var(--green); background: rgba(var(--accent-rgb), .1); }
+.runtime-channel-option:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
+:root[data-theme="light"] .runtime-channel-option { border-color: rgba(15, 23, 42, .14); background: rgba(255, 255, 255, .6); }

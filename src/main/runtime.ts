@@ -3,13 +3,46 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { RuntimeStatus } from '../shared/types.js';
+import type { RuntimeChannel, RuntimeStatus } from '../shared/types.js';
 import { run } from './process.js';
 
 const REPOSITORY = 'xodus-gaming/Proton';
 const BRANCH = 'xodus/bleeding-edge';
 const REPOSITORY_URL = 'https://github.com/xodus-gaming/Proton.git';
 const NEXUS_REPOSITORY = 'domsvoboda/xodus-nexus';
+/** Upstream's runtime builds; its GitHub prereleases are the Experimental channel. */
+const EXPERIMENTAL_REPOSITORY = 'domsvoboda/nexus-runtime';
+
+type GithubRelease = { tag_name?: unknown; published_at?: unknown; draft?: boolean; prerelease?: boolean; assets?: Array<{ name?: unknown; browser_download_url?: unknown }> };
+/** Newest experimental prerelease with one x64 archive, its SHA-512 file and candidate.json, all on the fixed repository. */
+export function pickExperimentalRuntime(releases: GithubRelease[]): { version: string; archive: { name: string; url: string }; checksum: { name: string; url: string }; candidateUrl: string } | undefined {
+  let best: ReturnType<typeof pickExperimentalRuntime>, newest = -Infinity;
+  for (const release of releases) {
+    if (release.draft || release.prerelease !== true) continue;
+    const tag = typeof release.tag_name === 'string' ? release.tag_name : '';
+    if (!/^runtime-[A-Za-z0-9._-]+-g[a-f0-9]{8,40}$/.test(tag) || tag.includes('..')) continue;
+    const base = `https://github.com/${EXPERIMENTAL_REPOSITORY}/releases/download/${tag}/`;
+    const assets = (release.assets ?? []).map(asset => ({ name: typeof asset.name === 'string' ? asset.name : '', url: typeof asset.browser_download_url === 'string' ? asset.browser_download_url : '' }))
+      .filter(asset => asset.url === base + asset.name);
+    const archives = assets.filter(asset => /^nexus-runtime-[0-9][A-Za-z0-9._-]*-g[a-f0-9]{8,40}-x86_64\.tar\.xz$/.test(asset.name));
+    if (archives.length !== 1) continue;
+    const archive = archives[0];
+    const checksum = assets.find(asset => asset.name === archive.name.replace(/\.tar\.xz$/, '.sha512sum'));
+    const candidate = assets.find(asset => asset.name === 'candidate.json');
+    if (!checksum || !candidate) continue;
+    const published = typeof release.published_at === 'string' ? Date.parse(release.published_at) : NaN;
+    const when = Number.isFinite(published) ? published : -Infinity;
+    if (!best || when > newest) { best = { version: tag, archive, checksum, candidateUrl: candidate.url }; newest = when; }
+  }
+  return best;
+}
+const versionParts = (value: string) => value.split(/[.+-]/).slice(0, 3).map(part => Number(part) || 0);
+/** True when `have` is at least `need` (major.minor.patch). */
+export function versionAtLeastText(have: string, need: string): boolean {
+  const a = versionParts(have), b = versionParts(need);
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return true;
+}
 
 interface RuntimePointer {
   name: string;
@@ -58,6 +91,9 @@ export class RuntimeManager {
   private latestArtifact?: ArtifactInfo;
   private nexusArtifact?: NexusArtifact;
   private readonly fetcher: typeof fetch;
+  private channel: RuntimeChannel = 'stable';
+  /** The installed backend's version, for runtimes that require a newer one. */
+  backendVersion: () => string | undefined = () => undefined;
 
   constructor(runtimeRoot: string, emitLog: (scope: string, line: string) => void, isOperationActive: () => boolean, fetcher: typeof fetch = fetch) {
     this.emitLog = emitLog;
@@ -234,7 +270,7 @@ export class RuntimeManager {
         throw new Error('The archive contains unsafe paths.');
       }
       const top = entries[0].split('/')[0];
-      if (!/^(proton-xodus-|xodus-nexus-runtime-)/.test(top) || entries.some((entry) => entry.split('/')[0] !== top)) {
+      if (!/^(proton-xodus-|xodus-nexus-runtime-|nexus-runtime-)/.test(top) || entries.some((entry) => entry.split('/')[0] !== top)) {
         throw new Error('Unexpected Xodus Proton runtime structure.');
       }
 
@@ -275,9 +311,41 @@ export class RuntimeManager {
   // a plain HTTPS download; no GitHub CLI authentication is needed. Launcher
   // AppImage releases share the same repository, so the newest release
   // carrying a runtime archive wins, not the overall latest release.
+  setChannel(channel: RuntimeChannel): void {
+    if (channel === this.channel) return;
+    this.channel = channel;
+    this.nexusArtifact = undefined;
+    Object.assign(this.status, { channel, nexusAvailable: false, nexusName: undefined, nexusVersion: undefined, nexusError: undefined });
+  }
+
+  private async checkExperimental(): Promise<void> {
+    const response = await this.fetcher(`https://api.github.com/repos/${EXPERIMENTAL_REPOSITORY}/releases?per_page=30`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20_000) });
+    if (!response.ok) throw new Error('The experimental runtime list could not be read.');
+    const found = pickExperimentalRuntime(await response.json() as GithubRelease[]);
+    if (!found) throw new Error('No experimental Nexus runtime has been published yet.');
+    const candidateResponse = await this.fetcher(found.candidateUrl, { signal: AbortSignal.timeout(20_000) });
+    if (!candidateResponse.ok) throw new Error('The experimental runtime description could not be read.');
+    const candidate = await candidateResponse.json() as { requiresBackendVersion?: unknown; files?: Array<{ name?: unknown }> };
+    if (!Array.isArray(candidate.files) || !candidate.files.some(file => file.name === found.archive.name)) throw new Error('The experimental runtime description does not list its archive.');
+    const need = typeof candidate.requiresBackendVersion === 'string' ? candidate.requiresBackendVersion : undefined;
+    const have = this.backendVersion();
+    if (need && have && !versionAtLeastText(have, need)) throw new Error(`The experimental runtime ${found.version} needs Nexus backend ${need} or newer (installed: ${have}). Update the backend first.`);
+    this.nexusArtifact = { version: found.version, name: found.archive.name, url: found.archive.url, checksumName: found.checksum.name, checksumUrl: found.checksum.url };
+    Object.assign(this.status, { nexusAvailable: true, nexusName: found.archive.name, nexusVersion: found.version, nexusError: undefined });
+  }
+
   async checkNexus(): Promise<RuntimeStatus> {
     this.status.nexusChecking = true;
     this.status.nexusError = undefined;
+    this.status.channel = this.channel;
+    if (this.channel === 'experimental') {
+      try { await this.checkExperimental(); }
+      catch (error) {
+        this.nexusArtifact = undefined;
+        Object.assign(this.status, { nexusAvailable: false, nexusName: undefined, nexusVersion: undefined, nexusError: (error as Error).message });
+      } finally { this.status.nexusChecking = false; }
+      return this.current;
+    }
     try {
       const response = await this.fetcher(`https://api.github.com/repos/${NEXUS_REPOSITORY}/releases?per_page=30`, {
         headers: { Accept: 'application/vnd.github+json' },

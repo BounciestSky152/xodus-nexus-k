@@ -75,6 +75,7 @@ const api: LauncherApi = {
   overlayHide: () => ipcRenderer.invoke('overlay-hide'),
   overlayShow: () => ipcRenderer.invoke('overlay-show'),
   overlayRebind: () => ipcRenderer.invoke('overlay-rebind'),
+  setRuntimeChannel: (channel) => ipcRenderer.invoke('runtime-channel', channel),
   experimentalUwpStatus: () => ipcRenderer.invoke('experimental-uwp-status'),
   enableExperimentalUwp: () => ipcRenderer.invoke('experimental-uwp-enable'),
   installUwpPackage: (request) => ipcRenderer.invoke('experimental-uwp-install-package', request),

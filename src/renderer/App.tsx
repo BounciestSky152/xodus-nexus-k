@@ -1247,11 +1247,19 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
 
     <section className="settings-card">
       <div className="settings-heading"><div className="settings-icon"><Gamepad2 /></div><div><h2>Nexus runtime</h2><p>{data.runtime.installed ? `Active: ${runtimeInfo.title} · ${runtimeInfo.version}` : 'No runtime selected'}</p></div><span className={`status-label ${data.runtime.installed && runtimeInfo.source === 'Nexus runtime' ? 'ready' : 'unknown'}`}><StatusDot tone={data.runtime.installed && runtimeInfo.source === 'Nexus runtime' ? 'green' : 'amber'} />{!data.runtime.installed ? 'MISSING' : runtimeInfo.source === 'Nexus runtime' ? 'READY' : 'OTHER RUNTIME'}</span></div>
+      <div className="runtime-channel" role="radiogroup" aria-label="Runtime channel">
+        {([['stable', 'Stable', 'The tested Nexus runtime release.'], ['experimental', 'Experimental', 'Upstream\u2019s newest runtime build: the latest Proton and Wine dependencies plus fixes that aren\u2019t in the main release yet. Untested with Nexus K; games may break. Switch back to Stable any time.']] as const).map(([channel, label, note]) =>
+          <label key={channel} className={`runtime-channel-option ${(data.settings.runtimeChannel ?? 'stable') === channel ? 'active' : ''}`}>
+            <input type="radio" name="runtime-channel" value={channel} checked={(data.settings.runtimeChannel ?? 'stable') === channel} disabled={Boolean(busy) || data.runtime.updating}
+              onChange={() => invoke('runtime-channel', () => window.launcher.setRuntimeChannel(channel), channel === 'experimental' ? 'Experimental runtime channel selected. Install it below.' : 'Stable runtime channel selected.')} />
+            <span><strong>{label}</strong><small>{note}</small></span>
+          </label>)}
+      </div>
       {data.runtime.nexusError ? <div className="alert amber"><CircleAlert /><span>{data.runtime.nexusError}</span></div> : null}
       {data.runtime.error ? <div className="alert amber"><CircleAlert /><span>{data.runtime.error}</span></div> : null}{data.runtime.phase ? <div className="runtime-phase"><LoaderCircle className={data.runtime.updating ? 'spin' : ''} /><span>{data.runtime.phase}</span></div> : null}
       <div className="button-row end">
         <button className="secondary" disabled={Boolean(busy) || data.runtime.nexusChecking} onClick={() => invoke('runtime-check', () => window.launcher.checkNexusRuntime())}>{busy === 'runtime-check' || data.runtime.nexusChecking ? <LoaderCircle className="spin" /> : <RefreshCw />}Check for updates</button>
-        {nexusRuntimeUpdateAvailable(data.runtime) ? <button className="primary" disabled={Boolean(busy) || data.runtime.updating} onClick={() => invoke('runtime-install-nexus', () => window.launcher.installNexusRuntime(), 'Nexus runtime was verified, installed, and selected.')}>{busy === 'runtime-install-nexus' || data.runtime.updating ? <LoaderCircle className="spin" /> : <ArrowDownToLine />}Install Nexus runtime{data.runtime.nexusVersion ? ` ${data.runtime.nexusVersion.replace(/^runtime-/, '')}` : ''}</button> : null}
+        {nexusRuntimeUpdateAvailable(data.runtime) ? <button className="primary" disabled={Boolean(busy) || data.runtime.updating} onClick={() => invoke('runtime-install-nexus', () => window.launcher.installNexusRuntime(), 'Nexus runtime was verified, installed, and selected.')}>{busy === 'runtime-install-nexus' || data.runtime.updating ? <LoaderCircle className="spin" /> : <ArrowDownToLine />}Install {data.runtime.channel === 'experimental' ? 'experimental' : 'Nexus'} runtime{data.runtime.nexusVersion ? ` ${data.runtime.nexusVersion.replace(/^runtime-/, '')}` : ''}</button> : null}
       </div>
       {data.runtime.updating || runtimeLogs.length > 0 ? <pre className="build-log">{runtimeLogs.join('\n') || 'Waiting for output…'}</pre> : null}
     </section>

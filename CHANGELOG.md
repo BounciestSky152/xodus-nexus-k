@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Settings → Nexus runtime has a **Stable / Experimental** channel choice. **Experimental** installs upstream's newest experimental Nexus runtime: the latest Proton and Wine dependencies plus fixes that aren't in the main release yet. Builds come from the GitHub prereleases of `domsvoboda/nexus-runtime`, already built and validated by upstream CI. Nexus K picks the newest one, refuses it if it needs a newer backend than the one installed, and verifies its SHA-512 before installing. It is untested with Nexus K, and switching back to Stable offers the stable runtime again.
 - Library **Sort** now has an option for each Game Pass plan (Essential, Premium, PC Game Pass, Ultimate) that shows the Game Pass games that plan can play, cheapest tier first. **My plan** appears only when the account has an active Game Pass subscription and uses that plan. Installed first and Game Pass tier ordering are kept.
 - The library Sort control is restyled as a pill to match the filters next to it.
 - Store: search results have a **Store home** button that returns to the front page and clears the search.

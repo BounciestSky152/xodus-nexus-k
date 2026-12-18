@@ -1165,6 +1165,7 @@ function registerDemoIpc(catalogMarket: () => string): void {
   ipcMain.handle('runtime-refresh', () => snapshot().runtime);
   ipcMain.handle('runtime-check-update', () => snapshot().runtime);
   ipcMain.handle('runtime-check-nexus', () => snapshot().runtime);
+  ipcMain.handle('runtime-channel', () => snapshot().runtime);
   ipcMain.handle('runtime-install', () => {});
   ipcMain.handle('runtime-install-nexus', () => {});
   ipcMain.handle('runtime-rollback-preview', () => {});
@@ -1233,6 +1234,15 @@ function registerIpc(): void {
   ipcMain.handle('runtime-refresh', async () => { const value = await runtime.refresh(); await syncManagedWinePath(); await refreshAccount(false); emitSnapshot(); return value; });
   ipcMain.handle('runtime-check-update', async () => { const value = await runtime.check(); emitSnapshot(); return value; });
   ipcMain.handle('runtime-check-nexus', async () => { const value = await runtime.checkNexus(); emitSnapshot(); return value; });
+  ipcMain.handle('runtime-channel', async (_event, channel: unknown) => {
+    if (channel !== 'stable' && channel !== 'experimental') throw new Error('Unknown runtime channel.');
+    await store.setSettings({ runtimeChannel: channel });
+    runtime.setChannel(channel);
+    emitSnapshot();
+    const value = await runtime.checkNexus();
+    emitSnapshot();
+    return value;
+  });
   ipcMain.handle('runtime-install', async () => {
     ensureIdle();
     const winePath = await runtime.install(emitSnapshot);
@@ -1935,6 +1945,8 @@ app.whenReady().then(async () => {
     }
     emitSnapshot();
   }, () => { /* Keep the installed backend available if GitHub is unreachable. */ });
+  runtime.backendVersion = () => backend?.current.version;
+  runtime.setChannel(store.settings.runtimeChannel === 'experimental' ? 'experimental' : 'stable');
   void runtime.checkNexus().then(() => emitSnapshot(), () => { /* Nexus runtime is optional. */ });
   await syncManagedWinePath();
   void enrichLibraryCovers().then(() => emitSnapshot(), () => { /* Covers are optional. */ });

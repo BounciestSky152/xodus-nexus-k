@@ -65,6 +65,8 @@ export interface BackendStatus {
   phase?: string;
 }
 
+export type RuntimeChannel = 'stable' | 'experimental';
+
 export interface RuntimeStatus {
   installed: boolean;
   checking: boolean;
@@ -84,6 +86,8 @@ export interface RuntimeStatus {
   nexusVersion?: string;
   nexusChecking?: boolean;
   nexusError?: string;
+  /** Stable Nexus releases, or upstream's experimental runtime (newest dependencies and unreleased fixes). */
+  channel?: RuntimeChannel;
   prerequisites: { gh: boolean; authenticated: boolean; tar: boolean; sha512sum: boolean };
   phase?: string;
   error?: string;
@@ -180,6 +184,7 @@ export interface ExperimentalUwpStatus { installed: boolean; installing: boolean
 export interface Settings {
   /** Experimental UWP Mode: lets games opt in to wine-pogue. */
   experimentalUwp?: boolean;
+  runtimeChannel?: RuntimeChannel;
   installRoot: string;
   market: string;
   parallelDownloads: number;
@@ -421,6 +426,7 @@ export interface LauncherApi {
   overlayShow(): Promise<void>;
   /** Re-registers the overlay shortcut so the desktop asks for it again; returns the grabbed key or ''. */
   overlayRebind(): Promise<string>;
+  setRuntimeChannel(channel: RuntimeChannel): Promise<RuntimeStatus>;
   experimentalUwpStatus(): Promise<ExperimentalUwpStatus>;
   enableExperimentalUwp(): Promise<ExperimentalUwpStatus>;
   /** Downloads an owned unsupported (UWP) game from the Store and installs it with wine-pogue. */
