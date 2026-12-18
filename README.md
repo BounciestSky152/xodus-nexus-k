@@ -61,8 +61,6 @@ and adds the changes below.
   animations, with reduced-motion support.
 - **Scales with your screen.** The interface grows with the window resolution, so
   it stays readable on 1440p, 4K and TVs.
-- **Newer backend source.** The backend is built from newer upstream Xodus with
-  Rust 1.100 and an updated binrw.
 - **Its own app identity.** Installs next to the original Xodus Nexus instead of
   replacing it, and updates itself from this repository's releases.
 
