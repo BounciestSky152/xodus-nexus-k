@@ -4,7 +4,7 @@
 
 # Xodus Nexus K
 
-**A console-style launcher for your Microsoft Store and Game Pass PC games on Linux.**
+**A console-style launcher for your Microsoft Store and Game Pass PC games on Linux with more freedom and tweaks.**
 
 [![CI](https://github.com/BounciestSky152/xodus-nexus-k/actions/workflows/ci.yml/badge.svg)](https://github.com/BounciestSky152/xodus-nexus-k/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -61,8 +61,6 @@ and adds the changes below.
   animations, with reduced-motion support.
 - **Scales with your screen.** The interface grows with the window resolution, so
   it stays readable on 1440p, 4K and TVs.
-- **Newer backend source.** The backend is built from newer upstream Xodus with
-  Rust 1.100 and an updated binrw.
 - **Its own app identity.** Installs next to the original Xodus Nexus instead of
   replacing it, and updates itself from this repository's releases.
 
