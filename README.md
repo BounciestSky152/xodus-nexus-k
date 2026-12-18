@@ -4,7 +4,7 @@
 
 # Xodus Nexus K
 
-**A console-style launcher for your Microsoft Store and Game Pass PC games on Linux.**
+**A console-style launcher for your Microsoft Store and Game Pass PC games on Linux with more freedom and tweaks.**
 
 [![CI](https://github.com/BounciestSky152/xodus-nexus-k/actions/workflows/ci.yml/badge.svg)](https://github.com/BounciestSky152/xodus-nexus-k/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
