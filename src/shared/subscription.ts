@@ -44,3 +44,16 @@ export function gamePassTierRank(access: 'owned' | 'gamepass' | undefined, tier?
   if (tier) return 1 + gamePassTiers.indexOf(tier);
   return gamePassTiers.length + (access === 'gamepass' ? 1 : 2);
 }
+
+/** The account's most inclusive active PC Game Pass plan, if it has one. */
+export function currentGamePassTier(value: unknown): GamePassTier | undefined {
+  const subscription = parseSubscription(value);
+  if (subscription?.status !== 'active') return;
+  const tiers = new Set(subscription.productIds.flatMap(id => Object.hasOwn(pcTiers, id) ? pcTiers[id] : []));
+  return [...gamePassTiers].reverse().find(tier => tiers.has(tier));
+}
+
+/** Whether a game whose cheapest plan is `tier` is playable with `plan` (plans nest from Essential up to Ultimate). */
+export function planIncludes(plan: GamePassTier, tier: GamePassTier | undefined): boolean {
+  return Boolean(tier) && gamePassTiers.indexOf(tier!) <= gamePassTiers.indexOf(plan);
+}

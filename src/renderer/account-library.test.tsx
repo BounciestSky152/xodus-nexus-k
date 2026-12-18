@@ -62,6 +62,12 @@ it('sorts library rows by owned, cheapest Game Pass tier, unverified Game Pass a
   expect(order('installed-first')).toEqual(['Aardvark local','Owned installed','Premium installed','Ultimate game','Unverified pass','Essential game']);
   expect(order('pass-tier')).toEqual(['Owned installed','Essential game','Premium installed','Ultimate game','Unverified pass','Aardvark local']);
   expect(libraryRows(games, page, { kind:'all', playState:'installed', sort:'pass-tier', query:'' }).find(row=>row.id==='bundle')?.tier).toBe('premium');
+  // Tier choices show the Game Pass games each plan can play; "My plan" follows the account.
+  expect(order('tier-essential')).toEqual(['Essential game']);
+  expect(order('tier-premium')).toEqual(['Essential game','Premium installed']);
+  expect(order('tier-ultimate')).toEqual(['Essential game','Premium installed','Ultimate game']);
+  expect(libraryRows(games, page, { kind:'all', playState:'all', sort:'tier-mine', query:'' }, 'premium').map(row=>row.title)).toEqual(['Essential game','Premium installed']);
+  expect(libraryRows(games, page, { kind:'all', playState:'all', sort:'tier-mine', query:'' }).length).toBe(6);
 });
 
 it('preserves full edition names in native hover tooltips and escapes special characters',()=>{

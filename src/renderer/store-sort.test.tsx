@@ -37,3 +37,20 @@ it('filters Store shelves by Game Pass, free price and installability', () => {
   expect(storeShelf(items, 'free').map(item => item.title)).toEqual(['Free']);
   expect(storeShelf(items, 'ready').map(item => item.title)).toEqual(['Pass', 'Free']);
 });
+
+import { filterCatalogProducts, defaultStoreFilters, storePriceValue } from './App';
+it('filters the Store by plan, genre, rating and price, and sorts by price, title and rating', () => {
+  const item = (title: string, extra: Partial<CatalogProduct>) => ({ ...product(title), ...extra });
+  const list = [item('Cheap', { purchasePrice: '$4.99', categories: ['Puzzle'], averageRating: 4.5 }),
+    item('Pricey', { purchasePrice: '€59,99', categories: ['Action'], averageRating: 3.2, gamePassTier: 'ultimate' }),
+    item('Gratis', { purchasePrice: 'Free', categories: ['Action'], gamePassTier: 'essential' }),
+    item('Unknown', { categories: [] })];
+  expect(storePriceValue(list[1])).toBe(59.99);
+  expect(filterCatalogProducts(list, { ...defaultStoreFilters, shelf: 'paid' }).map(p => p.title)).toEqual(['Cheap', 'Pricey']);
+  expect(filterCatalogProducts(list, { ...defaultStoreFilters, genre: 'Action', rating: 3 }).map(p => p.title)).toEqual(['Pricey']);
+  expect(filterCatalogProducts(list, { ...defaultStoreFilters, tier: 'mine' }, 'premium').map(p => p.title)).toEqual(['Gratis']);
+  expect(sortCatalogProducts(list, 'price-low').map(p => p.title)).toEqual(['Gratis', 'Cheap', 'Pricey', 'Unknown']);
+  expect(sortCatalogProducts(list, 'price-high').map(p => p.title)).toEqual(['Pricey', 'Cheap', 'Gratis', 'Unknown']);
+  expect(sortCatalogProducts(list, 'title').map(p => p.title)).toEqual(['Cheap', 'Gratis', 'Pricey', 'Unknown']);
+  expect(sortCatalogProducts(list, 'rating')[0].title).toBe('Cheap');
+});

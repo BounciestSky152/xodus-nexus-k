@@ -234,3 +234,20 @@
 .uwp-install-note { display: flex; gap: 8px; align-items: flex-start; color: #f5c46b; }
 .uwp-install-note svg { width: 16px; height: 16px; flex: none; margin-top: 2px; }
 :root[data-theme="light"] .uwp-install-note { color: #8a5a00; }
+/* Dropdowns that sit beside filter pills (library Sort, Store filters). */
+.pill-select, .library-filters label.pill-select { display: inline-flex; align-items: center; gap: 0; height: 38px; padding: 3px 3px 3px 14px; border-radius: 22px; background: rgba(255, 255, 255, .04); color: #8f969f; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+.pill-select span { white-space: nowrap; }
+.pill-select select, .library-filters .pill-select select { height: 32px; margin-left: 6px; padding: 0 30px 0 12px; border: 0; border-radius: 16px; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23c8ccd1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 11px center; color: #e6e8eb; font: inherit; font-size: 12px; font-weight: 600; letter-spacing: 0; cursor: pointer; appearance: none; -webkit-appearance: none; transition: background-color .16s ease; }
+.pill-select select:hover { background-color: #343941; }
+.pill-select select:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.pill-select select option, .pill-select select optgroup { background: #1d2126; color: #f1f3f5; }
+:root[data-theme="light"] .pill-select { background: rgba(20, 24, 31, .036); color: #5a6068; }
+:root[data-theme="light"] .pill-select select { color: #1b1e22; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23292d31' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+:root[data-theme="light"] .pill-select select:hover { background-color: #ced2d8; }
+:root[data-theme="light"] .pill-select select option, :root[data-theme="light"] .pill-select select optgroup { background: #fff; color: #0a0b0c; }
+/* Store filters and the way back from search results. */
+.store-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 16px; }
+.store-filters-clear { height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: transparent; color: var(--accent-text, #9fd27f); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.store-filters-clear:hover { text-decoration: underline; }
+.section-title .store-home { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 34px; border-radius: 17px; padding: 0 14px; }
+.section-title .store-home svg { width: 16px; height: 16px; }

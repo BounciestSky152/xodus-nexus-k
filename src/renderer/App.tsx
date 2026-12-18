@@ -2,15 +2,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent }
 import {
   ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound,
   Clock3, Cog, Download, FolderOpen, Gamepad2, Github, HardDrive, Home, Library,
-  LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, TriangleAlert, Rocket, Search, Settings2,
+  LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2,
   Store, Sun, Moon, Palette, Tag, Sparkles, Terminal, Trash2, X, Film, Layers,
 } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { estimateTimeRemaining } from '../shared/utils';
 import { nexusRuntimeUpdateAvailable, runtimeDisplay } from '../shared/runtime-display';
-import { gamePassTierLabels, gamePassTierRank, subscriptionBadge } from '../shared/subscription';
+import { currentGamePassTier, gamePassTierLabels, gamePassTierRank, gamePassTiers, planIncludes, subscriptionBadge } from '../shared/subscription';
 import { defaultLaunchTools, normalizeLaunchTools } from '../shared/launch-tools';
-import type { ExperimentalUwpStatus, GameLaunchTools } from '../shared/types';
+import type { ExperimentalUwpStatus, GameLaunchTools, GamePassTier } from '../shared/types';
 import { PackageInstallProvider, usePackageInstall } from './PackageInstall';
 import { defaultLibraryFilters, loadLibraryFilters, saveLibraryFilters, type LibraryFilters } from './library-preferences';
 import { ReactiveBackground } from './ReactiveBackground';
@@ -433,25 +433,79 @@ export function HomePage({ data, go, action }: {
   </main>;
 }
 
-export type StoreSort = 'relevance' | 'pass-tier';
+export type StoreSort = 'relevance' | 'pass-tier' | 'title' | 'newest' | 'rating' | 'price-low' | 'price-high';
+export const storeSorts: [StoreSort, string][] = [['relevance', 'Featured'], ['pass-tier', 'Game Pass tier'], ['title', 'Title A–Z'], ['newest', 'Newest'], ['rating', 'Highest rated'], ['price-low', 'Price: low to high'], ['price-high', 'Price: high to low']];
+/** Store price as a number: free is 0, unknown prices sort last. */
+export function storePriceValue(product: CatalogProduct): number {
+  if (isFree(product)) return 0;
+  const match = /(\d[\d\s.,]*)/.exec(product.purchasePrice ?? '');
+  if (!match) return Number.POSITIVE_INFINITY;
+  const digits = match[1].replace(/\s/g, '');
+  const decimal = /[.,](\d{1,2})$/.exec(digits);
+  const whole = (decimal ? digits.slice(0, decimal.index) : digits).replace(/[.,]/g, '');
+  return Number(`${whole}.${decimal?.[1] ?? '0'}`);
+}
 
-/** Stable, so Microsoft Store relevance still orders games within each tier. */
+/** Stable, so Microsoft Store relevance still orders games within each group. */
 export function sortCatalogProducts(products: CatalogProduct[], sort: StoreSort): CatalogProduct[] {
   // A Store pass name without a known PC tier still ranks ahead of retail-only games.
   const rank = (product: CatalogProduct) => gamePassTierRank(product.includedWith ? 'gamepass' : undefined, product.gamePassTier);
-  return sort === 'pass-tier' ? [...products].sort((a, b) => rank(a) - rank(b)) : products;
+  const date = (product: CatalogProduct) => Date.parse(product.releaseDate ?? '') || 0;
+  const compare: Partial<Record<StoreSort, (a: CatalogProduct, b: CatalogProduct) => number>> = {
+    'pass-tier': (a, b) => rank(a) - rank(b),
+    title: (a, b) => a.title.localeCompare(b.title),
+    newest: (a, b) => date(b) - date(a),
+    rating: (a, b) => (b.averageRating ?? -1) - (a.averageRating ?? -1),
+    'price-low': (a, b) => storePriceValue(a) - storePriceValue(b),
+    'price-high': (a, b) => { const pa = storePriceValue(a), pb = storePriceValue(b); return (Number.isFinite(pb) ? pb : -1) - (Number.isFinite(pa) ? pa : -1); },
+  };
+  return compare[sort] ? [...products].sort(compare[sort]) : products;
+}
+
+export interface StoreFilters { shelf: StoreShelf; tier: 'any' | 'mine' | GamePassTier; genre: string; rating: 0 | 3 | 4 }
+export const defaultStoreFilters: StoreFilters = { shelf: 'all', tier: 'any', genre: '', rating: 0 };
+export function filterCatalogProducts(products: CatalogProduct[], filters: StoreFilters, myTier?: GamePassTier): CatalogProduct[] {
+  const plan = filters.tier === 'mine' ? myTier : filters.tier === 'any' ? undefined : filters.tier;
+  return storeShelf(products, filters.shelf)
+    .filter(product => !plan || planIncludes(plan, product.gamePassTier))
+    .filter(product => !filters.genre || product.categories.includes(filters.genre))
+    .filter(product => !filters.rating || (product.averageRating ?? 0) >= filters.rating);
 }
 
 const passName = (product: CatalogProduct) => product.gamePassTier ? gamePassTierLabels[product.gamePassTier] : product.includedWith;
 
-export type StoreShelf = 'all' | 'gamepass' | 'free' | 'ready';
-const storeShelves: [StoreShelf, string][] = [['all', 'All'], ['gamepass', 'Game Pass'], ['free', 'Free'], ['ready', 'Ready to install']];
+export type StoreShelf = 'all' | 'gamepass' | 'free' | 'paid' | 'ready';
+const storeShelves: [StoreShelf, string][] = [['all', 'All'], ['gamepass', 'Game Pass'], ['free', 'Free'], ['paid', 'Paid'], ['ready', 'Ready to install']];
 const isFree = (product: CatalogProduct) => /^(free|\$?0([.,]0+)?)$/i.test(product.purchasePrice?.trim() ?? '');
 export function storeShelf(products: CatalogProduct[], shelf: StoreShelf): CatalogProduct[] {
   if (shelf === 'gamepass') return products.filter(product => passName(product));
   if (shelf === 'free') return products.filter(isFree);
+  if (shelf === 'paid') return products.filter(product => !isFree(product) && Number.isFinite(storePriceValue(product)));
   if (shelf === 'ready') return products.filter(product => product.installability === 'supported');
   return products;
+}
+
+/** A dropdown styled like the filter pills beside it. */
+export function PillSelect<T extends string>({ label, value, options, change, groups }: { label: string; value: T; options: [T, string][]; change: (value: T) => void; groups?: { label: string; options: [T, string][] }[] }) {
+  return <label className="pill-select"><span>{label}</span><select aria-label={label} value={value} onChange={event => change(event.target.value as T)}>
+    {options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}
+    {groups?.filter(group => group.options.length).map(group => <optgroup key={group.label} label={group.label}>{group.options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}</optgroup>)}
+  </select></label>;
+}
+
+export function StoreFilterBar({ products, filters, change, sort, onSortChange, myTier }: { products: CatalogProduct[]; filters: StoreFilters; change: (filters: StoreFilters) => void; sort: StoreSort; onSortChange: (sort: StoreSort) => void; myTier?: GamePassTier }) {
+  const genres = [...new Set(products.flatMap(product => product.categories))].sort((a, b) => a.localeCompare(b)).slice(0, 40);
+  const update = (patch: Partial<StoreFilters>) => change({ ...filters, ...patch });
+  const tiers: [StoreFilters['tier'], string][] = [['any', 'Any plan'], ...(myTier ? [['mine', `My plan (${gamePassTierLabels[myTier]})`] as [StoreFilters['tier'], string]] : []), ...gamePassTiers.map(tier => [tier, gamePassTierLabels[tier]] as [StoreFilters['tier'], string])];
+  const active = filters.shelf !== 'all' || filters.tier !== 'any' || filters.genre || filters.rating;
+  return <div className="store-filters" data-gamepad-filters>
+    <FilterPills label="Show" value={filters.shelf} change={shelf => update({ shelf })} options={storeShelves} />
+    <PillSelect label="Game Pass" value={filters.tier === 'mine' && !myTier ? 'any' : filters.tier} options={tiers} change={tier => update({ tier })} />
+    <PillSelect label="Genre" value={genres.includes(filters.genre) ? filters.genre : ''} options={[['', 'All genres'], ...genres.map(genre => [genre, genre] as [string, string])]} change={genre => update({ genre })} />
+    <PillSelect label="Rating" value={String(filters.rating) as '0' | '3' | '4'} options={[['0', 'Any'], ['3', '3★ and up'], ['4', '4★ and up']]} change={rating => update({ rating: Number(rating) as StoreFilters['rating'] })} />
+    <PillSelect label="Sort" value={sort} options={storeSorts} change={onSortChange} />
+    {active ? <button type="button" className="store-filters-clear" onClick={() => change(defaultStoreFilters)}>Clear filters</button> : null}
+  </div>;
 }
 
 export function StorePrice({ product }: { product: CatalogProduct }) {
@@ -476,15 +530,18 @@ export function StoreProductCard({ product, selected, disabled, label, select, i
   </article>;
 }
 
-function StorePage({ data, toast, go, initialQuery, sort, onSortChange }: {
-  data: AppSnapshot; toast: (value: Toast) => void; go: (page: Page) => void; initialQuery: string; sort: StoreSort; onSortChange: (sort: StoreSort) => void;
+function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearSearch }: {
+  data: AppSnapshot; toast: (value: Toast) => void; go: (page: Page) => void; initialQuery: string; sort: StoreSort; onSortChange: (sort: StoreSort) => void; onClearSearch?: () => void;
 }) {
   const startPackageInstall = usePackageInstall();
   const [catalog, setCatalog] = useState<CatalogSearchResult>();
   const [featured, setFeatured] = useState<CatalogSearchResult>();
   const [featuredLoading, setFeaturedLoading] = useState(true);
   const [featuredError, setFeaturedError] = useState<string>();
-  const [shelf, setShelf] = useState<StoreShelf>('all');
+  const [filters, setFilters] = useState<StoreFilters>(defaultStoreFilters);
+  const myTier = data.auth.stored === true ? currentGamePassTier(data.auth.subscription) : undefined;
+  const view = (products: CatalogProduct[]) => sortCatalogProducts(filterCatalogProducts(products, filters, myTier), sort);
+  function storeHome() { setCatalog(undefined); setSelected(undefined); onClearSearch?.(); }
   const [selected, setSelected] = useState<CatalogProduct>();
   const [loadingMore, setLoadingMore] = useState(false);
   const [manualProductId, setManualProductId] = useState('');
@@ -582,14 +639,14 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange }: {
     <header className="page-header"><div><h1>Store</h1></div><span className="catalog-source"><StatusDot />Microsoft Store</span></header>
     {!catalog ? <section className="featured-catalog">{featuredLoading ? <div className="catalog-loading"><LoaderCircle className="spin" /><span>Loading live Store collection…</span></div> : featured?.products.length ? <>
       <div className="featured-rail">{featured.products.slice(0, 5).map((product, index) => <button className={`featured-tile ${index === 0 ? 'spotlight-tile' : ''}`} key={product.productId} onClick={() => selectProduct(product)}>{product.heroUrl || product.posterUrl ? <img src={product.heroUrl ?? product.posterUrl} alt="" /> : <div className="featured-tile-placeholder"><Gamepad2 /></div>}<span className="featured-tile-copy">{index === 0 ? <span className="overline"><Sparkles />Spotlight</span> : null}<GameTitle title={product.title} /><small>{product.publisher ?? 'Microsoft Store'}</small><span className="price-row"><StorePrice product={product} />{index === 0 ? <span className="store-cta">View game</span> : null}</span></span></button>)}</div>
-      <SectionTitle title="Trending PC games"><FilterPills label="Show" value={shelf} change={setShelf} options={storeShelves} /></SectionTitle>{productGrid(storeShelf(featured.products.slice(5), shelf))}{storeShelf(featured.products.slice(5), shelf).length === 0 ? <div className="empty-state compact"><div><Tag /></div><h2>Nothing here right now</h2><p>Try another shelf or search the Store.</p></div> : null}</> : <div className="catalog-empty"><Store /><h2>Featured games are temporarily unavailable</h2><p>{featuredError ?? 'Search still works with live Microsoft Store data.'}</p></div>}</section> : null}
+      <SectionTitle title="Trending PC games" /><StoreFilterBar products={featured.products.slice(5)} filters={filters} change={setFilters} sort={sort} onSortChange={onSortChange} myTier={myTier} />{productGrid(view(featured.products.slice(5)))}{view(featured.products.slice(5)).length === 0 ? <div className="empty-state compact"><div><Tag /></div><h2>Nothing matches these filters</h2><p>Clear a filter or search the Store.</p></div> : null}</> : <div className="catalog-empty"><Store /><h2>Featured games are temporarily unavailable</h2><p>{featuredError ?? 'Search still works with live Microsoft Store data.'}</p></div>}</section> : null}
 
     {selected ? <section className={`catalog-selection ${selected.heroUrl ? 'has-art' : ''}`} style={selected.heroUrl ? { '--catalog-hero': `url(${selected.heroUrl})` } as React.CSSProperties : undefined}>
       <div className="catalog-selection-copy"><span className="overline">SELECTED PRODUCT</span><h2>{selected.title}</h2><div className="catalog-badges">{selected.purchasePrice ? <span>{selected.purchasePrice}</span> : null}{passName(selected) ? <span className="pass">Available with {passName(selected)}</span> : null}<span className={selected.installability}>{selected.installability === 'supported' ? 'PC MSIXVC verified' : selected.installability}</span></div><p>{selected.description}</p><small>{selected.publisher ?? 'Publisher unavailable'} · Store ID {selected.productId}{selected.installProductId ? ` · Package ID ${selected.installProductId}` : ''}</small></div>
       <div className="catalog-install-box"><p className={selected.installability === 'supported' ? 'supported' : 'unsupported'}>{selected.supportNote}</p>{uwpInstall(selected) ? <p className="uwp-install-note"><FlaskConical />Experimental UWP Mode: if your account owns this game, Install downloads its UWP package from the Microsoft Store and runs it with wine-pogue. Encrypted packages can't be used. Untested; online play could get the account banned.</p> : null}{uwpPhase && busy === selected.productId ? <p className="uwp-install-note" role="status"><LoaderCircle className="spin" />{uwpPhase}</p> : null}<label>Install location<div className="input-action"><input value={destination} onChange={(event) => setDestination(event.target.value)} /><button type="button" onClick={chooseDestination} title="Choose folder"><FolderOpen /></button></div></label><div className="button-row"><button className="primary" disabled={uwpInstall(selected) ? Boolean(busy) || isInstalled(selected) : selected.installability !== 'supported' || Boolean(busy) || !data.backend.capabilities.streaming || isInstalled(selected) || isQueued(selected)} onClick={() => install(selected, destination)}>{busy === selected.productId ? <LoaderCircle className="spin" /> : isInstalled(selected) ? <Check /> : <ArrowDownToLine />}{isInstalled(selected) ? 'Installed' : isQueued(selected) ? 'In Install Queue' : uwpInstall(selected) ? 'Install with UWP Mode…' : 'Install with Xodus'}</button>{selected.storeUrl ? <button className="secondary" onClick={() => window.open(selected.storeUrl, '_blank')}>Store page</button> : null}</div></div>
     </section> : null}
 
-    {catalog ? <><SectionTitle title={`Results for “${catalog.query}”`}><label className="catalog-sort">Sort<select aria-label="Sort results" value={sort} onChange={event => onSortChange(event.target.value as StoreSort)}><option value="relevance">Relevance</option><option value="pass-tier">Game Pass tier</option></select></label></SectionTitle>{productGrid(sortCatalogProducts(catalog.products, sort))}{catalog.products.length === 0 ? <div className="empty-state compact"><div><Search /></div><h2>No games found</h2><p>Try a different title or a Microsoft Store Product ID.</p></div> : null}{catalog.hasMore ? <div className="load-more"><button className="secondary" disabled={loadingMore} onClick={loadMore}>{loadingMore ? <LoaderCircle className="spin" /> : <Plus />}Load more results</button></div> : null}</> : null}
+    {catalog ? <><SectionTitle title={`Results for “${catalog.query}”`}><button type="button" className="secondary store-home" onClick={storeHome}><ArrowLeft />Store home</button></SectionTitle><StoreFilterBar products={catalog.products} filters={filters} change={setFilters} sort={sort} onSortChange={onSortChange} myTier={myTier} />{productGrid(view(catalog.products))}{catalog.products.length > 0 && view(catalog.products).length === 0 ? <div className="empty-state compact"><div><Tag /></div><h2>Nothing matches these filters</h2><p>Clear a filter to see all {catalog.products.length} results.</p></div> : null}{catalog.products.length === 0 ? <div className="empty-state compact"><div><Search /></div><h2>No games found</h2><p>Try a different title or a Microsoft Store Product ID.</p></div> : null}{catalog.hasMore ? <div className="load-more"><button className="secondary" disabled={loadingMore} onClick={loadMore}>{loadingMore ? <LoaderCircle className="spin" /> : <Plus />}Load more results</button></div> : null}</> : null}
 
     <SectionTitle title="Install by Product ID" />
     <form className="manual-install" onSubmit={manualInstall}><label>Product ID<input value={manualProductId} onChange={(event) => setManualProductId(event.target.value)} placeholder="For example: 9N4PT8HGCDHQ" required /></label><label>Queue name <em>Optional</em><input value={manualTitle} onChange={(event) => setManualTitle(event.target.value)} /></label><label>Install location<div className="input-action"><input value={destination} onChange={(event) => setDestination(event.target.value)} required /><button type="button" onClick={chooseDestination}><FolderOpen /></button></div></label><button className="secondary" disabled={Boolean(busy) || !data.backend.capabilities.streaming}>{busy === 'manual' ? <LoaderCircle className="spin" /> : <Terminal />}Install unlisted ID</button></form>
@@ -660,7 +717,7 @@ export function FilterPills<T extends string>({ label, value, options, change }:
     <button key={option} type="button" role="radio" aria-checked={value === option} className={value === option ? 'active' : undefined} onClick={() => change(option)}>{text}</button>)}</div>;
 }
 
-export function libraryRows(games: Game[], page: Pick<AccountLibraryPage, 'products' | 'accessByProductId'> | undefined, { kind, playState, sort, query }: LibraryFilters) {
+export function libraryRows(games: Game[], page: Pick<AccountLibraryPage, 'products' | 'accessByProductId'> | undefined, { kind, playState, sort, query }: LibraryFilters, myTier?: GamePassTier) {
   const installed = new Set(games.flatMap(game => game.storeId?.toUpperCase() ?? []));
   const products = (page?.products ?? []).filter(product => !installed.has(product.productId) && !installed.has(product.installProductId ?? ''));
   const access = (game: Game) => game.storeId ? page?.accessByProductId[game.storeId.toUpperCase()] : undefined;
@@ -673,6 +730,12 @@ export function libraryRows(games: Game[], page: Pick<AccountLibraryPage, 'produ
       .map(game => { const tier = passTier(game); return { id: game.id, title: game.title, game, product: undefined, tier, rank: gamePassTierRank(access(game), tier) }; }),
     ...products.filter(() => playState !== 'installed').map(product => ({ id: product.productId, title: product.title, product, game: undefined, tier: product.gamePassTier, rank: gamePassTierRank(product.access, product.gamePassTier) })),
   ].filter(row => row.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  // A tier choice shows the Game Pass games that plan can play, cheapest tier first.
+  const plan = sort === 'tier-mine' ? myTier : sort.startsWith('tier-') ? sort.slice(5) as GamePassTier : undefined;
+  if (sort.startsWith('tier-')) {
+    if (!plan) return rows;
+    return rows.filter(row => planIncludes(plan, row.tier)).sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
+  }
   if (sort === 'pass-tier') rows.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
   return rows;
 }
@@ -724,7 +787,8 @@ export function AccountGames({ data, toast, selectedId, select, menu, filters, o
   const installed = new Set(data.games.flatMap(game => game.storeId?.toUpperCase() ?? []));
   const queued = new Set(data.downloads.filter(task => ['running', 'queued', 'paused'].includes(task.status)).map(task => task.productId.toUpperCase()));
   const access = (game: Game) => game.storeId ? visible?.accessByProductId[game.storeId.toUpperCase()] : undefined;
-  const rows = libraryRows(data.games, visible, selectedFilters);
+  const myTier = data.auth.stored === true ? currentGamePassTier(data.auth.subscription) : undefined;
+  const rows = libraryRows(data.games, visible, selectedFilters, myTier);
   async function load(refresh = false) {
     setBusy(true); setError(undefined);
     try {
@@ -751,7 +815,9 @@ export function AccountGames({ data, toast, selectedId, select, menu, filters, o
     <div className="library-filters" data-gamepad-filters>
       <FilterPills label="Access" value={kind} change={setKind} options={[['all', 'All games'], ['owned', 'Owned'], ['gamepass', 'In Game Pass']]} />
       <FilterPills label="Play state" value={playState} change={setPlayState} options={[['all', 'All states'], ['installed', 'Installed'], ['installable', 'Ready to install']]} />
-      <label>Sort<select aria-label="Sort" value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="installed-first">Installed first</option><option value="pass-tier">Game Pass tier</option></select></label>
+      <PillSelect label="Sort" value={sort === 'tier-mine' && !myTier ? 'installed-first' : sort} change={setSort}
+        options={[['installed-first', 'Installed first'], ['pass-tier', 'Game Pass tier']]}
+        groups={[{ label: 'Games in a Game Pass plan', options: [...(myTier ? [['tier-mine', `My plan (${gamePassTierLabels[myTier]})`] as [LibraryFilters['sort'], string]] : []), ...gamePassTiers.map(tier => [`tier-${tier}`, gamePassTierLabels[tier]] as [LibraryFilters['sort'], string])] }]} />
       <label className="library-filter-search">Search<input aria-label="Search library" placeholder="Search your games" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <button className="secondary library-refresh" aria-label="Refresh library" title="Refresh library" disabled={!available || busy} onClick={() => load(true)}>{busy ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
     </div>
@@ -1345,7 +1411,7 @@ export default function App() {
 
     <section className="content-shell">
       <header className="topbar"><GlobalSearch games={data.games} page={page} query={search} change={setSearch} submit={value => { setSubmittedSearch(value); setPage('store'); }} select={openLibraryGame} /><TopStatus data={data} go={setPage} /></header>
-      <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
+      <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => { setSubmittedSearch(''); setSearch(''); }} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
     </section>
     {toast ? <div className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check /> : toast.kind === 'error' ? <CircleAlert /> : <Terminal />}<span>{toast.message}</span><button onClick={() => setToast(undefined)}><X /></button></div> : null}
   </div><GamepadNavigation back={() => setPage('home')} page={delta => setPage(current => {
