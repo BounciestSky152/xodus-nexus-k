@@ -115,13 +115,14 @@ jobs:
           tar -xJf shared-build/media-bundle.tar.xz -C shared-build/media
           node scripts/ci/check-media-glibc.mjs shared-build/media/media-manifest.json
 
-      - name: Pin the newest available Proton snapshot
+      - name: Recover the locked Proton base from the stable Nexus runtime
         if: inputs.channel == 'experimental'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node scripts/ci/pin-newest-proton.mjs "$RUNNER_TEMP/proton-pin"
+        run: node scripts/ci/base-from-nexus-runtime.mjs snapshot
 
       - name: Resolve exact official Proton snapshot
+        if: inputs.channel != 'experimental'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
