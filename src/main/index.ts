@@ -26,6 +26,7 @@ import { downloadVerifiedVcRedist, installedVcRuntimeVersion, VC_REDIST_VERSION,
 import { assertGameRemovalAvailable, validateGameDeleteTarget } from './game-removal.js';
 import { deleteGameDirectory } from './game-delete.js';
 import { spawnGameProcess, type GameProcess } from './game-process.js';
+import { KeyringRelay, relayEnvironment, useKeyringRelay } from './keyring-relay.js';
 import { gameLocaleEnvironment, manifestLocales, manifestTitleId, supportedGameLocale } from './game-locale.js';
 import { antiCheatEnvironment } from './anti-cheat.js';
 import { gameLaunchArguments, preparedGameWine } from './game-launch.js';
@@ -86,6 +87,7 @@ let achievementWatch: AchievementWatch | undefined;
 let experimentalUwp: ExperimentalUwp | undefined;
 const storePackages = new StorePackages();
 let social: SocialServices | undefined;
+let keyringRelay: KeyringRelay | undefined;
 function socialConnection() {
   const status = backend?.current;
   const account = authState.stored === true ? authState.username : undefined;
@@ -955,7 +957,9 @@ async function prepareGameLaunch(id: string): Promise<void> {
     else await fs.mkdir(legacyPrefixRoot, { recursive: true });
     const tracked = await spawnGameProcess(pogueWine ? launchWrapper.command : binary, pogueWine ? [path.join(game.path, inspected.executable!)] : args, {
       cwd: game.path,
-      env: environment,
+      // The Proton runner script hands the game the real session bus back, so `xodus run` itself
+      // can use the keyring relay. Other launch chains keep the real bus throughout.
+      env: protonRunner && !pogueWine ? relayEnvironment(environment) : environment,
       onLine: addGameLog,
       maxOutput: 8_000_000,
     }, { stopPrefix: protonRunner?.stopPrefix });
@@ -1828,6 +1832,9 @@ app.whenReady().then(async () => {
       launcher: app.getVersion(), backend: backend?.current.version, source: backend?.current.source,
     }));
     setBackendDiagnostics(backendDiagnostics);
+    // Before any backend command runs: Xodus processes reach the keyring through one connection.
+    keyringRelay = await KeyringRelay.start({ log: line => console.warn(line) }).catch(() => undefined);
+    useKeyringRelay(keyringRelay);
   }
   shortcutOnly = Boolean(startupRequest.gameId) && !demoMode;
   store = new StateStore(app.getPath('userData'));
@@ -2036,7 +2043,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin' && !shortcutOnly) app.quit();
 });
 
-app.on('will-quit', () => { gameDisplay.stop(); overlay?.dispose(); toasts?.dispose(); achievementWatch?.dispose(); });
+app.on('will-quit', () => { gameDisplay.stop(); overlay?.dispose(); toasts?.dispose(); achievementWatch?.dispose(); void keyringRelay?.close(); });
 
 app.on('before-quit', (event) => {
   void social?.shutdown();

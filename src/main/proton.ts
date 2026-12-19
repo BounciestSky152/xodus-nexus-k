@@ -368,6 +368,9 @@ export async function prepareProtonRunner(
   const temporary = `${runner}.tmp-${process.pid}`;
   const makeScript = (launchWine: string) => [
     '#!/bin/sh',
+    // Xodus may reach the keyring through Nexus K's private relay bus; the game gets the desktop bus.
+    'if [ -n "${XODUS_NEXUS_SESSION_BUS:-}" ]; then export DBUS_SESSION_BUS_ADDRESS="$XODUS_NEXUS_SESSION_BUS"; fi',
+    'unset XODUS_NEXUS_SESSION_BUS',
     `export WINEPREFIX=${shellQuote(path.join(compatibilityDataPath, 'pfx'))}`,
     "export WINEARCH='win64'",
     `export WINEDLLPATH=${shellQuote(wineDllPath)}`,

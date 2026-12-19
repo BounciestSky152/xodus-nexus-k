@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { externalLauncherEnvironment } from './launcher-environment.js';
+import { backendEnvironment } from './keyring-relay.js';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { constants, promises as fs } from 'node:fs';
 import { createConnection, createServer, type Server, type Socket } from 'node:net';
@@ -127,7 +128,8 @@ export async function startXodusService(
   await fs.chmod(runtimeDir, 0o700);
   const socketPath = path.join(runtimeDir, 'xodus.sock');
   const child = spawn(binary, [], {
-    env: { ...externalLauncherEnvironment(), XDG_RUNTIME_DIR: runtimeDir, XODUS_LOG: 'error' },
+    // The keyring relay keeps the real session-bus address, so the private XDG_RUNTIME_DIR doesn't hide it.
+    env: backendEnvironment(binary, [], { ...externalLauncherEnvironment(), XDG_RUNTIME_DIR: runtimeDir, XODUS_LOG: 'error' }),
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   observeBackendChild(child, 'service');
