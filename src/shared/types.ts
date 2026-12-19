@@ -340,7 +340,7 @@ export interface GameAchievement {
 /** An Xbox-style pop-up: an achievement, the session's achievement summary, or a party invite. */
 export interface NexusToast {
   id: string;
-  kind: 'achievement' | 'summary' | 'invite';
+  kind: 'achievement' | 'summary' | 'invite' | 'game-invite';
   title: string;
   detail?: string;
   gamerscore?: number;

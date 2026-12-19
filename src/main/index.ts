@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolutionZoom } from './window-zoom.js';
 import { randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { AppSnapshot, AuthStatus, DownloadTask, Game, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings, GameAchievements } from '../shared/types.js';
+import type { AppSnapshot, AuthStatus, DownloadTask, Game, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings, GameAchievements, NexusToast } from '../shared/types.js';
 import { downloadFailure, safeProductId } from '../shared/utils.js';
 import { downloadLimitArgs, downloadLimitKiB } from '../shared/download-bandwidth.js';
 import { DownloadBandwidthControls, isBandwidthOnlyPatch } from './download-bandwidth.js';
@@ -1452,8 +1452,8 @@ function registerIpc(): void {
   achievementWatch = new AchievementWatch({
     read: id => readGameAchievements(id, true),
     updated: (gameId, achievements) => { for (const contents of [mainWindow?.webContents, overlay?.webContents]) if (contents && !contents.isDestroyed()) contents.send('game-achievements-changed', { gameId, achievements }); },
-    unlocked: (session, items) => { for (const item of items) toasts?.show(achievementToast(session.title, item)); },
-    ended: (session, items) => toasts?.show(sessionToast(session.title, items)),
+    unlocked: (session, items) => { for (const item of items) notify(achievementToast(session.title, item)); },
+    ended: (session, items) => notify(sessionToast(session.title, items)),
   });
   async function readGameAchievements(id: string, refresh: boolean): Promise<GameAchievements> {
     const game = store.games.find(game => game.id === id);
@@ -1633,6 +1633,20 @@ function restoredBoundsOnScreen(state: WindowState): boolean {
     return state.x >= area.x - 8 && state.y >= area.y - 8
       && state.x < area.x + area.width && state.y < area.y + area.height;
   });
+}
+
+/**
+ * In-game pop-up while a game runs or the overlay is open; otherwise a desktop notification,
+ * since the pop-up window is made for sitting over a full-screen game.
+ */
+function notify(toast: NexusToast): void {
+  const op = gameOperation;
+  if (overlay?.visible || (op && op.kind !== 'prerequisite' && ['preparing', 'running', 'stopping'].includes(op.status)) || !Notification.isSupported()) { toasts?.show(toast); return; }
+  const heading = toast.kind === 'achievement' ? 'Achievement unlocked' : toast.kind === 'summary' ? 'Session complete' : toast.kind === 'invite' ? 'Party invite' : 'Game invite';
+  const notification = new Notification({ title: `${heading}: ${toast.title}`, body: [toast.detail, toast.gamerscore ? `${toast.gamerscore} G` : ''].filter(Boolean).join(' · '),
+    icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)), urgency: 'normal' });
+  notification.on('click', () => void showLauncher());
+  notification.show();
 }
 
 function createToastWindow(): BrowserWindow {
@@ -1921,7 +1935,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
   social = new SocialServices({ directory: __dirname, connection: socialConnection,
     surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents, toasts?.webContents],
-    newInvites: invites => { for (const invite of invites) toasts?.show(inviteToast(invite)); } });
+    newInvites: invites => { for (const invite of invites) notify(inviteToast(invite)); } });
   launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
   await launcherUpdater.initialize();
   const dataHome = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)

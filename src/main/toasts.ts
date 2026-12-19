@@ -17,11 +17,11 @@ export function newlyUnlocked(before: Set<string> | undefined, value: GameAchiev
 }
 
 /**
- * Party invites not seen before. On the first list after sign-in (`seen` undefined) only invites sent
- * in the last two minutes count, so old invites don't pop up every time Nexus K starts.
+ * Party and game invites not seen before. On the first list after sign-in (`seen` undefined) only invites
+ * sent in the last two minutes count, so old invites don't pop up every time Nexus K starts.
  */
-export function newPartyInvites(seen: Set<string> | undefined, invites: XboxInvite[], now = Date.now()): XboxInvite[] {
-  return invites.filter(invite => invite.kind === 'party' && invite.expiresAt > now &&
+export function newInvites(seen: Set<string> | undefined, invites: XboxInvite[], now = Date.now()): XboxInvite[] {
+  return invites.filter(invite => invite.expiresAt > now &&
     (seen ? !seen.has(invite.id) : invite.sentAt !== null && now - invite.sentAt < 120_000));
 }
 
@@ -37,8 +37,10 @@ export function sessionToast(gameTitle: string, unlocked: GameAchievement[]): Ne
 }
 
 export function inviteToast(invite: XboxInvite): NexusToast {
-  return { id: `invite:${invite.id}`, kind: 'invite', title: `${invite.gamertag || 'A friend'} invited you to a party`,
-    detail: invite.titleName ?? undefined, inviteId: invite.id };
+  const who = invite.gamertag || 'A friend';
+  // Game invites are shown only: joining one means starting that game, which Nexus K leaves to you.
+  if (invite.kind === 'game') return { id: `invite:${invite.id}`, kind: 'game-invite', title: `${who} invited you to play`, detail: invite.titleName ?? 'an Xbox game' };
+  return { id: `invite:${invite.id}`, kind: 'invite', title: `${who} invited you to a party`, detail: invite.titleName ?? undefined, inviteId: invite.id };
 }
 
 type ToastWindow = {
@@ -99,7 +101,7 @@ export class NexusToasts<W extends ToastWindow = ToastWindow> {
     window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     const deliver = () => { if (this.current === toast) { window.webContents.send('nexus-toast', toast); window.showInactive(); } };
     if (window.webContents.isLoading()) window.webContents.once('did-finish-load', deliver); else deliver();
-    this.timer = setTimeout(() => this.next(), toast.kind === 'invite' ? 15_000 : 6_000);
+    this.timer = setTimeout(() => this.next(), toast.kind === 'invite' || toast.kind === 'game-invite' ? 15_000 : 6_000);
     this.timer.unref?.();
   }
 

@@ -3,7 +3,8 @@
 ## Unreleased
 
 - **Achievement pop-ups.** While a game runs, Nexus K checks its achievements every 30 seconds, and right away whenever the overlay opens. Each new unlock shows an Xbox-style pop-up at the bottom of the screen with its icon, name and gamerscore, without taking focus from the game. Unlocks are compared with the list as it stood when the game started (and with each unlock's timestamp), so a failed or slow check never loses one; the next check finds it. After the game closes, one last check catches unlocks Xbox recorded late, then a pop-up sums up the session.
-- **Party invite pop-ups** with **Accept** and **Ignore**. Invites are checked every 20 seconds. Invites that were already waiting when Nexus K started don't pop up again.
+- **Invite pop-ups.** Party invites have **Accept** and **Ignore**; game invites show who invited you and to which game. Invites are checked every 20 seconds, and ones that were already waiting when Nexus K started don't pop up again.
+- With no game running and the overlay closed, achievement summaries and invites appear as desktop notifications instead (click to open Nexus K).
 - The overlay has a full **Achievements** card for the running game: progress, gamerscore, All / Unlocked / Locked filters, and every achievement with its icon and progress. It updates on its own.
 - The overlay's Friends, Messages and Party panel refreshes every 20 seconds while the overlay is open.
 - Fix "The experimental runtime list could not be read." Signed-out apps get only 60 GitHub API requests an hour, and Nexus K's update checks share them. The Experimental runtime check now uses your GitHub sign-in when `gh` is logged in (5,000 an hour). If the API still refuses, it reads the repository's release feed instead, which doesn't count toward the limit. If both fail, the message says why (for example, the hourly limit and when it resets).

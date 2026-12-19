@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameAchievement, GameAchievements } from '../shared/types.js';
 import { AchievementWatch } from './achievement-watch.js';
-import { NexusToasts, newPartyInvites, newlyUnlocked } from './toasts.js';
+import { NexusToasts, inviteToast, newInvites, newlyUnlocked } from './toasts.js';
 
 const item = (id: string, unlockedAt?: string): GameAchievement => ({ id, name: id, description: '', state: unlockedAt ? 'unlocked' : 'locked', secret: false, revoked: false, unlockedAt, gamerscore: 10 }) as GameAchievement;
 const list = (...items: GameAchievement[]): GameAchievements => ({ status: 'available', items, partial: false });
@@ -14,11 +14,17 @@ describe('achievement and invite detection', () => {
     expect(newlyUnlocked(new Set(['old']), value, start).map(entry => entry.id)).toEqual(['new']);
     expect(newlyUnlocked(new Set(['old', 'new']), value, start)).toEqual([]);
   });
+  it('pops up game invites without an Accept button', () => {
+    const game = inviteToast({ id: 'g1', kind: 'game', gamertag: 'Pal', sender: '1', expiresAt: start + 60_000, sentAt: start, titleId: '1', titleName: 'Halo' });
+    expect(game).toMatchObject({ kind: 'game-invite', title: 'Pal invited you to play', detail: 'Halo' });
+    expect(game.inviteId).toBeUndefined();
+    expect(inviteToast({ id: 'p1', kind: 'party', gamertag: 'Pal', sender: '1', expiresAt: start + 60_000, sentAt: start, titleId: null, titleName: null }).inviteId).toBe('p1');
+  });
   it('only pops up recent invites on the first list, then unseen ones', () => {
     const now = start;
     const invite = (id: string, sentAt: number | null) => ({ id, kind: 'party' as const, gamertag: id, sender: '1', expiresAt: now + 60_000, sentAt, titleId: null, titleName: null });
-    expect(newPartyInvites(undefined, [invite('old', now - 600_000), invite('fresh', now - 10_000)], now).map(entry => entry.id)).toEqual(['fresh']);
-    expect(newPartyInvites(new Set(['old']), [invite('old', now - 600_000), invite('next', null)], now).map(entry => entry.id)).toEqual(['next']);
+    expect(newInvites(undefined, [invite('old', now - 600_000), invite('fresh', now - 10_000)], now).map(entry => entry.id)).toEqual(['fresh']);
+    expect(newInvites(new Set(['old']), [invite('old', now - 600_000), invite('next', null)], now).map(entry => entry.id)).toEqual(['next']);
   });
 });
 
