@@ -33,11 +33,19 @@ else process.exitCode = Number(process.env.NEXUS_TEST_EXIT || 0);
   chmodSync(path.join(app, 'xodus-nexus.bin'), 0o755);
   // A matching file must never cause wildcard tokens to expand.
   writeFileSync(path.join(root, 'custom1.so'), 'not a library');
-  const env: NodeJS.ProcessEnv = { ...process.env, NEXUS_TEST_CAPTURE: capture };
+  // The sandbox probe's answer depends on the host (CI runners block user
+  // namespaces), so a stub unshare reports NEXUS_TEST_UNSHARE_STATUS instead.
+  const bin = path.join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(path.join(bin, 'unshare'), '#!/bin/sh\nexit "${NEXUS_TEST_UNSHARE_STATUS:-0}"\n');
+  chmodSync(path.join(bin, 'unshare'), 0o755);
+  const env: NodeJS.ProcessEnv = { ...process.env, NEXUS_TEST_CAPTURE: capture,
+    PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` };
   for (const key of ['LD_PRELOAD', 'ELECTRON_RUN_AS_NODE', 'FONTCONFIG_FILE',
     'XODUS_NEXUS_FONTCONFIG', 'XODUS_NEXUS_FONTCONFIG_ORIGINAL',
     'XODUS_NEXUS_FONTCONFIG_ORIGINAL_SET', 'GTK_IM_MODULE', 'QT_IM_MODULE',
-    'XDG_CURRENT_DESKTOP', 'XODUS_NEXUS_STEAM_IME']) delete env[key];
+    'XDG_CURRENT_DESKTOP', 'XODUS_NEXUS_STEAM_IME', 'XDG_SESSION_TYPE',
+    'XODUS_NEXUS_K_NATIVE_WAYLAND', 'NEXUS_TEST_UNSHARE_STATUS']) delete env[key];
   Object.assign(env, environment);
   const result = spawnSync('/bin/sh', [wrapper, ...args], { env, cwd: root, encoding: 'utf8', timeout: 10_000 });
   expect(result.error).toBeUndefined();
@@ -137,6 +145,18 @@ describe('packaged Linux launcher bootstrap', () => {
     for (const [key, value] of Object.entries(env)) if (key !== 'LD_PRELOAD') expect(main.env[key]).toBe(value);
     expect(main.args).toEqual(args);
     expect(main.args).not.toContain('--no-sandbox');
+  });
+
+  it('runs unsandboxed only where the system blocks user namespaces', () => {
+    const { main, args, records } = launch({ NEXUS_TEST_UNSHARE_STATUS: '1' });
+    expect(main.args).toEqual(['--no-sandbox', ...args]);
+    expect(records[0].args).not.toContain('--no-sandbox');
+  });
+
+  it.each([['default', {}, true], ['native opt-out', { XODUS_NEXUS_K_NATIVE_WAYLAND: '1' }, false]] as const)
+  ('moves Wayland sessions to XWayland: %s', (_name, extra, x11) => {
+    const { main, args } = launch({ XDG_SESSION_TYPE: 'wayland', ...extra });
+    expect(main.args).toEqual(x11 ? ['--ozone-platform=x11', ...args] : args);
   });
 
   it('filters before native Node helper mode and skips font bootstrap as before', () => {
