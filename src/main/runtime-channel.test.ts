@@ -16,7 +16,7 @@ describe('Experimental runtime channel', () => {
       release('runtime-11.0-experimental-gaaaaaaa1', '2026-11-01T00:00:00Z'),
       release('runtime-11.0-experimental-gbbbbbbb2', '2026-12-01T00:00:00Z'),
       release('runtime-11.0-20261210-gccccccc3', '2026-12-10T00:00:00Z', false),
-    ]);
+    ], 'domsvoboda/nexus-runtime');
     expect(picked?.version).toBe('runtime-11.0-experimental-gbbbbbbb2');
     expect(picked?.archive.name).toBe('nexus-runtime-11.0-experimental-gbbbbbbb2-x86_64.tar.xz');
     expect(picked?.checksum.name).toBe('nexus-runtime-11.0-experimental-gbbbbbbb2-x86_64.sha512sum');
@@ -24,7 +24,12 @@ describe('Experimental runtime channel', () => {
   it('ignores releases whose files are hosted elsewhere', () => {
     const bad = release('runtime-11.0-experimental-gddddddd4', '2026-12-01T00:00:00Z');
     bad.assets[0].browser_download_url = 'https://evil.example/runtime.tar.xz';
-    expect(pickExperimentalRuntime([bad])).toBeUndefined();
+    expect(pickExperimentalRuntime([bad], 'domsvoboda/nexus-runtime')).toBeUndefined();
+  });
+  it('only accepts files hosted on the repository being read', () => {
+    const upstream = release('runtime-11.0-experimental-20261219-gddddddd4', '2026-12-19T00:00:00Z');
+    expect(pickExperimentalRuntime([upstream])).toBeUndefined();
+    expect(pickExperimentalRuntime([upstream], 'domsvoboda/nexus-runtime')?.archive.name).toBe('nexus-runtime-11.0-experimental-20261219-gddddddd4-x86_64.tar.xz');
   });
   it('compares backend versions', () => {
     expect(versionAtLeastText('0.2.14', '0.2.13')).toBe(true);

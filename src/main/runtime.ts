@@ -10,18 +10,18 @@ const REPOSITORY = 'xodus-gaming/Proton';
 const BRANCH = 'xodus/bleeding-edge';
 const REPOSITORY_URL = 'https://github.com/xodus-gaming/Proton.git';
 const NEXUS_REPOSITORY = 'domsvoboda/xodus-nexus';
-/** Upstream's runtime builds; its GitHub prereleases are the Experimental channel. */
-const EXPERIMENTAL_REPOSITORY = 'domsvoboda/nexus-runtime';
+/** Repositories whose GitHub prereleases form the Experimental channel: Nexus K's own builds first, then upstream's. */
+export const EXPERIMENTAL_REPOSITORIES = ['BounciestSky152/xodus-nexus-k', 'domsvoboda/nexus-runtime'] as const;
 
 type GithubRelease = { tag_name?: unknown; published_at?: unknown; draft?: boolean; prerelease?: boolean; assets?: Array<{ name?: unknown; browser_download_url?: unknown }> };
-/** Newest experimental prerelease with one x64 archive, its SHA-512 file and candidate.json, all on the fixed repository. */
-export function pickExperimentalRuntime(releases: GithubRelease[]): { version: string; archive: { name: string; url: string }; checksum: { name: string; url: string }; candidateUrl: string } | undefined {
+/** Newest experimental prerelease with one x64 archive, its SHA-512 file and candidate.json, all on the given repository. */
+export function pickExperimentalRuntime(releases: GithubRelease[], repository: string = EXPERIMENTAL_REPOSITORIES[0]): { version: string; published: number; archive: { name: string; url: string }; checksum: { name: string; url: string }; candidateUrl: string } | undefined {
   let best: ReturnType<typeof pickExperimentalRuntime>, newest = -Infinity;
   for (const release of releases) {
     if (release.draft || release.prerelease !== true) continue;
     const tag = typeof release.tag_name === 'string' ? release.tag_name : '';
     if (!/^runtime-[A-Za-z0-9._-]+-g[a-f0-9]{8,40}$/.test(tag) || tag.includes('..')) continue;
-    const base = `https://github.com/${EXPERIMENTAL_REPOSITORY}/releases/download/${tag}/`;
+    const base = `https://github.com/${repository}/releases/download/${tag}/`;
     const assets = (release.assets ?? []).map(asset => ({ name: typeof asset.name === 'string' ? asset.name : '', url: typeof asset.browser_download_url === 'string' ? asset.browser_download_url : '' }))
       .filter(asset => asset.url === base + asset.name);
     const archives = assets.filter(asset => /^nexus-runtime-[0-9][A-Za-z0-9._-]*-g[a-f0-9]{8,40}-x86_64\.tar\.xz$/.test(asset.name));
@@ -32,7 +32,7 @@ export function pickExperimentalRuntime(releases: GithubRelease[]): { version: s
     if (!checksum || !candidate) continue;
     const published = typeof release.published_at === 'string' ? Date.parse(release.published_at) : NaN;
     const when = Number.isFinite(published) ? published : -Infinity;
-    if (!best || when > newest) { best = { version: tag, archive, checksum, candidateUrl: candidate.url }; newest = when; }
+    if (!best || when > newest) { best = { version: tag, published: when, archive, checksum, candidateUrl: candidate.url }; newest = when; }
   }
   return best;
 }
@@ -319,9 +319,17 @@ export class RuntimeManager {
   }
 
   private async checkExperimental(): Promise<void> {
-    const response = await this.fetcher(`https://api.github.com/repos/${EXPERIMENTAL_REPOSITORY}/releases?per_page=30`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20_000) });
-    if (!response.ok) throw new Error('The experimental runtime list could not be read.');
-    const found = pickExperimentalRuntime(await response.json() as GithubRelease[]);
+    let found: ReturnType<typeof pickExperimentalRuntime>, listed = false;
+    for (const repository of EXPERIMENTAL_REPOSITORIES) {
+      try {
+        const response = await this.fetcher(`https://api.github.com/repos/${repository}/releases?per_page=30`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20_000) });
+        if (!response.ok) continue;
+        listed = true;
+        const pick = pickExperimentalRuntime(await response.json() as GithubRelease[], repository);
+        if (pick && (!found || pick.published > found.published)) found = pick;
+      } catch { /* Try the other repository. */ }
+    }
+    if (!listed) throw new Error('The experimental runtime list could not be read.');
     if (!found) throw new Error('No experimental Nexus runtime has been published yet.');
     const candidateResponse = await this.fetcher(found.candidateUrl, { signal: AbortSignal.timeout(20_000) });
     if (!candidateResponse.ok) throw new Error('The experimental runtime description could not be read.');

@@ -17,7 +17,7 @@ export function runtimeDisplay(runtime: RuntimeStatus): { title: string; source:
   const title = experimental ? 'Experimental Nexus runtime' : nexus ? 'Nexus runtime' : upstream ? 'Xodus Proton runtime' : 'Custom runtime';
   return {
     title,
-    source: experimental ? 'Experimental Nexus runtime (upstream prerelease)' : nexus ? 'Nexus runtime' : upstream ? 'Upstream Xodus Proton snapshot' : 'Custom runtime',
+    source: experimental ? 'Experimental Nexus runtime (prerelease)' : nexus ? 'Nexus runtime' : upstream ? 'Upstream Xodus Proton snapshot' : 'Custom runtime',
     version: experimental ? name.slice('nexus-runtime-'.length) : name.startsWith('xodus-nexus-runtime-') ? name.slice('xodus-nexus-runtime-'.length)
       : runtime.commit ? `Build ${runtime.commit.slice(0, 12)}` : name || 'Version unavailable',
   };

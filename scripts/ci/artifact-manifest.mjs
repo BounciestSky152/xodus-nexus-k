@@ -12,6 +12,8 @@ async function digest(file, algorithm) {
 function safeName(name) {
   return typeof name === 'string' && /^[A-Za-z0-9][A-Za-z0-9 ._-]*$/.test(name) && path.basename(name) === name;
 }
+// Experimental runtimes are named nexus-runtime-*, as upstream's prereleases are.
+const prefix = kind => kind === 'runtime' ? '(?:xodus-)?nexus-runtime' : `xodus-nexus-${kind}`;
 function validateContext(kind, context) {
   if (!['launcher', 'runtime', 'backend'].includes(kind) || !/^[a-f0-9]{40}$/.test(context.commit ?? '') ||
       !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(context.repository ?? '') || !/^\d+$/.test(String(context.runId)))
@@ -21,8 +23,8 @@ export async function writeManifest(kind, directory, context) {
   validateContext(kind, context);
   const entries = await fs.readdir(directory);
   const binaries = entries.filter(name => kind === 'launcher' ? name.endsWith('.AppImage') :
-    new RegExp(`^xodus-nexus-${kind}-[A-Za-z0-9._-]+-x86_64\\.tar\\.xz$`).test(name));
-  const sources = entries.filter(name => new RegExp(`^xodus-nexus-${kind}-[A-Za-z0-9._-]+-source\\.tar\\.xz$`).test(name));
+    new RegExp(`^${prefix(kind)}-[A-Za-z0-9._-]+-x86_64\\.tar\\.xz$`).test(name));
+  const sources = entries.filter(name => new RegExp(`^${prefix(kind)}-[A-Za-z0-9._-]+-source\\.tar\\.xz$`).test(name));
   const sourceName = name => kind === 'backend' ? name.replace('.tar.xz', '-source.tar.xz') : name.replace('-x86_64.tar.xz', '-source.tar.xz');
   if (kind === 'backend') {
     const exactSources = entries.filter(name => /^xodus-nexus-backend-[A-Za-z0-9._-]+-x86_64-source\.tar\.xz$/.test(name));
@@ -66,7 +68,7 @@ export async function verifyManifest(directory, expected = {}) {
     names.add(file.name);
     if (await digest(path.join(directory, file.name), 'sha256') !== file.sha256) throw Error(`Candidate checksum mismatch: ${file.name}`);
   }
-  const binaries = [...names].filter(name => manifest.kind === 'launcher' ? name.endsWith('.AppImage') : new RegExp(`^xodus-nexus-${manifest.kind}-[A-Za-z0-9._-]+-x86_64\\.tar\\.xz$`).test(name));
+  const binaries = [...names].filter(name => manifest.kind === 'launcher' ? name.endsWith('.AppImage') : new RegExp(`^${prefix(manifest.kind)}-[A-Za-z0-9._-]+-x86_64\\.tar\\.xz$`).test(name));
   if (binaries.length !== 1) throw Error('Candidate binary missing');
   const expectedFiles = [binaries[0], manifest.kind === 'launcher' ? `${binaries[0]}.sha512sum` : binaries[0].replace(/\.tar\.xz$/, '.sha512sum')];
   if (manifest.kind !== 'launcher') {
@@ -85,5 +87,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [mode, kind, directory] = process.argv.slice(2);
   if (mode !== 'write' || !directory) throw Error('Usage: artifact-manifest.mjs write launcher|runtime|backend DIRECTORY');
   await writeManifest(kind, directory, { commit: process.env.GITHUB_SHA, repository: process.env.GITHUB_REPOSITORY,
-    ref: process.env.GITHUB_REF, runId: process.env.GITHUB_RUN_ID });
+    ref: process.env.GITHUB_REF, runId: process.env.GITHUB_RUN_ID,
+    ...(kind === 'runtime' ? { requiresBackendVersion: JSON.parse(await fs.readFile(
+      new URL('../runtime-patches.lock.json', import.meta.url), 'utf8')).requiresBackendVersion } : {}) });
 }

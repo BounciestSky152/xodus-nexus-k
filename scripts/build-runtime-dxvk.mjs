@@ -13,8 +13,10 @@ const expectedPaths={dxvk:'dxvk-src',compiler:'dxvk-src/subprojects/dxbc-spirv',
 export function validateDxvkLock(lock,base){
   if(lock.schema!==1||lock.baseProtonCommit!==base.commit||
     Object.keys(lock.sources??{}).sort().join()!==Object.keys(expectedPaths).sort().join()||
-    !/^[a-f0-9]{64}$/.test(lock.patch?.sha256??'')||lock.patch.file!=='assets/dxbc-spirv-constant-compare.patch'||
-    !/^[a-f0-9]{64}$/.test(lock.expectedCompilerSource??''))throw Error('Invalid DXVK source lock');
+    // Newer DXVK releases already carry the compiler backport; their lock has no patch.
+    !((lock.patch===null&&lock.expectedCompilerSource===null)||
+      (/^[a-f0-9]{64}$/.test(lock.patch?.sha256??'')&&lock.patch.file==='assets/dxbc-spirv-constant-compare.patch'&&
+      /^[a-f0-9]{64}$/.test(lock.expectedCompilerSource??''))))throw Error('Invalid DXVK source lock');
   for(const [name,source] of Object.entries(lock.sources))
     if(source.path!==expectedPaths[name]||!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\.git$/.test(source.url)||
       !/^[a-f0-9]{40}$/.test(source.commit))throw Error(`Invalid DXVK source: ${name}`);
@@ -26,7 +28,7 @@ export async function buildRuntimeDxvk(parent,output,jobs='4'){
   if(!/^[1-9][0-9]?$/.test(String(jobs)))throw Error('Invalid DXVK build job count');
   const sha=b=>createHash('sha256').update(b).digest('hex');
   const hash=async file=>sha(await fs.readFile(file));
-  if(await hash(path.join(project,lock.patch.file))!==lock.patch.sha256)throw Error('DXVK patch checksum mismatch');
+  if(lock.patch&&await hash(path.join(project,lock.patch.file))!==lock.patch.sha256)throw Error('DXVK patch checksum mismatch');
   const root=path.join(parent,'dxvk');
   await fs.mkdir(root); // Never reuse a partially built or user-supplied tree.
   const env={...process.env};
@@ -49,10 +51,12 @@ export async function buildRuntimeDxvk(parent,output,jobs='4'){
     }
   }
   const source=path.join(root,'dxvk-src'),compiler=path.join(source,'subprojects/dxbc-spirv');
-  run('git',['apply','--check',path.join(project,lock.patch.file)],source);
-  run('git',['apply',path.join(project,lock.patch.file)],source);
-  if(await hash(path.join(compiler,'ir/passes/ir_pass_arithmetic.cpp'))!==lock.expectedCompilerSource)
-    throw Error('Patched DXVK compiler source does not match its lock');
+  if(lock.patch){
+    run('git',['apply','--check',path.join(project,lock.patch.file)],source);
+    run('git',['apply',path.join(project,lock.patch.file)],source);
+    if(await hash(path.join(compiler,'ir/passes/ir_pass_arithmetic.cpp'))!==lock.expectedCompilerSource)
+      throw Error('Patched DXVK compiler source does not match its lock');
+  }
   const ninjaRoot=path.join(root,'dxvk-tools/ninja');
   run('python3',['configure.py','--bootstrap'],ninjaRoot);
   env.PATH=`${ninjaRoot}${path.delimiter}${env.PATH??''}`;

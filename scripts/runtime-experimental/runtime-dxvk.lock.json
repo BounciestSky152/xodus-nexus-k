@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "baseProtonCommit": "7c0b435495814349735c913fde78da906aecea52",
+  "version": "3.2.1",
+  "sources": {
+    "dxvk": {
+      "path": "dxvk-src",
+      "url": "https://github.com/doitsujin/dxvk.git",
+      "commit": "83247ae03db742faee609d31619a86dcdbfe0a3e"
+    },
+    "compiler": {
+      "path": "dxvk-src/subprojects/dxbc-spirv",
+      "url": "https://github.com/doitsujin/dxbc-spirv.git",
+      "commit": "2ecf5bc90a18faf8ed54d2e54f5bb973fdfc445f"
+    },
+    "compilerSpirv": {
+      "path": "dxvk-src/subprojects/dxbc-spirv/submodules/spirv_headers",
+      "url": "https://github.com/KhronosGroup/SPIRV-Headers.git",
+      "commit": "c8ad050fcb29e42a2f57d9f59e97488f465c436d"
+    },
+    "directx": {
+      "path": "dxvk-src/include/native/directx",
+      "url": "https://github.com/Joshua-Ashton/mingw-directx-headers.git",
+      "commit": "9df86f2341616ef1888ae59919feaa6d4fad693d"
+    },
+    "vulkan": {
+      "path": "dxvk-src/include/vulkan",
+      "url": "https://github.com/KhronosGroup/Vulkan-Headers.git",
+      "commit": "6802bb4733b63ed5efd3adb308a6c885ef180ea1"
+    },
+    "spirv": {
+      "path": "dxvk-src/include/spirv",
+      "url": "https://github.com/KhronosGroup/SPIRV-Headers.git",
+      "commit": "04f10f650d514df88b76d25e83db360142c7b174"
+    },
+    "display": {
+      "path": "dxvk-src/subprojects/libdisplay-info",
+      "url": "https://github.com/doitsujin/libdisplay-info.git",
+      "commit": "e31831929007a7b46c4150a43597a2ba73d0db76"
+    },
+    "meson": {
+      "path": "dxvk-tools/meson",
+      "url": "https://github.com/mesonbuild/meson.git",
+      "commit": "70598bb7825f0f804fb31ec2795de5e79e7692a0"
+    },
+    "ninja": {
+      "path": "dxvk-tools/ninja",
+      "url": "https://github.com/ninja-build/ninja.git",
+      "commit": "3441b633c2fe2c494e958780ba0f4227b1327634"
+    }
+  },
+  "patch": null,
+  "expectedCompilerSource": null
+}

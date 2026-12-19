@@ -4,13 +4,19 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Stable builds the pinned recipe; Experimental builds scripts/runtime-experimental and publishes a prerelease.
+        type: choice
+        options: [stable, experimental]
+        default: stable
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: runtime-${{ github.event.pull_request.number || github.ref }}
+  group: runtime-${{ inputs.channel || 'stable' }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -59,11 +65,16 @@ jobs:
     if: needs.changes.outputs.needed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    outputs:
+      nexus_version: ${{ steps.package.outputs.nexus_version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Use the experimental runtime recipe
+        if: inputs.channel == 'experimental'
+        run: cp scripts/runtime-experimental/runtime-patches.lock.json scripts/runtime-experimental/runtime-dxvk.lock.json scripts/
 
       - name: Install build and test prerequisites
         run: |
@@ -157,12 +168,19 @@ jobs:
             shared-build/runtime shared-build
 
       - name: Package verified runtime and corresponding source
+        id: package
         env:
           XZ_OPT: '-T2'
+          CHANNEL: ${{ inputs.channel || 'stable' }}
         run: |
           set -euo pipefail
-          nexus_version="11.0-$(date -u +%Y%m%d)-g${GITHUB_SHA:0:8}"
-          nexus_name="xodus-nexus-runtime-$nexus_version"
+          if [ "$CHANNEL" = experimental ]; then
+            nexus_version="11.0-experimental-$(date -u +%Y%m%d)-g${GITHUB_SHA:0:8}"
+            nexus_name="nexus-runtime-$nexus_version"
+          else
+            nexus_version="11.0-$(date -u +%Y%m%d)-g${GITHUB_SHA:0:8}"
+            nexus_name="xodus-nexus-runtime-$nexus_version"
+          fi
           node --input-type=module -e '
             import fs from "node:fs";
             const file="shared-build/runtime/XODUS_NEXUS_PATCH.json";
@@ -184,6 +202,7 @@ jobs:
             scripts/build-shared-runtime.mjs scripts/build-runtime-dxvk.mjs scripts/build-runtime-media.mjs \
             scripts/assemble-shared-runtime.mjs scripts/SHARED_RUNTIME.md
           echo "nexus_version=$nexus_version" >> "$GITHUB_ENV"
+          echo "nexus_version=$nexus_version" >> "$GITHUB_OUTPUT"
           echo "nexus_name=$nexus_name" >> "$GITHUB_ENV"
 
       - name: Upload verified runtime
@@ -212,6 +231,32 @@ jobs:
             shared-build/candidate.json
           if-no-files-found: error
           retention-days: 7
+
+  publish-experimental:
+    needs: build
+    if: inputs.channel == 'experimental' && needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexus-runtime
+          path: candidate
+      - name: Publish the experimental runtime as a prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXUS_VERSION: ${{ needs.build.outputs.nexus_version }}
+        run: |
+          set -euo pipefail
+          [[ "$NEXUS_VERSION" =~ ^11\.0-experimental-[0-9]{8}-g[a-f0-9]{8}$ ]]
+          cd candidate
+          sha512sum -c "nexus-runtime-$NEXUS_VERSION-x86_64.sha512sum" "nexus-runtime-$NEXUS_VERSION-source.sha512sum"
+          gh release create "runtime-$NEXUS_VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Experimental Nexus runtime $NEXUS_VERSION" \
+            --notes "Experimental Nexus runtime built from scripts/runtime-experimental: newest xodus-gaming Wine, DXVK, nghttp2, Vulkan and SPIR-V headers, meson and ninja, with the same Nexus patches as the stable runtime. Untested with games; choose Experimental under Settings > Nexus runtime to use it." \
+            nexus-runtime-*-x86_64.tar.xz nexus-runtime-*-x86_64.sha512sum \
+            nexus-runtime-*-source.tar.xz nexus-runtime-*-source.sha512sum candidate.json
 
   runtime-gate:
     runs-on: ubuntu-24.04
