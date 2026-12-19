@@ -5,6 +5,7 @@ import { resetSocialTransport } from './xbox-social-transport.js';
 import { XboxParty } from './xbox-party.js';
 import { XboxInvites } from './xbox-invites.js';
 import { XboxVoiceHost } from './xbox-voice-host.js';
+import { newPartyInvites } from './toasts.js';
 
 export type SocialConnection = { account: string; binary: string };
 type Options = {
@@ -13,6 +14,8 @@ type Options = {
   connection: () => SocialConnection | undefined;
   /** Launcher surfaces (main window, overlay) allowed to use Friends, chat and party. */
   surfaces: () => (Electron.WebContents | undefined)[];
+  /** Party invites that arrived since the last list, for pop-ups. */
+  newInvites?: (invites: XboxInvite[]) => void;
 };
 
 /**
@@ -27,6 +30,7 @@ export class SocialServices {
   private identity = '';
   private invitesTimer: ReturnType<typeof setInterval>;
   private currentInvites: XboxInvite[] = [];
+  private seenInvites?: Set<string>;
 
   constructor(private readonly options: Options) {
     const { connection } = options;
@@ -42,9 +46,12 @@ export class SocialServices {
     this.party.on('state', state => { this.send('xbox-party-state', state); this.voice.contents?.send('xbox-party-state', state); });
     this.invites.on('change', (invites: XboxInvite[]) => {
       this.currentInvites = invites.filter(invite => invite.kind === 'party');
+      const fresh = newPartyInvites(this.seenInvites, this.currentInvites);
+      this.seenInvites = new Set([...(this.seenInvites ?? []), ...this.currentInvites.map(invite => invite.id)]);
+      if (fresh.length) this.options.newInvites?.(fresh);
       this.send('xbox-invites', this.currentInvites);
     });
-    this.invitesTimer = setInterval(() => { if (connection()) void this.invites.list().catch(() => undefined); }, 30_000);
+    this.invitesTimer = setInterval(() => { if (connection()) void this.invites.list().catch(() => undefined); }, 20_000);
     this.invitesTimer.unref();
     this.registerIpc();
   }
@@ -61,6 +68,7 @@ export class SocialServices {
     this.party.suspend();
     this.invites.clear();
     this.currentInvites = [];
+    this.seenInvites = undefined;
     this.send('xbox-invites', []);
     this.social.clear();
     resetSocialTransport();

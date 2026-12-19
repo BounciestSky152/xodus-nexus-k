@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolutionZoom } from './window-zoom.js';
 import { randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { AppSnapshot, AuthStatus, DownloadTask, Game, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings } from '../shared/types.js';
+import type { AppSnapshot, AuthStatus, DownloadTask, Game, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings, GameAchievements } from '../shared/types.js';
 import { downloadFailure, safeProductId } from '../shared/utils.js';
 import { downloadLimitArgs, downloadLimitKiB } from '../shared/download-bandwidth.js';
 import { DownloadBandwidthControls, isBandwidthOnlyPatch } from './download-bandwidth.js';
@@ -51,6 +51,8 @@ import { AccountRefresh, readAccount } from './account-refresh.js';
 import { AccountLibrary } from './account-library.js';
 import { GameActivities, installedTitleId } from './game-activity.js';
 import { GameAchievementsReader } from './game-achievements.js';
+import { AchievementWatch } from './achievement-watch.js';
+import { NexusToasts, TOAST_WIDTH, TOAST_HEIGHT, achievementToast, inviteToast, sessionToast } from './toasts.js';
 import { GameContent, type ContentPackage } from './game-content.js';
 import { startAuthTransport } from './auth-transport.js';
 import { authViewFactory } from './auth-window.js';
@@ -78,6 +80,8 @@ const downloadNotifications = new DownloadCompletionNotifications({
 });
 let mainWindow: BrowserWindow | null = null;
 let overlay: NexusOverlay | undefined;
+let toasts: NexusToasts<BrowserWindow> | undefined;
+let achievementWatch: AchievementWatch | undefined;
 let experimentalUwp: ExperimentalUwp | undefined;
 const storePackages = new StorePackages();
 let social: SocialServices | undefined;
@@ -306,6 +310,8 @@ function emitSnapshot(): void {
   const op = current.gameOperation;
   overlay?.setGameActive(Boolean(op && op.kind !== 'prerequisite' && ['preparing', 'running', 'stopping'].includes(op.status)));
   overlay?.webContents?.send('snapshot', current);
+  const playing = op && op.kind !== 'prerequisite' && op.status === 'running' ? op : undefined;
+  achievementWatch?.set(playing ? { gameId: playing.gameId, title: playing.title, startedAt: Date.parse(playing.startedAt) } : undefined);
   social?.sync();
 }
 
@@ -1441,6 +1447,15 @@ function registerIpc(): void {
   });
   ipcMain.handle('game-achievements', async (_event, id: string, refresh = false) => {
     if (typeof id !== 'string' || typeof refresh !== 'boolean') throw Error('Invalid achievements request.');
+    return readGameAchievements(id, refresh);
+  });
+  achievementWatch = new AchievementWatch({
+    read: id => readGameAchievements(id, true),
+    updated: (gameId, achievements) => { for (const contents of [mainWindow?.webContents, overlay?.webContents]) if (contents && !contents.isDestroyed()) contents.send('game-achievements-changed', { gameId, achievements }); },
+    unlocked: (session, items) => { for (const item of items) toasts?.show(achievementToast(session.title, item)); },
+    ended: (session, items) => toasts?.show(sessionToast(session.title, items)),
+  });
+  async function readGameAchievements(id: string, refresh: boolean): Promise<GameAchievements> {
     const game = store.games.find(game => game.id === id);
     if (!game) throw Error('Game not found.');
     if (authState.running || authState.stored !== true || !authState.username) return { status: 'signed-out' };
@@ -1453,7 +1468,7 @@ function registerIpc(): void {
     const value = await gameAchievements.get(title, refresh);
     if (authState.running || authState.stored !== true || account !== authState.username || binary !== backend.current.binaryPath) return { status: 'error' };
     return value;
-  });
+  }
   ipcMain.handle('launch-game', (_event, id: string) => launchGame(id));
   ipcMain.handle('add-to-steam', async (_event, id?: string) => {
     if (process.platform !== 'linux') throw Error('Steam integration is currently supported on Linux only.');
@@ -1618,6 +1633,22 @@ function restoredBoundsOnScreen(state: WindowState): boolean {
     return state.x >= area.x - 8 && state.y >= area.y - 8
       && state.x < area.x + area.width && state.y < area.y + area.height;
   });
+}
+
+function createToastWindow(): BrowserWindow {
+  const window = new BrowserWindow({
+    show: false, frame: false, transparent: true, resizable: false, movable: false, focusable: false,
+    skipTaskbar: true, alwaysOnTop: true, fullscreenable: false, hasShadow: false,
+    width: TOAST_WIDTH, height: TOAST_HEIGHT, backgroundColor: '#00000000', title: 'Nexus notification',
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'index.cjs'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false,
+    },
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  if (process.env.VITE_DEV_SERVER_URL) void window.loadURL(`${process.env.VITE_DEV_SERVER_URL}#toast`);
+  else void window.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'), { hash: 'toast' });
+  return window;
 }
 
 function createOverlayWindow(): BrowserWindow {
@@ -1789,7 +1820,12 @@ app.whenReady().then(async () => {
     } catch { return undefined; }
   });
   registerBackgroundMedia();
-  overlay = new NexusOverlay({ createWindow: createOverlayWindow, showLauncher: () => void showLauncher() });
+  overlay = new NexusOverlay({ createWindow: createOverlayWindow, showLauncher: () => void showLauncher(), shown: () => void achievementWatch?.checkNow() });
+  toasts = new NexusToasts(createToastWindow, () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
+  ipcMain.handle('nexus-toast-dismiss', (event, id: unknown) => {
+    if (event.sender !== toasts?.webContents || typeof id !== 'string') throw Error('Invalid pop-up request.');
+    toasts.dismiss(id);
+  });
   overlay.setShortcut(store.settings.overlayShortcut);
   ipcMain.handle('overlay-hide', () => overlay?.hide());
   ipcMain.handle('overlay-show', () => overlay?.show());
@@ -1884,7 +1920,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
   social = new SocialServices({ directory: __dirname, connection: socialConnection,
-    surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents] });
+    surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents, toasts?.webContents],
+    newInvites: invites => { for (const invite of invites) toasts?.show(inviteToast(invite)); } });
   launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
   await launcherUpdater.initialize();
   const dataHome = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
@@ -1975,7 +2012,7 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin' && !shortcutOnly) app.quit();
 });
 
-app.on('will-quit', () => { gameDisplay.stop(); overlay?.dispose(); });
+app.on('will-quit', () => { gameDisplay.stop(); overlay?.dispose(); toasts?.dispose(); achievementWatch?.dispose(); });
 
 app.on('before-quit', (event) => {
   void social?.shutdown();

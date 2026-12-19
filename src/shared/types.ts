@@ -337,6 +337,17 @@ export interface GameAchievement {
   progress?: number;
 }
 
+/** An Xbox-style pop-up: an achievement, the session's achievement summary, or a party invite. */
+export interface NexusToast {
+  id: string;
+  kind: 'achievement' | 'summary' | 'invite';
+  title: string;
+  detail?: string;
+  gamerscore?: number;
+  iconUrl?: string;
+  inviteId?: string;
+}
+
 export interface GameAchievements {
   status: 'available' | 'unavailable' | 'unsupported' | 'signed-out' | 'error';
   items?: GameAchievement[];
@@ -410,6 +421,10 @@ export interface LauncherApi {
   getGameDetails(id: string): Promise<GameStoreDetails | undefined>;
   getGameActivity(id: string, refresh?: boolean): Promise<GameActivity>;
   getGameAchievements(id: string, refresh?: boolean): Promise<GameAchievements>;
+  /** Fresh achievements for the running game, pushed by the session watcher. */
+  onGameAchievements(callback: (value: { gameId: string; achievements: GameAchievements }) => void): () => void;
+  onNexusToast(callback: (toast: NexusToast | null) => void): () => void;
+  dismissNexusToast(id: string): Promise<void>;
   launchGame(id: string): Promise<void>;
   createGameShortcut(id: string, destination: 'desktop' | 'applications'): Promise<string>;
   addToSteam(id?: string): Promise<string>;

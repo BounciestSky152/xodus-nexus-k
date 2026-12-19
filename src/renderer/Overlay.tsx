@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Clock3, LayoutGrid, Play, Power, Trophy } from 'lucide-react';
 import type { AppSnapshot, GameAchievements } from '../shared/types';
 import { Avatar, OverlaySocial } from './OverlaySocial';
+import { AchievementCard, achievementList, type AchievementFilter } from './Achievements';
 
 export function elapsed(since: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
@@ -20,6 +21,7 @@ export function NexusOverlayView() {
   const [error, setError] = useState('');
   const [achievements, setAchievements] = useState<GameAchievements>();
   const [shown, setShown] = useState(0);
+  const [filter, setFilter] = useState<AchievementFilter>('all');
   const actions = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -45,7 +47,9 @@ export function NexusOverlayView() {
     if (!game) return;
     let current = true;
     void window.launcher.getGameAchievements(game.id).then(value => { if (current) setAchievements(value); }, () => undefined);
-    return () => { current = false; };
+    // The session watcher pushes each fresh list (every 30 s, and right away when the overlay opens).
+    const off = window.launcher.onGameAchievements(value => { if (current && value.gameId === game.id) setAchievements(value.achievements); });
+    return () => { current = false; off(); };
   }, [game?.id]);
 
   // Controller support while the overlay has focus: D-pad moves, A selects, B or Guide resumes.
@@ -105,15 +109,21 @@ export function NexusOverlayView() {
           <button className="danger-action" disabled={operation.status === 'stopping'} onClick={() => void stop()}><Power />{confirmStop ? 'Press again to quit the game' : 'Quit game'}</button>
         </div>
         {error ? <div className="overlay-section"><span className="error-text">{error}</span></div> : null}
-        {unlocked.length ? <div className="overlay-section"><h2>Achievements</h2>
-          <div className="bar"><i style={{ width: `${Math.round(unlocked.length / Math.max(1, total) * 100)}%` }} /></div>
-          <div className="row"><span>Latest</span><b>{[...unlocked].sort((a, b) => (b.unlockedAt ?? '').localeCompare(a.unlockedAt ?? ''))[0]?.name}</b></div>
-        </div> : null}
         {download ? <div className="overlay-section"><h2><ArrowDownToLine style={{ width: 12, height: 12, verticalAlign: -2 }} /> Downloading</h2>
           <div className="row"><b>{download.title}</b><span>{download.status === 'paused' ? 'Paused' : download.progress === null ? 'Active' : `${Math.round(download.progress)}%`}</span></div>
           {download.progress !== null ? <div className="bar"><i style={{ width: `${download.progress}%` }} /></div> : null}
         </div> : null}
       </section>
+      {achievements ? <section className="overlay-card overlay-achievements">
+        <header><h2><Trophy />Achievements</h2>{total ? <span>{unlocked.length} / {total}{score ? ` · ${score} G` : ''}</span> : null}</header>
+        {achievements.status === 'available' && total ? <>
+          <div className="bar"><i style={{ width: `${Math.round(unlocked.length / Math.max(1, total) * 100)}%` }} /></div>
+          <div className="overlay-pills" role="group" aria-label="Show achievements">{([['all', 'All'], ['unlocked', 'Unlocked'], ['locked', 'Locked']] as const).map(([value, label]) =>
+            <button key={value} className={filter === value ? 'active' : ''} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
+          <ul className="achievements-list">{achievementList(achievements.items ?? [], filter).map(item => <AchievementCard key={item.id} item={item} />)}</ul>
+        </> : <p className="overlay-note">{achievements.status === 'signed-out' ? 'Sign in to see achievements.' : achievements.status === 'unsupported' ? 'Update the Xodus backend in Settings to see achievements.'
+          : achievements.status === 'available' ? 'This game has no achievements.' : 'Achievements aren\u2019t available for this game right now.'}</p>}
+      </section> : null}
     </> : <div className="overlay-card nexus-overlay-empty"><strong>No game is running.</strong><button className="primary" onClick={() => void window.launcher.overlayHide()}>Close</button></div>}</div>
     <OverlaySocial visibleKey={shown} /></div>
     <footer className="nexus-overlay-hints"><span><kbd>Esc</kbd>Resume</span>{shortcut ? <span><kbd>{shortcut}</kbd>Toggle overlay</span> : null}<span><kbd>B</kbd>Back on controller</span></footer>

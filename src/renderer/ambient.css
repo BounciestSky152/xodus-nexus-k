@@ -261,3 +261,16 @@
 .runtime-channel-option.active { border-color: var(--green); background: rgba(var(--accent-rgb), .1); }
 .runtime-channel-option:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
 :root[data-theme="light"] .runtime-channel-option { border-color: rgba(15, 23, 42, .14); background: rgba(255, 255, 255, .6); }
+
+/* Overlay achievements: the running game's full list, refreshed by the session watcher. */
+.overlay-achievements { padding: 14px 18px; display: grid; gap: 10px; min-height: 0; }
+.overlay-achievements > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: #c9ced4; }
+.overlay-achievements h2 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9aa1a9; }
+.overlay-achievements h2 svg { width: 13px; height: 13px; }
+.overlay-achievements .bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.overlay-achievements .bar i { display: block; height: 100%; background: var(--green); }
+.overlay-pills { display: flex; gap: 6px; }
+.overlay-pills button { border: 1px solid rgba(255, 255, 255, .14); background: transparent; color: #d7dbe0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+.overlay-pills button.active { background: var(--accent-strong, #107c10); border-color: transparent; color: var(--on-accent, #fff); }
+.overlay-achievements .achievements-list { max-height: 34vh; overflow-y: auto; margin: 0; padding: 0; }
+.overlay-note { margin: 0; font-size: 13px; color: #9aa1a9; }

@@ -47,6 +47,8 @@ export function overlayShortcut(value: unknown): string {
 export interface OverlayHost {
   createWindow(): BrowserWindow;
   showLauncher(): void;
+  /** Called each time the overlay opens. */
+  shown?(): void;
 }
 
 /**
@@ -111,6 +113,7 @@ export class NexusOverlay {
     window.show();
     window.focus();
     window.webContents.send('overlay-shown');
+    this.host.shown?.();
   }
 
   hide(): void {
