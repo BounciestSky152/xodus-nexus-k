@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickExperimentalRuntime, versionAtLeastText } from './runtime.js';
+import { experimentalReleasesFromFeed, pickExperimentalRuntime, versionAtLeastText } from './runtime.js';
 import { runtimeDisplay, nexusRuntimeUpdateAvailable } from '../shared/runtime-display.js';
 import type { RuntimeStatus } from '../shared/types.js';
 
@@ -41,5 +41,18 @@ describe('Experimental runtime channel', () => {
       name: 'nexus-runtime-11.0-experimental-gbbbbbbb2', nexusAvailable: true, nexusName: 'xodus-nexus-runtime-11.0-20261022-gf4adc821-x86_64.tar.xz' } as RuntimeStatus;
     expect(runtimeDisplay(status)).toMatchObject({ title: 'Experimental Nexus runtime', version: '11.0-experimental-gbbbbbbb2' });
     expect(nexusRuntimeUpdateAvailable(status)).toBe(true);
+  });
+});
+
+describe('Experimental runtime release feed fallback', () => {
+  it('turns feed entries into experimental releases on the same repository', () => {
+    const feed = `<feed><entry><id>tag:github.com,2008:Repository/1/runtime-11.0-experimental-20261219-gaaaaaaaa</id><updated>2026-12-19T10:00:00Z</updated>
+      <link rel="alternate" type="text/html" href="https://github.com/BounciestSky152/xodus-nexus-k/releases/tag/runtime-11.0-experimental-20261219-gaaaaaaaa"/></entry>
+      <entry><updated>2026-12-18T10:00:00Z</updated><link rel="alternate" type="text/html" href="https://github.com/BounciestSky152/xodus-nexus-k/releases/tag/v0.0.29"/></entry></feed>`;
+    const releases = experimentalReleasesFromFeed(feed, 'BounciestSky152/xodus-nexus-k');
+    expect(releases).toHaveLength(1);
+    const picked = pickExperimentalRuntime(releases, 'BounciestSky152/xodus-nexus-k');
+    expect(picked?.archive.url).toBe('https://github.com/BounciestSky152/xodus-nexus-k/releases/download/runtime-11.0-experimental-20261219-gaaaaaaaa/nexus-runtime-11.0-experimental-20261219-gaaaaaaaa-x86_64.tar.xz');
+    expect(picked?.published).toBe(Date.parse('2026-12-19T10:00:00Z'));
   });
 });

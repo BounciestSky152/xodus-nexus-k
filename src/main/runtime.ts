@@ -36,6 +36,22 @@ export function pickExperimentalRuntime(releases: GithubRelease[], repository: s
   }
   return best;
 }
+/**
+ * Experimental prereleases read from a repository's releases.atom feed, for when the GitHub API refuses
+ * (signed-out apps get 60 API requests an hour). Asset names follow the tag, so the usual checks still apply.
+ */
+export function experimentalReleasesFromFeed(feed: string, repository: string): GithubRelease[] {
+  const releases: GithubRelease[] = [];
+  for (const entry of feed.split('<entry>').slice(1)) {
+    const tag = entry.match(/\/releases\/tag\/([A-Za-z0-9._-]+)"/)?.[1] ?? '';
+    if (!/^runtime-[A-Za-z0-9._-]*experimental[A-Za-z0-9._-]*-g[a-f0-9]{8,40}$/.test(tag)) continue;
+    const base = `https://github.com/${repository}/releases/download/${tag}/`;
+    const archive = `nexus-runtime-${tag.slice('runtime-'.length)}-x86_64`;
+    releases.push({ tag_name: tag, published_at: entry.match(/<updated>([^<]+)<\/updated>/)?.[1], draft: false, prerelease: true,
+      assets: [`${archive}.tar.xz`, `${archive}.sha512sum`, 'candidate.json'].map(name => ({ name, browser_download_url: base + name })) });
+  }
+  return releases;
+}
 const versionParts = (value: string) => value.split(/[.+-]/).slice(0, 3).map(part => Number(part) || 0);
 /** True when `have` is at least `need` (major.minor.patch). */
 export function versionAtLeastText(have: string, need: string): boolean {
@@ -320,16 +336,32 @@ export class RuntimeManager {
 
   private async checkExperimental(): Promise<void> {
     let found: ReturnType<typeof pickExperimentalRuntime>, listed = false;
+    const problems: string[] = [];
+    const token = await this.githubToken();
     for (const repository of EXPERIMENTAL_REPOSITORIES) {
+      let releases: GithubRelease[] | undefined;
       try {
-        const response = await this.fetcher(`https://api.github.com/repos/${repository}/releases?per_page=30`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20_000) });
-        if (!response.ok) continue;
-        listed = true;
-        const pick = pickExperimentalRuntime(await response.json() as GithubRelease[], repository);
-        if (pick && (!found || pick.published > found.published)) found = pick;
-      } catch { /* Try the other repository. */ }
+        const response = await this.fetcher(`https://api.github.com/repos/${repository}/releases?per_page=30`, {
+          headers: { Accept: 'application/vnd.github+json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, signal: AbortSignal.timeout(20_000) });
+        if (response.ok) releases = await response.json() as GithubRelease[];
+        else if ((response.status === 403 || response.status === 429) && response.headers.get('x-ratelimit-remaining') === '0') {
+          const reset = Number(response.headers.get('x-ratelimit-reset'));
+          problems.push(`GitHub's hourly API limit is used up${Number.isFinite(reset) && reset > 0 ? ` until ${new Date(reset * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`);
+        } else problems.push(`${repository}: HTTP ${response.status}`);
+      } catch (error) { problems.push(`${repository}: ${(error as Error).message}`); }
+      if (!releases) {
+        // The release feed isn't counted against the API limit.
+        try {
+          const feed = await this.fetcher(`https://github.com/${repository}/releases.atom`, { signal: AbortSignal.timeout(20_000) });
+          if (feed.ok) releases = experimentalReleasesFromFeed(await feed.text(), repository);
+        } catch { /* Reported through problems. */ }
+      }
+      if (!releases) continue;
+      listed = true;
+      const pick = pickExperimentalRuntime(releases, repository);
+      if (pick && (!found || pick.published > found.published)) found = pick;
     }
-    if (!listed) throw new Error('The experimental runtime list could not be read.');
+    if (!listed) throw new Error(`The experimental runtime list could not be read (${[...new Set(problems)].join('; ') || 'no response'}). Check your connection${token ? '' : ', or sign in with `gh auth login` to lift GitHub\'s limit'}, then try again.`);
     if (!found) throw new Error('No experimental Nexus runtime has been published yet.');
     const candidateResponse = await this.fetcher(found.candidateUrl, { signal: AbortSignal.timeout(20_000) });
     if (!candidateResponse.ok) throw new Error('The experimental runtime description could not be read.');
@@ -341,6 +373,20 @@ export class RuntimeManager {
     this.nexusArtifact = { version: found.version, name: found.archive.name, url: found.archive.url, checksumName: found.checksum.name, checksumUrl: found.checksum.url };
     Object.assign(this.status, { nexusAvailable: true, nexusName: found.archive.name, nexusVersion: found.version, nexusError: undefined });
   }
+
+  /** A GitHub token from the environment or a signed-in gh CLI, so API requests get the signed-in limit. */
+  private async githubToken(): Promise<string | undefined> {
+    const env = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+    if (env) return env;
+    if (this.cachedGithubToken !== undefined) return this.cachedGithubToken || undefined;
+    try {
+      const result = await run('gh', ['auth', 'token', '--hostname', 'github.com'], { maxOutput: 10_000, stdoutOnly: true });
+      const token = result.code === 0 ? result.output.trim() : '';
+      this.cachedGithubToken = /^[A-Za-z0-9_]{20,255}$/.test(token) ? token : '';
+    } catch { this.cachedGithubToken = ''; }
+    return this.cachedGithubToken || undefined;
+  }
+  private cachedGithubToken: string | undefined;
 
   async checkNexus(): Promise<RuntimeStatus> {
     this.status.nexusChecking = true;
