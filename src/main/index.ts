@@ -8,7 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolutionZoom } from './window-zoom.js';
 import { randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import type { AppSnapshot, AuthStatus, DownloadTask, Game, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings } from '../shared/types.js';
+import type { XboxInvite } from '../shared/xbox-social.js';
+import type { AppSnapshot, AuthStatus, DownloadTask, Game, GameAchievements, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings } from '../shared/types.js';
 import { downloadFailure, safeProductId } from '../shared/utils.js';
 import { downloadLimitArgs, downloadLimitKiB } from '../shared/download-bandwidth.js';
 import { DownloadBandwidthControls, isBandwidthOnlyPatch } from './download-bandwidth.js';
@@ -51,6 +52,7 @@ import { AccountRefresh, readAccount } from './account-refresh.js';
 import { AccountLibrary } from './account-library.js';
 import { GameActivities, installedTitleId } from './game-activity.js';
 import { GameAchievementsReader } from './game-achievements.js';
+import { AchievementWatcher, OverlayNotices, achievementNotice, inviteNotice, type OverlayNotice } from './overlay-notices.js';
 import { GameContent, type ContentPackage } from './game-content.js';
 import { startAuthTransport } from './auth-transport.js';
 import { authViewFactory } from './auth-window.js';
@@ -81,6 +83,34 @@ let overlay: NexusOverlay | undefined;
 let experimentalUwp: ExperimentalUwp | undefined;
 const storePackages = new StorePackages();
 let social: SocialServices | undefined;
+let noticeWindow: BrowserWindow | undefined;
+let noticeHideTimer: ReturnType<typeof setTimeout> | undefined;
+function gameRunning(): boolean {
+  const op = gameOperation;
+  return Boolean(op && op.kind !== 'prerequisite' && op.status === 'running');
+}
+function showNoticeOverGame(notice: OverlayNotice): void {
+  if (!noticeWindow || noticeWindow.isDestroyed()) noticeWindow = createNoticeWindow();
+  const window = noticeWindow;
+  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  window.setBounds({ x: area.x + area.width - 400, y: area.y + 24, width: 380, height: 150 });
+  window.setAlwaysOnTop(true, 'screen-saver');
+  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  window.setIgnoreMouseEvents(true);
+  const send = () => { if (!window.isDestroyed()) { window.showInactive(); window.webContents.send('overlay-notice', notice); } };
+  if (window.webContents.isLoading()) window.webContents.once('did-finish-load', send); else send();
+  clearTimeout(noticeHideTimer);
+  noticeHideTimer = setTimeout(() => { if (!window.isDestroyed()) window.hide(); }, 7_000);
+  noticeHideTimer.unref?.();
+}
+function showNoticeOnDesktop(notice: OverlayNotice): void {
+  if (!Notification.isSupported()) return;
+  new Notification({ title: notice.title, body: notice.body, icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)), urgency: 'normal' }).show();
+}
+const overlayNotices = new OverlayNotices({ showOverGame: showNoticeOverGame, showOnDesktop: showNoticeOnDesktop, gameRunning });
+// Checks the running game's achievements in the background, so unlocks pop up even with the overlay closed.
+const achievementWatcher = new AchievementWatcher(id => readGameAchievements(id, true),
+  (gameId, item) => overlayNotices.push(achievementNotice(gameId, item)));
 function socialConnection() {
   const status = backend?.current;
   const account = authState.stored === true ? authState.username : undefined;
@@ -305,6 +335,7 @@ function emitSnapshot(): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('snapshot', current);
   const op = current.gameOperation;
   overlay?.setGameActive(Boolean(op && op.kind !== 'prerequisite' && ['preparing', 'running', 'stopping'].includes(op.status)));
+  achievementWatcher.watch(!demoMode && op && op.kind !== 'prerequisite' && op.status === 'running' ? op.gameId : undefined);
   overlay?.webContents?.send('snapshot', current);
   social?.sync();
 }
@@ -1441,18 +1472,7 @@ function registerIpc(): void {
   });
   ipcMain.handle('game-achievements', async (_event, id: string, refresh = false) => {
     if (typeof id !== 'string' || typeof refresh !== 'boolean') throw Error('Invalid achievements request.');
-    const game = store.games.find(game => game.id === id);
-    if (!game) throw Error('Game not found.');
-    if (authState.running || authState.stored !== true || !authState.username) return { status: 'signed-out' };
-    if (!backend.current.capabilities.achievements || !backend.current.binaryPath) return { status: 'unsupported' };
-    const account = authState.username, binary = backend.current.binaryPath;
-    gameAchievements.select(account, binary);
-    const title = await installedTitleId(game.path).catch(() => undefined);
-    if (!title) return { status: 'unavailable' };
-    if (authState.running || authState.stored !== true || account !== authState.username || binary !== backend.current.binaryPath) return { status: 'error' };
-    const value = await gameAchievements.get(title, refresh);
-    if (authState.running || authState.stored !== true || account !== authState.username || binary !== backend.current.binaryPath) return { status: 'error' };
-    return value;
+    return readGameAchievements(id, refresh);
   });
   ipcMain.handle('launch-game', (_event, id: string) => launchGame(id));
   ipcMain.handle('add-to-steam', async (_event, id?: string) => {
@@ -1618,6 +1638,38 @@ function restoredBoundsOnScreen(state: WindowState): boolean {
     return state.x >= area.x - 8 && state.y >= area.y - 8
       && state.x < area.x + area.width && state.y < area.y + area.height;
   });
+}
+
+async function readGameAchievements(id: string, refresh: boolean): Promise<GameAchievements> {
+  const game = store.games.find(game => game.id === id);
+  if (!game) throw Error('Game not found.');
+  if (authState.running || authState.stored !== true || !authState.username) return { status: 'signed-out' };
+  if (!backend.current.capabilities.achievements || !backend.current.binaryPath) return { status: 'unsupported' };
+  const account = authState.username, binary = backend.current.binaryPath;
+  gameAchievements.select(account, binary);
+  const title = await installedTitleId(game.path).catch(() => undefined);
+  if (!title) return { status: 'unavailable' };
+  if (authState.running || authState.stored !== true || account !== authState.username || binary !== backend.current.binaryPath) return { status: 'error' };
+  const value = await gameAchievements.get(title, refresh);
+  if (authState.running || authState.stored !== true || account !== authState.username || binary !== backend.current.binaryPath) return { status: 'error' };
+  return value;
+}
+
+/** A small click-through window in the top-right corner for achievement and invite pop-ups. */
+function createNoticeWindow(): BrowserWindow {
+  const window = new BrowserWindow({
+    show: false, frame: false, transparent: true, resizable: false, movable: false, focusable: false,
+    skipTaskbar: true, alwaysOnTop: true, fullscreenable: false, hasShadow: false,
+    backgroundColor: '#00000000', title: 'Nexus notice',
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'index.cjs'),
+      contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false,
+    },
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  if (process.env.VITE_DEV_SERVER_URL) void window.loadURL(`${process.env.VITE_DEV_SERVER_URL}#notice`);
+  else void window.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'), { hash: 'notice' });
+  return window;
 }
 
 function createOverlayWindow(): BrowserWindow {
@@ -1885,6 +1937,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
   social = new SocialServices({ directory: __dirname, connection: socialConnection,
     surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents] });
+  social.invites.on('invite', (invite: XboxInvite) => overlayNotices.push(inviteNotice(invite)));
   launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
   await launcherUpdater.initialize();
   const dataHome = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)

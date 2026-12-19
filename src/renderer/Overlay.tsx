@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, Clock3, LayoutGrid, Play, Power, Trophy } from 'lucide-react';
-import type { AppSnapshot, GameAchievements } from '../shared/types';
+import { ArrowDownToLine, Clock3, Headphones, Gamepad2, LayoutGrid, Play, Power, Trophy } from 'lucide-react';
+import type { AppSnapshot, GameAchievements, OverlayNoticeData } from '../shared/types';
 import { Avatar, OverlaySocial } from './OverlaySocial';
 
 export function elapsed(since: string, now: number): string {
@@ -10,6 +10,21 @@ export function elapsed(since: string, now: number): string {
 }
 
 const activeStatuses = ['preparing', 'running', 'stopping'];
+/** How often the open overlay refreshes achievements, friends and messages. */
+export const OVERLAY_REFRESH_MS = 30_000;
+
+/** The click-through pop-up shown over a game for achievement unlocks and invites. */
+export function NexusNoticeView() {
+  const [notices, setNotices] = useState<OverlayNoticeData[]>([]);
+  useEffect(() => window.launcher.onOverlayNotice(notice => {
+    setNotices(list => [...list.filter(entry => entry.id !== notice.id), notice].slice(-2));
+    setTimeout(() => setNotices(list => list.filter(entry => entry.id !== notice.id)), 6_500);
+  }), []);
+  return <div className="nexus-notices">{notices.map(notice => <div key={notice.id} className={`nexus-notice ${notice.kind}`}>
+    <span className="nexus-notice-icon">{notice.iconUrl ? <img src={notice.iconUrl} alt="" /> : notice.kind === 'achievement' ? <Trophy /> : notice.kind === 'party-invite' ? <Headphones /> : <Gamepad2 />}</span>
+    <span className="nexus-notice-copy"><b>{notice.title}</b><small>{notice.body}</small></span>
+  </div>)}</div>;
+}
 
 /** The in-game Nexus overlay, shown in its own always-on-top window over a running game. */
 export function NexusOverlayView() {
@@ -44,9 +59,13 @@ export function NexusOverlayView() {
     setAchievements(undefined);
     if (!game) return;
     let current = true;
-    void window.launcher.getGameAchievements(game.id).then(value => { if (current) setAchievements(value); }, () => undefined);
-    return () => { current = false; };
-  }, [game?.id]);
+    const load = (refresh: boolean) => void window.launcher.getGameAchievements(game.id, refresh)
+      .then(value => { if (current && value.status !== 'error') setAchievements(value); }, () => undefined);
+    load(false);
+    // Keep the count and "Latest" current while the overlay is open.
+    const timer = setInterval(() => { if (!document.hidden) load(true); }, OVERLAY_REFRESH_MS);
+    return () => { current = false; clearInterval(timer); };
+  }, [game?.id, shown]);
 
   // Controller support while the overlay has focus: D-pad moves, A selects, B or Guide resumes.
   useEffect(() => {

@@ -261,3 +261,16 @@
 .runtime-channel-option.active { border-color: var(--green); background: rgba(var(--accent-rgb), .1); }
 .runtime-channel-option:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
 :root[data-theme="light"] .runtime-channel-option { border-color: rgba(15, 23, 42, .14); background: rgba(255, 255, 255, .6); }
+
+/* Achievement and invite pop-ups shown over a game (the #notice window, click-through). */
+.nexus-notices { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-end; gap: 8px; padding: 6px; pointer-events: none; }
+.nexus-notice { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 368px; padding: 10px 14px; border-radius: 14px; color: #f4f5f6;
+  background: rgba(16, 18, 22, .92); border: 1px solid rgba(var(--accent-rgb), .55); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); animation: nexus-notice-in .35s ease-out; }
+.nexus-notice-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; overflow: hidden; background: rgba(var(--accent-rgb), .22); color: rgb(var(--accent-rgb)); }
+.nexus-notice-icon img { width: 100%; height: 100%; object-fit: cover; }
+.nexus-notice-icon svg { width: 22px; height: 22px; }
+.nexus-notice-copy { display: flex; flex-direction: column; min-width: 0; }
+.nexus-notice-copy b { font-size: 13px; letter-spacing: .02em; }
+.nexus-notice-copy small { font-size: 12px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes nexus-notice-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .nexus-notice { animation: none; } }

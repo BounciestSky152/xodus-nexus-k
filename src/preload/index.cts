@@ -90,6 +90,11 @@ const api: LauncherApi = {
   openSystemShortcuts: () => ipcRenderer.invoke('overlay-open-system-shortcuts'),
   overlayOpenLauncher: () => ipcRenderer.invoke('overlay-open-launcher'),
   overlayShortcut: () => ipcRenderer.invoke('overlay-shortcut'),
+  onOverlayNotice: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, value: Parameters<typeof callback>[0]) => callback(value);
+    ipcRenderer.on('overlay-notice', listener);
+    return () => ipcRenderer.removeListener('overlay-notice', listener);
+  },
   onOverlayShown: (callback) => {
     const listener = () => callback();
     ipcRenderer.on('overlay-shown', listener);

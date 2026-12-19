@@ -41,6 +41,11 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
   }
 
   useEffect(() => { void load(visibleKey > 0); }, [visibleKey]);
+  // While the overlay is open, keep friends, messages and invites current.
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) void load(true); }, 30_000);
+    return () => clearInterval(timer);
+  }, []);
   useEffect(() => {
     void window.launcher.getXboxParty().then(setParty, () => undefined);
     void window.launcher.getXboxVoiceState().then(setVoice, () => undefined);

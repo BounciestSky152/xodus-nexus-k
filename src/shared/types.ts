@@ -337,6 +337,14 @@ export interface GameAchievement {
   progress?: number;
 }
 
+export interface OverlayNoticeData {
+  id: string;
+  kind: 'achievement' | 'party-invite' | 'game-invite';
+  title: string;
+  body: string;
+  iconUrl?: string;
+}
+
 export interface GameAchievements {
   status: 'available' | 'unavailable' | 'unsupported' | 'signed-out' | 'error';
   items?: GameAchievement[];
@@ -440,6 +448,8 @@ export interface LauncherApi {
   /** The shortcut currently grabbed for the overlay, or '' when none is. */
   overlayShortcut(): Promise<string>;
   onOverlayShown(callback: () => void): () => void;
+  /** Achievement unlocks and Xbox invites, for the small pop-up window shown over a game. */
+  onOverlayNotice(callback: (notice: OverlayNoticeData) => void): () => void;
   /** Copies a chosen video into the app's data and returns its media URL. */
   importBackgroundVideo(): Promise<string | null>;
   removeBackgroundVideo(): Promise<void>;
