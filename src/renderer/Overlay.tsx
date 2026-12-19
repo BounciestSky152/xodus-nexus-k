@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, Clock3, LayoutGrid, Play, Power, Trophy } from 'lucide-react';
+import { ArrowDownToLine, Clock3, Gamepad2, LayoutGrid, Play, Power, Trophy } from 'lucide-react';
 import type { AppSnapshot, GameAchievements } from '../shared/types';
 import { Avatar, OverlaySocial } from './OverlaySocial';
 import { AchievementCard, achievementList, type AchievementFilter } from './Achievements';
+import { Paged } from './Paged';
 
 export function elapsed(since: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(since)) / 1000));
@@ -22,6 +23,7 @@ export function NexusOverlayView() {
   const [achievements, setAchievements] = useState<GameAchievements>();
   const [shown, setShown] = useState(0);
   const [filter, setFilter] = useState<AchievementFilter>('all');
+  const [tab, setTab] = useState<'game' | 'achievements'>('game');
   const actions = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -43,11 +45,11 @@ export function NexusOverlayView() {
   }), []);
 
   useEffect(() => {
-    setAchievements(undefined);
+    setAchievements(undefined); setTab('game');
     if (!game) return;
     let current = true;
     void window.launcher.getGameAchievements(game.id).then(value => { if (current) setAchievements(value); }, () => undefined);
-    // The session watcher pushes each fresh list (every 30 s, and right away when the overlay opens).
+    // The session watcher pushes a fresh list when the unlocked count rises and when the overlay opens.
     const off = window.launcher.onGameAchievements(value => { if (current && value.gameId === game.id) setAchievements(value.achievements); });
     return () => { current = false; off(); };
   }, [game?.id]);
@@ -84,6 +86,7 @@ export function NexusOverlayView() {
   const unlocked = achievements?.items?.filter(item => item.state === 'unlocked' && !item.revoked) ?? [];
   const total = achievements?.items?.length ?? 0;
   const score = unlocked.reduce((sum, item) => sum + (item.gamerscore ?? 0), 0);
+  const listed = achievementList(achievements?.items ?? [], filter);
   const download = data?.downloads.find(task => task.status === 'running' || task.status === 'paused');
   const clock = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -93,6 +96,11 @@ export function NexusOverlayView() {
         <span><b>{data.auth.gamertag ?? data.auth.username}</b><small>{data.auth.subscription?.status === 'active' ? 'Game Pass' : 'Xbox'}</small></span></div> : null}
       <span className="clock">{clock}</span></header>
     <div className="nexus-overlay-body"><div className="overlay-column">{operation ? <>
+      <div className="overlay-card"><div className="social-tabs overlay-tabs" role="tablist" aria-label="Game overlay">
+        <button role="tab" aria-selected={tab === 'game'} className={tab === 'game' ? 'active' : ''} onClick={() => setTab('game')}><Gamepad2 />Game</button>
+        <button role="tab" aria-selected={tab === 'achievements'} className={tab === 'achievements' ? 'active' : ''} onClick={() => setTab('achievements')}><Trophy />Achievements{total ? <b>{unlocked.length}/{total}</b> : null}</button>
+      </div></div>
+      {tab === 'game' ? <>
       <section className="overlay-card overlay-now">
         <div className="art" style={art ? { backgroundImage: `url("${art}")` } : undefined} />
         <div className="copy">
@@ -114,16 +122,17 @@ export function NexusOverlayView() {
           {download.progress !== null ? <div className="bar"><i style={{ width: `${download.progress}%` }} /></div> : null}
         </div> : null}
       </section>
-      {achievements ? <section className="overlay-card overlay-achievements">
-        <header><h2><Trophy />Achievements</h2>{total ? <span>{unlocked.length} / {total}{score ? ` · ${score} G` : ''}</span> : null}</header>
-        {achievements.status === 'available' && total ? <>
+      </> : <section className="overlay-card overlay-achievements">
+        {!achievements ? <p className="overlay-note">Loading achievements…</p> : achievements.status === 'available' && total ? <>
           <div className="bar"><i style={{ width: `${Math.round(unlocked.length / Math.max(1, total) * 100)}%` }} /></div>
-          <div className="overlay-pills" role="group" aria-label="Show achievements">{([['all', 'All'], ['unlocked', 'Unlocked'], ['locked', 'Locked']] as const).map(([value, label]) =>
+          <header><div className="overlay-pills" role="group" aria-label="Show achievements">{([['all', 'All'], ['unlocked', 'Unlocked'], ['locked', 'Locked']] as const).map(([value, label]) =>
             <button key={value} className={filter === value ? 'active' : ''} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}</div>
-          <ul className="achievements-list">{achievementList(achievements.items ?? [], filter).map(item => <AchievementCard key={item.id} item={item} />)}</ul>
+            <span>{unlocked.length} / {total}{score ? ` · ${score} G` : ''}</span></header>
+          {listed.length ? <Paged key={filter} as="ul" listClassName="achievements-list" label="achievements" items={listed} keyOf={item => item.id} render={item => <AchievementCard item={item} />} />
+            : <p className="overlay-note">{filter === 'unlocked' ? 'Nothing unlocked yet.' : 'Everything is unlocked.'}</p>}
         </> : <p className="overlay-note">{achievements.status === 'signed-out' ? 'Sign in to see achievements.' : achievements.status === 'unsupported' ? 'Update the Xodus backend in Settings to see achievements.'
           : achievements.status === 'available' ? 'This game has no achievements.' : 'Achievements aren\u2019t available for this game right now.'}</p>}
-      </section> : null}
+      </section>}
     </> : <div className="overlay-card nexus-overlay-empty"><strong>No game is running.</strong><button className="primary" onClick={() => void window.launcher.overlayHide()}>Close</button></div>}</div>
     <OverlaySocial visibleKey={shown} /></div>
     <footer className="nexus-overlay-hints"><span><kbd>Esc</kbd>Resume</span>{shortcut ? <span><kbd>{shortcut}</kbd>Toggle overlay</span> : null}<span><kbd>B</kbd>Back on controller</span></footer>

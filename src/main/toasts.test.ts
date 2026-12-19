@@ -30,26 +30,42 @@ describe('achievement and invite detection', () => {
 
 describe('AchievementWatch', () => {
   afterEach(() => vi.useRealTimers());
-  it('announces each unlock once, survives failed reads, and reports the session after exit', async () => {
+  const old = item('old', '2026-12-18T10:00:00Z'), a = item('a', '2026-12-19T20:03:00Z'), b = item('b', '2026-12-19T20:04:00Z');
+  it('reads the full list (a keyring read) only when the broker count rises, and catches late unlocks after exit', async () => {
     vi.useFakeTimers(); vi.setSystemTime(start + 120_000);
-    const reads: Array<GameAchievements | Error> = [list(item('old', '2026-12-18T10:00:00Z'), item('a')), new Error('offline'),
-      list(item('old', '2026-12-18T10:00:00Z'), item('a', '2026-12-19T20:03:00Z')), list(item('old', '2026-12-18T10:00:00Z'), item('a', '2026-12-19T20:03:00Z'), item('b', '2026-12-19T20:04:00Z'))];
+    const counts = [5, 5, 6, 6, 6, 7], lists = [list(old, a), list(old, a, b)];
+    let reads = 0;
     const unlocked: string[] = [], ended: string[][] = [];
     const watch = new AchievementWatch({
-      read: async () => { const next = reads.shift() ?? reads.at(-1)!; if (next instanceof Error) throw next; return next; },
+      probe: async () => counts.shift() ?? 7,
+      read: async () => { reads++; return lists[Math.min(reads, lists.length) - 1]; },
       unlocked: (_session, items) => unlocked.push(...items.map(entry => entry.id)), updated: () => undefined,
       ended: (_session, items) => ended.push(items.map(entry => entry.id)), interval: 1000, finalDelay: 500,
     });
     watch.set({ gameId: 'g', title: 'Game', startedAt: start });
-    await vi.advanceTimersByTimeAsync(0);
-    await vi.advanceTimersByTimeAsync(1000); // failed read
-    await vi.advanceTimersByTimeAsync(1000); // finds a
-    expect(unlocked).toEqual(['a']);
-    reads.length = 0; reads.push(list(item('old', '2026-12-18T10:00:00Z'), item('a', '2026-12-19T20:03:00Z'), item('b', '2026-12-19T20:04:00Z')));
-    watch.set(undefined); // game exits before the next check
+    await vi.advanceTimersByTimeAsync(0);    // count 5: baseline, no read
+    await vi.advanceTimersByTimeAsync(1000); // count 5: no read
+    expect(reads).toBe(0);
+    await vi.advanceTimersByTimeAsync(1000); // count 6: read, announce a
+    expect([reads, unlocked]).toEqual([1, ['a']]);
+    await vi.advanceTimersByTimeAsync(1000); // count 6: no read
+    await watch.checkNow();                  // overlay opened, count unchanged: no read
+    expect(reads).toBe(1);
+    watch.set(undefined);                    // exit; final count 7 means one unannounced unlock
     await vi.advanceTimersByTimeAsync(500);
-    expect(unlocked).toEqual(['a', 'b']);
-    expect(ended).toEqual([['a', 'b']]);
+    expect([reads, unlocked, ended]).toEqual([2, ['a', 'b'], [['a', 'b']]]);
+  });
+  it('without the broker, reads only when the overlay opens and once after exit', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(start + 120_000);
+    let reads = 0;
+    const watch = new AchievementWatch({ read: async () => { reads++; return list(old, a); }, unlocked: () => undefined, updated: () => undefined, ended: () => undefined, interval: 1000, finalDelay: 500 });
+    watch.set({ gameId: 'g', title: 'Game', startedAt: start });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(reads).toBe(0);
+    await watch.checkNow();
+    expect(reads).toBe(1);
+    watch.set(undefined); await vi.advanceTimersByTimeAsync(500);
+    expect(reads).toBe(2);
   });
 });
 

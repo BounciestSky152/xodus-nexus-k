@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Headphones, LoaderCircle, MessageSquare, Mic, MicOff, PhoneOff, RefreshCw, Search, Send, UserPlus, Users } from 'lucide-react';
 import type { XboxConversation, XboxFriend, XboxInvite, XboxMessage, XboxPartyState, XboxVoiceState } from '../shared/types';
+import { Paged } from './Paged';
 
 type Tab = 'friends' | 'messages' | 'party';
+/**
+ * Whether the backend keeps one social process running. Without it each refresh starts a backend
+ * process that reads the system keyring, so automatic refreshes slow right down.
+ */
+let liveCheck: Promise<boolean> | undefined;
+const socialLive = (fresh = false) => (fresh || !liveCheck ? liveCheck = window.launcher.isXboxSocialLive().catch(() => false) : liveCheck);
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
 export function Avatar({ src, name, size = 36 }: { src?: string | null; name: string; size?: number }) {
@@ -40,10 +47,14 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
     finally { setLoading(false); }
   }
 
-  useEffect(() => { void load(visibleKey > 0); }, [visibleKey]);
+  useEffect(() => { void socialLive(true); void load(visibleKey > 0); }, [visibleKey]);
   // Keep friends, party and invites current while the overlay is on screen.
   useEffect(() => {
-    const timer = setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 20_000);
+    let last = Date.now();
+    const timer = setInterval(() => void socialLive().then(live => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < (live ? 19_000 : 300_000)) return;
+      last = Date.now(); void load(true);
+    }), 20_000);
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
@@ -88,26 +99,26 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
       {chat ? <Conversation account={account!} peer={chat} back={() => setChat(undefined)} /> : null}
       {!chat && tab === 'friends' ? <>
         <label className="social-search"><Search /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Find a friend" aria-label="Find a friend" /></label>
-        <div className="social-list">{sorted.map(friend => <div className="social-row" key={friend.xuid}>
+        {sorted.length ? <Paged key={query} className="social-list" label="friends" items={sorted} keyOf={friend => friend.xuid} render={friend => <div className="social-row">
           <button className="social-person" onClick={() => setChat({ xuid: friend.xuid, name: friend.gamertag, avatar: friend.avatarUrl })}>
             <span className="social-avatar-wrap"><Avatar src={friend.avatarUrl} name={friend.gamertag} /><i className={friend.online ? 'online' : ''} /></span>
             <span className="social-name"><strong>{friend.gamertag}</strong><small>{friend.inParty ? 'In a party · ' : ''}{friend.presence || (friend.online ? 'Online' : 'Offline')}</small></span>
           </button>
           {partyActive && !party.members.some(member => member.xuid === friend.xuid) ? <InviteButton xuid={friend.xuid} ready={party.phase === 'connected'} /> : null}
-        </div>)}
-        {!loading && !sorted.length ? <p className="social-note">{query ? 'No friends match that name.' : 'No friends to show yet.'}</p> : null}</div>
+        </div>} /> : null}
+        {!loading && !sorted.length ? <p className="social-note">{query ? 'No friends match that name.' : 'No friends to show yet.'}</p> : null}
       </> : null}
-      {!chat && tab === 'messages' ? <div className="social-list">{inbox.map(thread => {
+      {!chat && tab === 'messages' ? <>{inbox.length ? <Paged className="social-list" label="conversations" items={inbox} keyOf={thread => thread.id} render={thread => {
         const peer = thread.participants.length === 1 ? thread.participants[0] : undefined;
         const person = friends.find(friend => friend.xuid === peer);
         const name = person?.gamertag ?? thread.gamertag ?? 'Player';
         const last = thread.lastMessage;
-        return <button className={`social-person thread ${thread.unread ? 'unread' : ''}`} key={thread.id} disabled={!peer}
+        return <button className={`social-person thread ${thread.unread ? 'unread' : ''}`} disabled={!peer}
           onClick={() => peer && setChat({ xuid: peer, name, avatar: person?.avatarUrl ?? thread.avatarUrl })}>
           <Avatar src={person?.avatarUrl ?? thread.avatarUrl} name={name} />
           <span className="social-name"><strong>{name}</strong><small>{last ? (last.hidden ? 'Message hidden' : `${last.mine ? 'You: ' : ''}${last.text}`) : 'No messages yet'}</small></span>
         </button>;
-      })}{!loading && !inbox.length ? <p className="social-note">No conversations yet. Pick a friend to start one.</p> : null}</div> : null}
+      }} /> : null}{!loading && !inbox.length ? <p className="social-note">No conversations yet. Pick a friend to start one.</p> : null}</> : null}
       {!chat && tab === 'party' ? <PartyPanel account={account} party={party} voice={voice} invites={invites} friends={friends} /> : null}
     </div>
   </section>;
@@ -135,27 +146,55 @@ function Conversation({ account, peer, back }: { account: string; peer: { xuid: 
   }
   useEffect(() => {
     void refresh(); input.current?.focus();
-    const timer = setInterval(() => void refresh(), 8000);
+    let last = Date.now();
+    const timer = setInterval(() => void socialLive().then(live => {
+      if (Date.now() - last < (live ? 7_500 : 60_000)) return;
+      last = Date.now(); void refresh();
+    }), 8000);
     return () => clearInterval(timer);
   }, [peer.xuid]);
-  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [messages?.length]);
+  // No scrollbar: the newest messages that fit sit at the bottom; Older and Newer page through the rest.
+  const [end, setEnd] = useState<number>();
+  const [first, setFirst] = useState(0);
 
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = draft.trim();
     if (!text || sending) return;
     setSending(true); setError('');
-    try { await window.launcher.sendXboxMessage(account, peer.xuid, text); setDraft(''); await refresh(); }
+    try { await window.launcher.sendXboxMessage(account, peer.xuid, text); setDraft(''); setEnd(undefined); await refresh(); }
     catch (value) { setError(reason(value)); }
     finally { setSending(false); input.current?.focus(); }
   }
 
   const ordered = [...(messages ?? [])].sort((a, b) => Date.parse(a.timestamp ?? '') - Date.parse(b.timestamp ?? ''));
+  const last = Math.min(end ?? ordered.length, ordered.length), shown = ordered.slice(0, last);
+  useLayoutEffect(() => {
+    const box = list.current;
+    if (!box) return;
+    const measure = () => {
+      const rows = [...box.querySelectorAll<HTMLElement>(':scope > p[data-message]')];
+      let top = rows.length;
+      for (let i = rows.length - 1; i >= 0 && rows[i].offsetTop >= 0; i--) top = i;
+      if (top === rows.length && rows.length) top = rows.length - 1;
+      rows.forEach((row, i) => { row.style.visibility = i < top ? 'hidden' : ''; });
+      setFirst(top);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [last, messages]);
+  const older = first > 0, newer = last < ordered.length;
   return <div className="social-chat">
-    <header><button className="social-icon" onClick={back} aria-label="Back"><ArrowLeft /></button><Avatar src={peer.avatar} name={peer.name} size={30} /><strong>{peer.name}</strong></header>
+    <header><button className="social-icon" onClick={back} aria-label="Back"><ArrowLeft /></button><Avatar src={peer.avatar} name={peer.name} size={30} /><strong>{peer.name}</strong>
+      {older || newer ? <span className="overlay-pills social-chat-pages">
+        <button type="button" disabled={!older} onClick={() => setEnd(first)}>Older</button>
+        <button type="button" disabled={!newer} onClick={() => setEnd(current => { const next = (current ?? ordered.length) + Math.max(1, last - first); return next >= ordered.length ? undefined : next; })}>Newer</button>
+      </span> : null}</header>
     <div className="social-messages" ref={list}>
       {!messages ? <LoaderCircle className="spin" /> : null}
-      {ordered.map(message => <p key={message.id} className={message.mine ? 'mine' : ''}>
+      {shown.map(message => <p key={message.id} data-message className={message.mine ? 'mine' : ''}>
         <span>{message.hidden ? <em>Message hidden by Xbox</em> : message.text}</span>
         {message.timestamp ? <small>{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small> : null}
       </p>)}
@@ -205,33 +244,33 @@ function PartyPanel({ account, party, voice, invites, friends }: { account?: str
         </div>
         {voice.audioBlocked ? <button onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'resume' }))}>Enable party audio</button> : null}
       </div>}
-    {party.members.length ? <div className="social-list">{party.members.map(member => {
+    {party.members.length ? <Paged className="social-list" label="party members" style={{ flexGrow: party.members.length }} items={party.members} keyOf={member => member.xuid} render={member => {
       const self = member.xuid === party.selfXuid, muted = voice.mutedMembers.includes(member.xuid);
-      return <div className="social-row" key={member.xuid}>
+      return <div className="social-row">
         <span className="social-person static"><Avatar src={avatar(member.xuid)} name={name(member.xuid)} /><span className="social-name"><strong>{name(member.xuid)}</strong>{member.role === 'owner' ? <small>Party leader</small> : null}</span></span>
         {self ? <span className="social-icon passive">{voice.muted ? <MicOff /> : <Mic />}</span>
           : <button className="social-icon" disabled={busy} aria-pressed={muted} aria-label={muted ? `Unmute ${name(member.xuid)}` : `Mute ${name(member.xuid)}`}
             onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'mute', xuid: member.xuid, muted: !muted }))}>{muted ? <MicOff /> : <Mic />}</button>}
       </div>;
-    })}</div> : null}
-    {partyActive ? <><h3>Invite friends</h3>{inviteable.length ? <div className="social-list">{inviteable.map(friend => <div className="social-row" key={friend.xuid}>
+    }} /> : null}
+    {partyActive ? <><h3>Invite friends</h3>{inviteable.length ? <Paged className="social-list" label="friends to invite" style={{ flexGrow: inviteable.length }} items={inviteable} keyOf={friend => friend.xuid} render={friend => <div className="social-row">
       <span className="social-person static"><Avatar src={friend.avatarUrl} name={friend.gamertag} /><span className="social-name"><strong>{friend.gamertag}</strong><small>{friend.inParty ? 'In a party · ' : ''}{friend.presence || 'Online'}</small></span></span>
       <InviteButton xuid={friend.xuid} ready={connected} />
-    </div>)}</div> : <p className="social-note">No friends are online to invite right now.</p>}</> : null}
-    {!party.id ? <><h3>Friends' parties</h3>{partying.length ? <div className="social-list">{partying.map(friend => {
+    </div>} /> : <p className="social-note">No friends are online to invite right now.</p>}</> : null}
+    {!party.id ? <><h3>Friends' parties</h3>{partying.length ? <Paged className="social-list" label="friends' parties" style={{ flexGrow: partying.length }} items={partying} keyOf={friend => friend.xuid} render={friend => {
       const invite = inviteFrom(friend);
-      return <div className="social-row" key={friend.xuid}>
+      return <div className="social-row">
         <span className="social-person static"><Avatar src={friend.avatarUrl} name={friend.gamertag} /><span className="social-name"><strong>{friend.gamertag}</strong><small>{invite ? 'Invited you · ' : ''}{friend.presence || 'In a party'}</small></span></span>
         {invite
           ? <button className="party-join" disabled={busy || invite.expiresAt <= Date.now()} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'accept', inviteId: invite.id }))}>Join</button>
           : <button disabled={busy || !account || asked.includes(friend.xuid)} title="Xbox only lets you into a friend's party with an invite. This messages them to send one; it shows up here as Join."
             onClick={() => void act(async () => { await window.launcher.sendXboxMessage(account!, friend.xuid, 'Hey, can you invite me to your party?'); setAsked(list => [...list, friend.xuid]); })}>{asked.includes(friend.xuid) ? 'Asked' : 'Ask to join'}</button>}
       </div>;
-    })}</div> : <p className="social-note">None of your friends are in a party right now.</p>}</> : null}
-    {invites.length ? <><h3>Party invites</h3><div className="social-list">{invites.map(invite => <div className="social-row" key={invite.id}>
+    }} /> : <p className="social-note">None of your friends are in a party right now.</p>}</> : null}
+    {invites.length ? <><h3>Party invites</h3><Paged className="social-list" label="party invites" style={{ flexGrow: invites.length }} items={invites} keyOf={invite => invite.id} render={invite => <div className="social-row">
       <span className="social-person static"><Avatar name={invite.gamertag} /><span className="social-name"><strong>{invite.gamertag}</strong><small>{invite.titleName ?? 'Voice party'}</small></span></span>
       <button className="party-join" disabled={busy || Boolean(party.id) || invite.expiresAt <= Date.now()} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'accept', inviteId: invite.id }))}>Join</button>
-    </div>)}</div></> : null}
+    </div>} /></> : null}
     {error || party.error || voice.error ? <p className="social-error">{error || party.error || voice.error}</p> : null}
   </div>;
 }

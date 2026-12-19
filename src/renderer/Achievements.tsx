@@ -24,7 +24,7 @@ export function AchievementCard({ item }: { item: GameAchievement }) {
   return <li className={`achievement-card ${item.state}`} data-gamepad-card tabIndex={hidden ? -1 : 0}>
     <div className="achievement-icon">{!hidden && item.iconUrl && !failed ? <img src={item.iconUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <Trophy />}</div>
     <div className="achievement-copy"><div className="achievement-title"><h3>{hidden ? 'Secret achievement' : item.name}</h3>{item.gamerscore !== undefined ? <span>{item.gamerscore} G</span> : null}</div>
-      <p>{hidden ? 'Reveal the details only if you want to see spoilers.' : item.description}</p>
+      <p title={hidden ? undefined : item.description}>{hidden ? 'Reveal the details only if you want to see spoilers.' : item.description}</p>
       <small>{item.state === 'unlocked' ? <><Check />Unlocked{date ? ` · ${date}` : ''}</> : <><LockKeyhole />{item.revoked ? 'Revoked' : item.state === 'in-progress' ? 'In progress' : 'Locked'}</>}</small>
       {!hidden && item.progress !== undefined && item.state !== 'unlocked' ? <div className="achievement-progress"><progress max={100} value={item.progress} aria-label="Achievement progress" /><span>{Math.floor(item.progress)}%</span></div> : null}
       {hidden ? <button className="gd-text-button" onClick={() => setRevealed(true)}><Eye />Reveal details</button> : null}

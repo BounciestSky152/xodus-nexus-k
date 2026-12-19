@@ -6,6 +6,7 @@ import { XboxParty } from './xbox-party.js';
 import { XboxInvites } from './xbox-invites.js';
 import { XboxVoiceHost } from './xbox-voice-host.js';
 import { newInvites } from './toasts.js';
+import { supportsSocialBroker } from './xbox-social-transport.js';
 
 export type SocialConnection = { account: string; binary: string };
 type Options = {
@@ -31,6 +32,7 @@ export class SocialServices {
   private invitesTimer: ReturnType<typeof setInterval>;
   private currentInvites: XboxInvite[] = [];
   private seenInvites?: Set<string>;
+  private lastSlowPoll = 0;
 
   constructor(private readonly options: Options) {
     const { connection } = options;
@@ -51,7 +53,7 @@ export class SocialServices {
       if (fresh.length) this.options.newInvites?.(fresh);
       this.send('xbox-invites', this.currentInvites);
     });
-    this.invitesTimer = setInterval(() => { if (connection()) void this.invites.list().catch(() => undefined); }, 20_000);
+    this.invitesTimer = setInterval(() => void this.pollInvites(), 20_000);
     this.invitesTimer.unref();
     this.registerIpc();
   }
@@ -80,6 +82,19 @@ export class SocialServices {
     resetSocialTransport();
   }
 
+  /**
+   * With the backend's long-running social broker an invite check costs nothing. Without it, every
+   * check is a new backend process that reads the system keyring (a prompt in keyrings that confirm
+   * each access, such as KeePassXC), so check every five minutes instead.
+   */
+  private async pollInvites(): Promise<void> {
+    const current = this.options.connection();
+    if (!current) return;
+    if (!(await supportsSocialBroker(current.binary).catch(() => false)) && Date.now() - this.lastSlowPoll < 300_000) return;
+    this.lastSlowPoll = Date.now();
+    await this.invites.list().catch(() => undefined);
+  }
+
   private send(channel: string, value: unknown): void {
     for (const contents of this.options.surfaces()) if (contents && !contents.isDestroyed()) contents.send(channel, value);
   }
@@ -100,6 +115,11 @@ export class SocialServices {
   private registerIpc(): void {
     const handle = (channel: string, listener: (event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) => ipcMain.handle(channel, listener);
     handle('xbox-social-account', event => { if (!this.fromSurface(event)) throw Error('Social requests must come from Nexus.'); return this.options.connection()?.account; });
+    handle('xbox-social-live', async event => {
+      if (!this.fromSurface(event)) throw Error('Social requests must come from Nexus.');
+      const current = this.options.connection();
+      return Boolean(current && await supportsSocialBroker(current.binary).catch(() => false));
+    });
     handle('xbox-social-friends', event => { this.surface(event); return this.social.friends(); });
     handle('xbox-social-inbox', event => { this.surface(event); return this.social.inbox(); });
     handle('xbox-social-conversation', (event, xuid: string) => { this.surface(event); return this.social.conversation(xuid); });

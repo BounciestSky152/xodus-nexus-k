@@ -53,6 +53,7 @@ import { GameActivities, installedTitleId } from './game-activity.js';
 import { GameAchievementsReader } from './game-achievements.js';
 import { AchievementWatch } from './achievement-watch.js';
 import { NexusToasts, TOAST_WIDTH, TOAST_HEIGHT, achievementToast, inviteToast, sessionToast } from './toasts.js';
+import { supportsSocialBroker } from './xbox-social-transport.js';
 import { GameContent, type ContentPackage } from './game-content.js';
 import { startAuthTransport } from './auth-transport.js';
 import { authViewFactory } from './auth-window.js';
@@ -1451,6 +1452,15 @@ function registerIpc(): void {
   });
   achievementWatch = new AchievementWatch({
     read: id => readGameAchievements(id, true),
+    // The unlocked count from your Xbox title history, through the already-running social broker:
+    // no new backend process, so no keyring prompt. The full list is read only when it rises.
+    probe: async id => {
+      const connection = socialConnection(), game = store.games.find(entry => entry.id === id);
+      if (!connection || !game || !social || !(await supportsSocialBroker(connection.binary))) return undefined;
+      const title = await installedTitleId(game.path).catch(() => undefined);
+      if (!title) return undefined;
+      return (await social.social.games('me')).items.find(entry => entry.titleId === title)?.achievementsUnlocked;
+    },
     updated: (gameId, achievements) => { for (const contents of [mainWindow?.webContents, overlay?.webContents]) if (contents && !contents.isDestroyed()) contents.send('game-achievements-changed', { gameId, achievements }); },
     unlocked: (session, items) => { for (const item of items) notify(achievementToast(session.title, item)); },
     ended: (session, items) => notify(sessionToast(session.title, items)),

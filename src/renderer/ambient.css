@@ -55,10 +55,10 @@
 .nexus-overlay-top strong { font-size: 14px; letter-spacing: .14em; text-transform: uppercase; }
 .nexus-overlay-top .clock { margin-left: auto; font-size: 26px; font-weight: 300; font-variant-numeric: tabular-nums; }
 .nexus-overlay-body { display: grid; grid-template-columns: minmax(320px, 480px) minmax(400px, 600px); gap: 22px; align-content: center; justify-content: center; min-height: 0; }
-.overlay-column { display: grid; gap: 16px; align-content: start; }
+.overlay-column { display: flex; flex-direction: column; gap: 16px; min-height: 0; }
 .overlay-card { border-radius: 10px; background: rgba(28, 31, 37, .82); border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 24px 60px rgba(0, 0, 0, .45); overflow: hidden; }
-.overlay-now { display: grid; }
-.overlay-now .art { aspect-ratio: 16 / 9; background: #1b1e23 center / cover no-repeat; position: relative; }
+.overlay-now { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.overlay-now .art { flex: 1 1 0; min-height: 60px; background: #1b1e23 center / cover no-repeat; position: relative; }
 .overlay-now .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(18, 20, 24, .95)); }
 .overlay-now .copy { padding: 0 22px 22px; margin-top: -54px; position: relative; display: grid; gap: 6px; }
 .overlay-now .overline { color: var(--green-hover); font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
@@ -96,7 +96,7 @@
 :root[data-theme="light"] :is(.overlay-section, .overlay-section .bar) { border-color: rgba(15, 23, 42, .08); }
 :root[data-theme="light"] .overlay-section .bar { background: rgba(15, 23, 42, .1); }
 :root[data-theme="light"] .nexus-overlay-hints kbd { background: rgba(15, 23, 42, .1); color: #121418; }
-@media (max-width: 900px) { .nexus-overlay-body { grid-template-columns: 1fr; overflow-y: auto; } }
+@media (max-width: 900px) { .nexus-overlay { padding: 20px; } .nexus-overlay-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; } }
 .overlay-account { display: flex; align-items: center; gap: 10px; margin-left: 18px; padding: 5px 14px 5px 5px; border-radius: 30px; background: rgba(255, 255, 255, .08); }
 .overlay-account span { display: grid; line-height: 1.2; }
 .overlay-account b { font-size: 14px; }
@@ -116,7 +116,6 @@
 .social-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; min-height: 38px; border-radius: 6px; background: rgba(255, 255, 255, .06); }
 .social-search svg { width: 16px; height: 16px; color: #9aa1a9; }
 .social-search input { flex: 1; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; }
-.social-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 2px; }
 .social-row { display: flex; align-items: center; gap: 6px; }
 .social-person { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 7px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .social-person.static { cursor: default; }
@@ -139,7 +138,7 @@
 .social-empty p { margin: 0; font-size: 13px; color: #9aa1a9; }
 .social-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .social-chat header { display: flex; align-items: center; gap: 10px; }
-.social-messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px 2px; }
+.social-messages { flex: 1; min-height: 0; overflow: hidden; position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; padding: 4px 2px; }
 .social-messages p { margin: 0; max-width: 82%; align-self: flex-start; display: grid; gap: 2px; }
 .social-messages p span { padding: 8px 12px; border-radius: 14px 14px 14px 4px; background: rgba(255, 255, 255, .09); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 .social-messages p.mine { align-self: flex-end; justify-items: end; }
@@ -152,7 +151,7 @@
 .social-send { width: 40px; height: 40px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent-strong); color: var(--on-accent); cursor: pointer; }
 .social-send:disabled { opacity: .45; cursor: default; }
 .social-send svg { width: 17px; height: 17px; }
-.social-party { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding-right: 2px; }
+.social-party { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
 .social-party h3 { margin: 6px 0 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9aa1a9; }
 .social-party-card { display: grid; gap: 10px; padding: 14px; border-radius: 8px; background: rgba(255, 255, 255, .05); }
 .social-party-card p { margin: 0; font-size: 13px; color: #c3c7cc; }
@@ -177,11 +176,30 @@
 /* Artwork banners stay dark in light mode, so their text stays light. */
 :root[data-theme="light"] :is(.spotlight, .featured-tile, .gd-hero, .catalog-selection.has-art) { color: #f5f5f5; }
 :root[data-theme="light"] :is(.spotlight, .featured-tile, .gd-hero, .catalog-selection.has-art) .overline { color: var(--green-hover); }
-/* Fit the overlay on short screens: columns scroll instead of overflowing. */
+/* Fit the overlay on any screen without scrollbars: both columns share one height, the game art
+   gives up space first, and long lists turn pages (see Paged.tsx). */
 .nexus-overlay-body { align-content: stretch; align-items: center; overflow: hidden; }
-.overlay-column { max-height: 100%; overflow-y: auto; }
+.overlay-column { height: min(640px, 100%); overflow: hidden; }
 .overlay-social { height: min(640px, 100%); }
-.overlay-now .art { aspect-ratio: auto; height: clamp(110px, 24vh, 280px); }
+@media (max-height: 640px) { .overlay-actions { padding: 10px; gap: 6px; } .overlay-actions button { min-height: 42px; } .overlay-section { padding: 10px 16px; }
+  .overlay-now .copy { padding: 0 18px 14px; } .overlay-now h1 { font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+.overlay-tabs { border-bottom: 0; }
+.overlay-column > .overlay-card:not(.overlay-now):not(.overlay-achievements) { flex: none; }
+.paged { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.paged-items { display: grid; align-content: start; gap: 2px; min-height: 0; margin: 0; padding: 0; list-style: none; }
+.paged-pager { flex: none; height: 38px; padding-top: 6px; margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 12px; color: #9aa1a9; font-size: 12px; font-variant-numeric: tabular-nums; }
+.paged-pager button { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255, 255, 255, .12); border-radius: 50%; background: rgba(255, 255, 255, .06); color: inherit; cursor: pointer; }
+.paged-pager button svg { width: 16px; height: 16px; }
+.paged-pager button:not(:disabled):is(:hover, :focus-visible) { outline: none; border-color: rgba(var(--accent-rgb), .8); color: #fff; }
+.paged-pager button:disabled { opacity: .35; cursor: default; }
+.social-chat-pages { margin-left: auto; }
+.overlay-pills button:disabled { opacity: .4; cursor: default; }
+.overlay-pills button:not(:disabled):not(.active):is(:hover, :focus-visible) { outline: none; border-color: rgba(var(--accent-rgb), .8); }
+:root[data-theme="light"] .paged-pager { color: #545b64; }
+:root[data-theme="light"] .paged-pager button { border-color: rgba(15, 23, 42, .14); background: rgba(15, 23, 42, .05); }
+:root[data-theme="light"] .paged-pager button:not(:disabled):is(:hover, :focus-visible) { color: #121418; }
+:root[data-theme="light"] .overlay-pills button { border-color: rgba(15, 23, 42, .18); color: #2c3138; }
+:root[data-theme="light"] .overlay-pills button.active { color: var(--on-accent, #fff); }
 .social-party .social-party-card button.party-primary, .social-party .social-row button.party-join { background: var(--accent-strong); color: var(--on-accent); }
 
 .settings-subheading { margin: 4px 0 -4px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
@@ -263,7 +281,7 @@
 :root[data-theme="light"] .runtime-channel-option { border-color: rgba(15, 23, 42, .14); background: rgba(255, 255, 255, .6); }
 
 /* Overlay achievements: the running game's full list, refreshed by the session watcher. */
-.overlay-achievements { padding: 14px 18px; display: grid; gap: 10px; min-height: 0; }
+.overlay-achievements { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; }
 .overlay-achievements > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: #c9ced4; }
 .overlay-achievements h2 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9aa1a9; }
 .overlay-achievements h2 svg { width: 13px; height: 13px; }
@@ -272,5 +290,13 @@
 .overlay-pills { display: flex; gap: 6px; }
 .overlay-pills button { border: 1px solid rgba(255, 255, 255, .14); background: transparent; color: #d7dbe0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 12px; cursor: pointer; }
 .overlay-pills button.active { background: var(--accent-strong, #107c10); border-color: transparent; color: var(--on-accent, #fff); }
-.overlay-achievements .achievements-list { max-height: 34vh; overflow-y: auto; margin: 0; padding: 0; }
+.overlay-achievements .achievements-list { margin: 0; gap: 6px; }
+/* One height for every card so pages fill evenly: two lines of description, full text on hover. */
+.overlay-achievements .achievement-card { height: 84px; padding: 8px 12px; align-items: center; overflow: hidden; }
+.overlay-achievements .achievement-title h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overlay-achievements .achievement-copy p { margin: 1px 0 2px; line-height: 1.4; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.overlay-achievements .achievement-card.in-progress .achievement-copy small, .overlay-achievements .achievement-card:has(.gd-text-button) .achievement-copy p { display: none; }
+.overlay-achievements .achievement-progress { margin-top: 2px; }
 .overlay-note { margin: 0; font-size: 13px; color: #9aa1a9; }
+:root[data-theme="light"] .overlay-achievements .bar { background: rgba(15, 23, 42, .1); }
+:root[data-theme="light"] :is(.overlay-achievements > header, .overlay-note) { color: #4a5059; }

@@ -64,6 +64,8 @@ export interface XboxVoiceApi {
   allowXboxMicrophone(): Promise<void>;
   onXboxPartyState(callback:(state:XboxPartyState)=>void):()=>void;
   getXboxInvites():Promise<XboxInvite[]>;
+  /** True when the backend keeps one social process running, so refreshing doesn't touch the keyring each time. */
+  isXboxSocialLive(): Promise<boolean>;
   acceptXboxPartyInvite(offer:string,id:string):Promise<XboxPartyAnswer>;
   onXboxInvitesChanged(callback:(invites:XboxInvite[])=>void):()=>void;
 }
