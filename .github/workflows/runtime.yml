@@ -115,14 +115,31 @@ jobs:
           tar -xJf shared-build/media-bundle.tar.xz -C shared-build/media
           node scripts/ci/check-media-glibc.mjs shared-build/media/media-manifest.json
 
+      - name: Check that the pinned Proton snapshot can still be downloaded
+        id: pinned
+        if: inputs.channel != 'experimental'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          run_id=$(node -p 'require("./scripts/runtime-base.lock.json").runId')
+          archive=$(node -p 'require("./scripts/runtime-base.lock.json").archive')
+          # Proton's CI artifacts expire after 90 days; then the base is recovered below instead.
+          if gh api "repos/xodus-gaming/Proton/actions/runs/$run_id/artifacts?per_page=100" \
+              --jq '.artifacts[]|select(.expired==false)|.name' | grep -Fxq "$archive"; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The pinned Proton snapshot has expired; recovering the same base from the stable Nexus runtime."
+          fi
+
       - name: Recover the locked Proton base from the stable Nexus runtime
-        if: inputs.channel == 'experimental'
+        if: inputs.channel == 'experimental' || steps.pinned.outputs.available != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/ci/base-from-nexus-runtime.mjs snapshot
 
       - name: Resolve exact official Proton snapshot
-        if: inputs.channel != 'experimental'
+        if: inputs.channel != 'experimental' && steps.pinned.outputs.available == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -264,6 +281,34 @@ jobs:
             --notes "Experimental Nexus runtime built from scripts/runtime-experimental: newest xodus-gaming Wine, DXVK, nghttp2, Vulkan and SPIR-V headers, meson and ninja, with the same Nexus patches as the stable runtime. Untested with games; choose Experimental under Settings > Nexus runtime to use it." \
             nexus-runtime-*-x86_64.tar.xz nexus-runtime-*-x86_64.sha512sum \
             nexus-runtime-*-source.tar.xz nexus-runtime-*-source.sha512sum candidate.json
+
+  publish-stable:
+    # Only a manual Stable run publishes; push builds stay test candidates.
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.channel != 'experimental' && needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: nexus-runtime
+          path: candidate
+      - name: Publish the stable runtime
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXUS_VERSION: ${{ needs.build.outputs.nexus_version }}
+        run: |
+          set -euo pipefail
+          [[ "$NEXUS_VERSION" =~ ^11\.0-[0-9]{8}-g[a-f0-9]{8}$ ]]
+          cd candidate
+          sha512sum -c "xodus-nexus-runtime-$NEXUS_VERSION-x86_64.sha512sum" "xodus-nexus-runtime-$NEXUS_VERSION-source.sha512sum"
+          # --latest=false keeps the launcher release as the repository's latest.
+          gh release create "runtime-$NEXUS_VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Nexus runtime $NEXUS_VERSION" \
+            --notes "Stable Nexus runtime built from this repository's pinned recipe (scripts/runtime-patches.lock.json, runtime-dxvk.lock.json and runtime-base.lock.json) and checked by the native contract, HTTP/2, media and DXVK suites. Nexus K offers it under Settings > Nexus runtime on the Stable channel." \
+            xodus-nexus-runtime-*-x86_64.tar.xz xodus-nexus-runtime-*-x86_64.sha512sum \
+            xodus-nexus-runtime-*-source.tar.xz xodus-nexus-runtime-*-source.sha512sum candidate.json
 
   runtime-gate:
     runs-on: ubuntu-24.04

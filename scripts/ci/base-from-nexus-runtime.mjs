@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Experimental runtime only. xodus-gaming/Proton's CI artifacts expire after 90 days, so recover the
+// Experimental runtime, and stable once its pinned snapshot expires. xodus-gaming/Proton's CI artifacts expire after 90 days, so recover the
 // locked Proton base from the newest published stable Nexus runtime instead: restore its original
 // Wine loader, drop the old Nexus metadata, and let verify-runtime-base check the result against
 // scripts/runtime-base.lock.json (same version file, same wine and wineserver binaries).

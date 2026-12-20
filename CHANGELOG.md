@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Stable runtime from Nexus K.** The Stable channel under Settings → Nexus runtime now checks Nexus K's own runtime releases first and falls back to the original Xodus Nexus ones. A manual Stable run of the runtime workflow builds the pinned recipe, tests it and publishes it here; when Proton's pinned snapshot has expired, the build recovers the same base from the last stable runtime.
 - **Party visibility.** The party leader now has an **Invite only** / **Friends can join** switch next to **Invite**; everyone sees the current setting in the party status line. It needs Nexus K backend 0.2.15 (Settings → Xodus backend).
 - **Backend from Nexus K.** Upstream stopped publishing backends at 0.2.14, so Nexus K now builds that same recipe plus its own patches and publishes `backend-v*` releases from this repository. Backend updates in Settings come from here. Backend 0.2.15 is upstream 0.2.14 plus the party visibility operation.
 - **Party invites, reworked.** In a party, **Invite** now sits on the right of the party controls, across from Mute and Leave, instead of a list under the members. It opens an invite picker that lists every friend (offline friends too, online first), has **Invite all** (or **Invite N shown** while searching), and searches all of Xbox by gamertag so you can invite players who aren't your friends.

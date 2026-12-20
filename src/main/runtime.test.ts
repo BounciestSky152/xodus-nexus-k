@@ -12,6 +12,24 @@ describe('previewBaseRelease', () => {
     expect(canonicalSnapshotName('3fd4ae1091339ef07d6f2d53fda8e15541f96ad3')).toBe('xodus-proton-3fd4ae10');
   });
 
+  it('prefers a stable runtime published by Nexus K and falls back to upstream when it has none', async () => {
+    const release = (tag: string, published: string) => ({ tag_name: `runtime-${tag}`, published_at: published, assets: ['x86_64.tar.xz', 'x86_64.sha512sum']
+      .map(suffix => ({ name: `xodus-nexus-runtime-${tag}-${suffix}`, browser_download_url: `https://example.com/${tag}-${suffix}` })) });
+    const lists: Record<string, unknown[]> = {
+      'BounciestSky152/xodus-nexus-k': [{ tag_name: 'v0.0.36', assets: [] }, { tag_name: 'runtime-11.0-experimental-20261219-g95a1ce5a', prerelease: true, assets: [] }, release('11.0-20261220-gaaaaaaaa', '2026-12-20T00:00:00Z')],
+      'domsvoboda/xodus-nexus': [release('11.0-20261022-gf4adc821', '2026-10-22T00:00:00Z')],
+    };
+    const asked: string[] = [];
+    const fetcher = (async (input: URL | RequestInfo) => {
+      const repository = /repos\/([^/]+\/[^/]+)\/releases/.exec(String(input))![1];
+      asked.push(repository);
+      return new Response(JSON.stringify(lists[repository]), { status: 200 });
+    }) as typeof fetch;
+    expect((await new RuntimeManager('/tmp/unused', () => undefined, () => false, fetcher).checkNexus()).nexusVersion).toBe('runtime-11.0-20261220-gaaaaaaaa');
+    expect(asked).toEqual(['BounciestSky152/xodus-nexus-k']);
+    lists['BounciestSky152/xodus-nexus-k'] = [{ tag_name: 'v0.0.36', assets: [] }];
+    expect((await new RuntimeManager('/tmp/unused', () => undefined, () => false, fetcher).checkNexus()).nexusVersion).toBe('runtime-11.0-20261022-gf4adc821');
+  });
   it('finds the published Nexus runtime release and its assets', async () => {
     // Launcher AppImage releases share the repository; a newer release without
     // runtime assets must not hide the runtime release.
