@@ -31,8 +31,8 @@ export function XboxVoiceHost({api}:{api:XboxVoiceApi&XboxVoiceHostApi}){
         case 'resume':await voice.resumeAudio();break;
         case 'sound':{
           const builtin=/^builtin:(.+)$/.exec(command.sound)?.[1];
-          if(builtin){if(!BUILTIN_SOUNDS.some(sound=>sound.id===builtin))throw Error('Unknown sound.');await voice.playSound({render:rate=>renderSound(builtin as BuiltinSound,rate)});}
-          else{if(!command.clip)throw Error('That sound could not be loaded.');const bytes=Uint8Array.from(atob(command.clip),c=>c.charCodeAt(0));await voice.playSound({data:bytes.buffer});}
+          if(builtin){if(!BUILTIN_SOUNDS.some(sound=>sound.id===builtin))throw Error('Unknown sound.');await voice.playSound({render:rate=>renderSound(builtin as BuiltinSound,rate)},command.volume);}
+          else{if(!command.clip)throw Error('That sound could not be loaded.');const bytes=Uint8Array.from(atob(command.clip),c=>c.charCodeAt(0));await voice.playSound({data:bytes.buffer},command.volume);}
           break;
         }
       }

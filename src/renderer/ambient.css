@@ -348,3 +348,9 @@
 .social-chat-attachment { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, .06); font-size: 12px; }
 .social-chat-attachment img { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; }
 .social-chat-attachment span { flex: 1; }
+.soundboard-volume { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 8px; background: rgba(255, 255, 255, .05); font-size: 13px; font-weight: 600; }
+.soundboard-volume svg { flex: none; width: 18px; height: 18px; }
+.soundboard-volume input { flex: 1; min-width: 0; accent-color: var(--accent-strong); }
+.soundboard-volume output { flex: none; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; color: #c3c7cc; }
+:root[data-theme="light"] .soundboard-volume { background: rgba(15, 23, 42, .06); }
+:root[data-theme="light"] .soundboard-volume output { color: #545b64; }

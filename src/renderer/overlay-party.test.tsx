@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { XboxFriend, XboxInvite, XboxPartyState, XboxVoiceState } from '../shared/types';
-import { InvitePicker, inviteRows, KickPicker, PartyMenu, PartyPanel, photoBox, SoundboardPanel } from './OverlaySocial';
+import { currentInvites, InvitePicker, inviteRows, KickPicker, PartyMenu, PartyPanel, photoBox, SoundboardPanel } from './OverlaySocial';
 
 const friend = (xuid: string, gamertag: string, patch: Partial<XboxFriend> = {}) => ({ xuid, gamertag, online: false, favorite: false, inParty: false, presence: '', ...patch }) as XboxFriend;
 const friends = [friend('11', 'Online Pal', { online: true }), friend('12', 'Offline Pal'), friend('13', 'Party Pal', { online: true, inParty: true })];
@@ -71,6 +71,7 @@ it('shows the built-in sounds in rows of three with an add button', () => {
   expect(html).toContain('Add sound');
   expect(html).toContain('Air horn');
   expect(html).toContain('class="soundboard-row"');
+  expect(html).toMatch(/aria-label="Soundboard volume"[^>]*value="80"|value="80"[^>]*aria-label="Soundboard volume"/);
   expect(renderToStaticMarkup(<SoundboardPanel ready={false} back={() => {}} />)).toContain('unlocks once party audio connects');
 });
 
@@ -79,4 +80,17 @@ it('sizes photos up front so loading them never moves the chat', () => {
   expect(photoBox({ width: 1000, height: 4000 })).toEqual({ width: 48, height: 150 });
   expect(photoBox({ width: 100, height: 80 })).toEqual({ width: 100, height: 80 });
   expect(photoBox({ width: null, height: null })).toEqual({ width: 200, height: 150 });
+});
+
+it('lists the party members above party invites', () => {
+  const html = panel({ ...inParty, members: [{ xuid: '1', role: 'owner' }, { xuid: '13', role: null }] }, [invite]);
+  expect(html.indexOf('In this party')).toBeGreaterThan(-1);
+  expect(html.indexOf('In this party')).toBeLessThan(html.indexOf('Party invites'));
+});
+
+it('drops an invite from someone already in your party', () => {
+  const fromMember = { ...invite, id: 'invite-2', sender: '13' };
+  const party = { ...inParty, members: [{ xuid: '1', role: 'owner' }, { xuid: '13', role: null }] };
+  expect(currentInvites([invite, fromMember], party)).toEqual([invite]);
+  expect(currentInvites([invite, fromMember], { phase: 'idle', members: [] })).toEqual([invite, fromMember]);
 });

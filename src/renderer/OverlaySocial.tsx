@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, AudioLines, Ellipsis, Headphones, ImagePlus, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, Plus, RefreshCw, Search, Send, Trash2, UserCheck, UserPlus, UserX, Users, X } from 'lucide-react';
+import { ArrowLeft, AudioLines, Volume1, Volume2, VolumeX, Ellipsis, Headphones, ImagePlus, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, Plus, RefreshCw, Search, Send, Trash2, UserCheck, UserPlus, UserX, Users, X } from 'lucide-react';
 import { BUILTIN_SOUNDS } from './soundboard-sounds';
 import type { XboxConversation, XboxFriend, XboxInvite, XboxMessage, XboxPartyState, XboxPerson, XboxPhoto, XboxVoiceState } from '../shared/types';
 import { Paged } from './Paged';
@@ -12,6 +12,9 @@ type Tab = 'friends' | 'messages' | 'party';
 let liveCheck: Promise<boolean> | undefined;
 const socialLive = (fresh = false) => (fresh || !liveCheck ? liveCheck = window.launcher.isXboxSocialLive().catch(() => false) : liveCheck);
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+/** Invites still worth answering: one from someone already in your party is the party you're in. */
+export const currentInvites = (invites: XboxInvite[], party: XboxPartyState) =>
+  party.id ? invites.filter(invite => !party.members.some(member => member.xuid === invite.sender)) : invites;
 const inviteFrom = (invites: XboxInvite[], friend: XboxFriend) => invites.find(invite => invite.kind === 'party' && (invite.sender === friend.xuid || invite.gamertag === friend.gamertag));
 const byPresence = (a: XboxFriend, b: XboxFriend) => Number(b.online) - Number(a.online) || Number(b.favorite) - Number(a.favorite) || a.gamertag.localeCompare(b.gamertag);
 /** Accepting while in a party leaves that one first; Xbox allows one party at a time. */
@@ -40,7 +43,8 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
   const [chat, setChat] = useState<{ xuid: string; name: string; avatar?: string | null }>();
   const [party, setParty] = useState<XboxPartyState>({ phase: 'idle', members: [] });
   const [voice, setVoice] = useState<XboxVoiceState>({ connected: false, muted: true, audioBlocked: false, mutedMembers: [] });
-  const [invites, setInvites] = useState<XboxInvite[]>([]);
+  const [allInvites, setInvites] = useState<XboxInvite[]>([]);
+  const invites = currentInvites(allInvites, party);
   const [asked, setAsked] = useState<string[]>([]);
 
   async function load(refresh = false) {
@@ -285,15 +289,22 @@ export function KickPicker({ members, name, avatar, back }: { members: { xuid: s
 
 const chunk = <T,>(items: T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, index * size + size));
 
+const VOLUME_KEY = 'nexus.soundboardVolume';
+/** Soundboard volume in percent, remembered between sessions (80% until changed). */
+export function soundboardVolume(): number {
+  try { const value = Number(localStorage.getItem(VOLUME_KEY) ?? 80); return Number.isFinite(value) ? Math.min(100, Math.max(0, Math.round(value))) : 80; } catch { return 80; }
+}
+
 export function SoundboardPanel({ ready, back }: { ready: boolean; back: () => void }) {
   const [custom, setCustom] = useState<{ id: string; name: string }[]>([]);
   const [playing, setPlaying] = useState<string>();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState('');
+  const [volume, setVolume] = useState(soundboardVolume);
   useEffect(() => { void window.launcher.listSoundboard().then(setCustom, value => setError(reason(value))); }, []);
   async function play(sound: string) {
     setError(''); setPlaying(sound);
-    try { await window.launcher.controlXboxVoice({ type: 'sound', sound }); }
+    try { await window.launcher.controlXboxVoice({ type: 'sound', sound, volume: volume / 100 }); }
     catch (value) { setError(reason(value)); }
     finally { setPlaying(current => current === sound ? undefined : current); }
   }
@@ -319,7 +330,11 @@ export function SoundboardPanel({ ready, back }: { ready: boolean; back: () => v
         : <button key={sound.key} className={`soundboard-pad ${sound.id ? 'custom' : ''}`} disabled={!ready || editing} aria-busy={playing === sound.key} onClick={() => void play(sound.key)}>
           {playing === sound.key ? <LoaderCircle className="spin" /> : <AudioLines />}<span>{sound.name}</span></button>)}
     </div>} />
-    <p className="social-note">{ready ? 'Everyone in the party hears the sound, and so do you. Sounds stop after 15 seconds.' : 'The soundboard unlocks once party audio connects.'}</p>
+    <label className="soundboard-volume">{volume === 0 ? <VolumeX /> : volume < 50 ? <Volume1 /> : <Volume2 />}<span>Volume</span>
+      <input type="range" min={0} max={100} step={5} value={volume} aria-label="Soundboard volume"
+        onChange={event => { const next = Number(event.target.value); setVolume(next); try { localStorage.setItem(VOLUME_KEY, String(next)); } catch {} }} />
+      <output>{volume}%</output></label>
+    <p className="social-note">{ready ? 'Everyone in the party hears the sound at this volume, and so do you. Sounds stop after 15 seconds.' : 'The soundboard unlocks once party audio connects.'}</p>
     {error ? <p className="social-error">{error}</p> : null}
   </div>;
 }
@@ -501,13 +516,6 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
         </div>
         {voice.audioBlocked ? <button onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'resume' }))}>Enable party audio</button> : null}
       </div>}
-    {invites.length ? <><h3>Party invites</h3><Paged className="social-list" label="party invites" style={{ flexGrow: invites.length }} items={invites} keyOf={invite => invite.id} render={invite => {
-      const friend = friends.find(person => person.xuid === invite.sender || person.gamertag === invite.gamertag);
-      return <div className="social-row">
-        <span className="social-person static"><Avatar src={friend?.avatarUrl} name={invite.gamertag} /><span className="social-name"><strong>{invite.gamertag}</strong><small>Invited you · {invite.titleName ?? 'Voice party'}</small></span></span>
-        <JoinButton invite={invite} inParty={Boolean(party.id)} fail={fail} />
-      </div>;
-    }} /></> : null}
     {party.members.length ? <><h3>In this party</h3><Paged className="social-list" label="party members" style={{ flexGrow: party.members.length }} items={party.members} keyOf={member => member.xuid} render={member => {
       const self = member.xuid === party.selfXuid, muted = voice.mutedMembers.includes(member.xuid);
       return <div className="social-row">
@@ -515,6 +523,13 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
         {self ? <span className="social-icon passive">{voice.muted ? <MicOff /> : <Mic />}</span>
           : <button className="social-icon" disabled={busy} aria-pressed={muted} aria-label={muted ? `Unmute ${name(member.xuid)}` : `Mute ${name(member.xuid)}`}
             onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'mute', xuid: member.xuid, muted: !muted }))}>{muted ? <MicOff /> : <Mic />}</button>}
+      </div>;
+    }} /></> : null}
+    {invites.length ? <><h3>Party invites</h3><Paged className="social-list" label="party invites" style={{ flexGrow: invites.length }} items={invites} keyOf={invite => invite.id} render={invite => {
+      const friend = friends.find(person => person.xuid === invite.sender || person.gamertag === invite.gamertag);
+      return <div className="social-row">
+        <span className="social-person static"><Avatar src={friend?.avatarUrl} name={invite.gamertag} /><span className="social-name"><strong>{invite.gamertag}</strong><small>Invited you · {invite.titleName ?? 'Voice party'}</small></span></span>
+        <JoinButton invite={invite} inParty={Boolean(party.id)} fail={fail} />
       </div>;
     }} /></> : null}
     {!party.id ? <><h3>Friends in a party</h3>{partying.length ? <Paged className="social-list" label="friends in a party" style={{ flexGrow: partying.length }} items={partying} keyOf={friend => friend.xuid} render={friend => <div className="social-row">

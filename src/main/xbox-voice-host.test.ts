@@ -144,3 +144,8 @@ it('accepts soundboard commands only for built-in names or custom sound ids',()=
   expect(voiceCommand({type:'sound',sound:'custom:123e4567-e89b-12d3-a456-426614174000'})).toEqual({type:'sound',sound:'custom:123e4567-e89b-12d3-a456-426614174000'});
   for(const value of [{type:'sound',sound:'../../etc/passwd'},{type:'sound',sound:'custom:abc'},{type:'sound',sound:'builtin:airhorn',clip:'AAAA'},{type:'sound'}])expect(()=>voiceCommand(value)).toThrow('command');
 });
+it('passes a soundboard volume between 0 and 1 and refuses anything else',()=>{
+  expect(voiceCommand({type:'sound',sound:'builtin:ding',volume:0.35})).toEqual({type:'sound',sound:'builtin:ding',volume:0.35});
+  expect(voiceCommand({type:'sound',sound:'builtin:ding',volume:0})).toEqual({type:'sound',sound:'builtin:ding',volume:0});
+  for(const volume of [1.5,-0.1,'0.5',Number.NaN])expect(()=>voiceCommand({type:'sound',sound:'builtin:ding',volume})).toThrow('command');
+});

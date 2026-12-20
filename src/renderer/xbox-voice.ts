@@ -136,7 +136,7 @@ export class XboxVoice {
     }catch(error){microphone.getTracks().forEach(t=>t.stop());throw error;}
   }
   /** Plays a sound to the party and locally: mono samples rendered at the context's rate, or an encoded audio file. */
-  async playSound(sound:{render:(rate:number)=>Float32Array}|{data:ArrayBuffer}):Promise<void>{
+  async playSound(sound:{render:(rate:number)=>Float32Array}|{data:ArrayBuffer},volume=0.8):Promise<void>{
     const context=this.context,mixer=this.mixer,generation=this.generation;
     if(!this.state.connected||!context||!mixer||!this.sender)throw Error('Join a party to use the soundboard.');
     if(this.playing.size>=3)throw Error('Wait for a sound to finish first.');
@@ -146,7 +146,7 @@ export class XboxVoice {
     else try{buffer=await context.decodeAudioData(sound.data);}catch{throw Error('That sound could not be played.');}
     if(generation!==this.generation||this.context!==context)return;
     const source=context.createBufferSource(),gain=context.createGain();
-    source.buffer=buffer;gain.gain.value=0.8;source.connect(gain);gain.connect(mixer);gain.connect(context.destination);
+    source.buffer=buffer;gain.gain.value=Math.min(1,Math.max(0,volume));source.connect(gain);gain.connect(mixer);gain.connect(context.destination);
     this.playing.add(source);
     source.onended=()=>{gain.disconnect();if(this.playing.delete(source)&&generation===this.generation&&!this.playing.size)void this.route().catch(()=>{});};
     try{await this.route();}catch(error){this.playing.delete(source);gain.disconnect();throw error;}

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Soundboard volume.** The soundboard has a volume slider (0–100%, 80% to start). It sets how loud sounds are for the party and for you, and Nexus K remembers it.
+- **Party members first.** In the Party tab, **In this party** is now above **Party invites**, so a pending invite can't push you and your friends out of view. An invite from someone who is already in your party is hidden, since you're in that party already.
+- **Picking files from the overlay no longer crashes.** Adding a sound or picking a photo from the overlay opened the file picker attached to the overlay, a transparent window kept above everything, which could crash Nexus K or leave the picker hidden behind it. The overlay now steps aside while the picker is open and comes back where you left it.
 - **Photos in messages.** The chat composer has a photo button. Pick a JPEG, PNG, GIF, WebP or BMP picture, add an optional caption, and send. Big pictures are shrunk to a JPEG under 2.5 MB; small JPEGs, PNGs and GIFs go as they are, so GIFs stay animated. Photos friends send now show in the chat (click one to see it full size) instead of the message being hidden, and the inbox shows **Photo** for a photo-only message. Sending needs Nexus K backend 0.2.16 (Settings → Xodus backend).
 - **Kick from party.** The party leader can remove someone: **⋯ → Kick someone**, then **Kick** and **Confirm** next to their name. It needs backend 0.2.16.
 - **Soundboard.** The party controls have a small soundboard button. Six built-in sounds (air horn, rimshot, ding, sad trombone, applause, boing) play to everyone in the party and to you, mixed with your mic. **Add sound** adds your own MP3, OGG, Opus, WAV, FLAC, M4A, AAC or WebM files (up to 5 MB each, 24 sounds); **Edit** removes them. Sounds stop after 15 seconds, and up to three can play at once.

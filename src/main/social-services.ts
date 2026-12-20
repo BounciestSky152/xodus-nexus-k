@@ -19,6 +19,8 @@ type Options = {
   connection: () => SocialConnection | undefined;
   /** Folder for the user's own soundboard sounds. */
   soundboard?: string;
+  /** Opens a file picker on behalf of a Nexus window. */
+  pickFile?: (sender: Electron.WebContents, options: Electron.OpenDialogOptions) => Promise<Electron.OpenDialogReturnValue>;
   /** Launcher surfaces (main window, overlay) allowed to use Friends, chat and party. */
   surfaces: () => (Electron.WebContents | undefined)[];
   /** Party and game invites that arrived since the last list, for pop-ups. */
@@ -109,6 +111,12 @@ export class SocialServices {
     await this.invites.list().catch(() => undefined);
   }
 
+  private pickFile(sender: Electron.WebContents, options: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> {
+    if (this.options.pickFile) return this.options.pickFile(sender, options);
+    const owner = BrowserWindow.fromWebContents(sender);
+    return owner ? dialog.showOpenDialog(owner, options) : dialog.showOpenDialog(options);
+  }
+
   private send(channel: string, value: unknown): void {
     for (const contents of this.options.surfaces()) if (contents && !contents.isDestroyed()) contents.send(channel, value);
   }
@@ -142,9 +150,8 @@ export class SocialServices {
     handle('xbox-social-pick-photo', async event => {
       this.surface(event);
       if (!this.social.photos) throw Error('Sending photos needs Nexus K backend 0.2.16 or newer. Update it in Settings → Xodus backend.');
-      const owner = BrowserWindow.fromWebContents(event.sender);
       const options: Electron.OpenDialogOptions = { title: 'Send a photo', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'] }] };
-      const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      const picked = await this.pickFile(event.sender, options);
       const path = picked.filePaths[0];
       if (picked.canceled || !path) return undefined;
       if ((await stat(path)).size > 40_000_000) throw Error('That picture is too large to send.');
@@ -179,9 +186,8 @@ export class SocialServices {
     handle('xbox-soundboard-add', async event => {
       this.surface(event);
       if (!this.soundboard) throw Error('The soundboard is not available.');
-      const owner = BrowserWindow.fromWebContents(event.sender);
       const options: Electron.OpenDialogOptions = { title: 'Add a sound', properties: ['openFile'], filters: [{ name: 'Sounds', extensions: ['mp3', 'ogg', 'oga', 'opus', 'wav', 'flac', 'm4a', 'aac', 'webm'] }] };
-      const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      const picked = await this.pickFile(event.sender, options);
       return picked.canceled || !picked.filePaths[0] ? undefined : this.soundboard.add(picked.filePaths[0]);
     });
     handle('xbox-soundboard-remove', (event, id: string) => { this.surface(event); if (typeof id !== 'string') throw Error('Choose a sound.'); return this.soundboard?.remove(id); });

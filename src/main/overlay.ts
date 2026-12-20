@@ -116,6 +116,14 @@ export class NexusOverlay {
     this.host.shown?.();
   }
 
+  /** Shows the overlay again as it was, without the fresh-open reset (focus, refresh). */
+  reveal(): void {
+    if (!this.window || this.window.isDestroyed() || this.window.isVisible()) return;
+    this.window.setAlwaysOnTop(true, 'screen-saver');
+    this.window.show();
+    this.window.focus();
+  }
+
   hide(): void {
     if (this.window && !this.window.isDestroyed() && this.window.isVisible()) this.window.hide();
   }

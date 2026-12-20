@@ -88,6 +88,21 @@ let experimentalUwp: ExperimentalUwp | undefined;
 const storePackages = new StorePackages();
 let social: SocialServices | undefined;
 let keyringRelay: KeyringRelay | undefined;
+/**
+ * Opens a file picker for a Nexus window. The overlay steps aside first: it is a transparent window
+ * kept above everything, and a picker attached to it can crash or end up hidden behind it on some
+ * desktops, so its picker opens on its own and the overlay comes back afterwards.
+ */
+async function pickFile(sender: Electron.WebContents, options: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> {
+  const shownOverlay = overlay && sender === overlay.webContents ? overlay : undefined;
+  if (!shownOverlay) {
+    const owner = BrowserWindow.fromWebContents(sender);
+    return owner && owner.isVisible() ? dialog.showOpenDialog(owner, options) : dialog.showOpenDialog(options);
+  }
+  shownOverlay.hide();
+  try { return await dialog.showOpenDialog(options); }
+  finally { shownOverlay.reveal(); }
+}
 function socialConnection() {
   const status = backend?.current;
   const account = authState.stored === true ? authState.username : undefined;
@@ -1950,7 +1965,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-open-system-shortcuts', () => openShortcutSettings(overlayDesktop().desktop));
   ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
-  social = new SocialServices({ directory: __dirname, connection: socialConnection, soundboard: path.join(app.getPath('userData'), 'soundboard'),
+  social = new SocialServices({ directory: __dirname, connection: socialConnection, soundboard: path.join(app.getPath('userData'), 'soundboard'), pickFile,
     surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents, toasts?.webContents],
     newInvites: invites => { for (const invite of invites) notify(inviteToast(invite)); } });
   launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);

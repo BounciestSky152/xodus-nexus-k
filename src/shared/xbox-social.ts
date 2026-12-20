@@ -88,7 +88,7 @@ export type XboxVoiceCommand =
   | {type:'leave'}
   | {type:'resume'}
   /** builtin:<id> or custom:<id>; main attaches a custom sound's file as base64 clip. */
-  | {type:'sound';sound:string;clip?:string};
+  | {type:'sound';sound:string;volume?:number;clip?:string};
 export interface XboxVoiceControlApi {
   getXboxVoiceState():Promise<XboxVoiceState>;
   onXboxVoiceState(callback:(state:XboxVoiceState)=>void):()=>void;

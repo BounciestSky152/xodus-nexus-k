@@ -21,7 +21,8 @@ export function voiceCommand(value:unknown):XboxVoiceCommand{
   if(value.type==='mute'&&only(['type','xuid','muted'])&&xuid(value.xuid)&&typeof value.muted==='boolean')return {type:'mute',xuid:value.xuid,muted:value.muted};
   if(value.type==='setMuted'&&only(['type','muted'])&&typeof value.muted==='boolean')return {type:'setMuted',muted:value.muted};
   if((value.type==='leave'||value.type==='resume')&&only(['type']))return {type:value.type};
-  if(value.type==='sound'&&only(['type','sound'])&&text(value.sound,64)&&/^(builtin:[a-z-]{1,32}|custom:[a-f0-9-]{36})$/.test(value.sound))return {type:'sound',sound:value.sound};
+  if(value.type==='sound'&&only(['type','sound','volume'])&&text(value.sound,64)&&/^(builtin:[a-z-]{1,32}|custom:[a-f0-9-]{36})$/.test(value.sound)
+    &&(value.volume===undefined||typeof value.volume==='number'&&value.volume>=0&&value.volume<=1))return {type:'sound',sound:value.sound,...(value.volume===undefined?{}:{volume:value.volume})};
   throw Error('Invalid Xbox voice command.');
 }
 
