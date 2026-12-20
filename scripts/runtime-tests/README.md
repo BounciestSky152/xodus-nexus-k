@@ -58,6 +58,14 @@ The runtime does not provide a unique platform device identifier.
   check retained result handles, actual expiry events, queued/running unregister,
   reentrant unregister/close and cancellation through the failing bridge.
   Synthetic lifetime fixtures do not change production trust or prove game access.
+- `game-invite-probe.c`: the invite mailbox named by `XODUS_NEXUS_INVITES`.
+  An invite waiting before registration (cold launch) is taken once a callback
+  registers; each invite reaches every registration once, on its own queue
+  (Manual queues only when dispatched); malformed, oversized and non-multiplayer
+  files are removed without being raised; with nothing registered, invites wait;
+  a callback may unregister itself with wait; pending-invite registration stays
+  inert; unloading the runtime under a live registration does not crash it.
+  Synthetic URIs only, no account or network.
 - `package-content-probe.c`: extracted content registration with matching config,
   Appx identity/version, parent dependency and allowed products; real layout IDs
   and declared file presence, missing payload and DTD rejection, related/publisher

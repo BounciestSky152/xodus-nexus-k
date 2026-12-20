@@ -1,0 +1,385 @@
+diff --git a/dlls/xgameruntime/xgameinvite.c b/dlls/xgameruntime/xgameinvite.c
+index 876183f..9869569 100644
+--- a/dlls/xgameruntime/xgameinvite.c
++++ b/dlls/xgameruntime/xgameinvite.c
+@@ -19,6 +19,10 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
++#include <stddef.h>
++#include <stdlib.h>
++#include <string.h>
++#include <wchar.h>
+ #include "private.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(gdkc);
+@@ -69,27 +73,361 @@ static ULONG WINAPI x_game_invite_Release( IXGameInviteImpl2 *iface )
+     return ref;
+ }
+ 
+-/* Registrations are accepted and counted, never raised. */
++/* Accepted invites reach a running title through a mailbox folder that Nexus K
++ * names in XODUS_NEXUS_INVITES. When the player accepts an invite, Nexus K
++ * writes its ms-xbl-multiplayer:// URI there as one complete "*.uri" file
++ * (written aside, then renamed into place). While a title has an invite
++ * callback registered, a watcher thread takes each file, deletes it and hands
++ * the URI once to every registered callback on its own queue. A file written
++ * before the title registers (it was launched to accept the invite) waits
++ * until the first registration. Pending invites, which a title would show
++ * itself before the player decides, are never raised: Nexus K asks the
++ * player. Without the variable, registrations succeed and nothing arrives. */
++#define INVITE_URI_MAX  2048
++#define INVITE_POLL_MS  250
++
++struct invite_uri
++{
++    struct invite_uri *next;
++    char text[];
++};
++
++struct invite_registration
++{
++    LONG refs;
++    struct invite_registration *next;
++    UINT64 token;
++    XTaskQueueHandle queue;
++    void *context;
++    XGameInviteEventCallback *callback;
++    struct invite_uri *head, **tail;
++    BOOL removed, queued, running;
++    DWORD thread;
++};
++
++static SRWLOCK invite_lock = SRWLOCK_INIT;
++static CONDITION_VARIABLE invite_changed = CONDITION_VARIABLE_INIT;
++static struct invite_registration *invite_registrations;
+ static LONG64 game_invite_event_token;
++static WCHAR *invite_folder;
++static BOOL invite_folder_read, invite_watching;
++
++static void invite_drop( struct invite_registration *registration )
++{
++    struct invite_uri *uri;
++    while ((uri = registration->head))
++    {
++        registration->head = uri->next;
++        free( uri );
++    }
++    registration->tail = &registration->head;
++}
++
++static void invite_release( struct invite_registration *registration )
++{
++    if (InterlockedDecrement( &registration->refs )) return;
++    invite_drop( registration );
++    if (registration->queue) IXThreadingImpl_XTaskQueueCloseHandle( x_threading_impl, registration->queue );
++    free( registration );
++}
++
++/* invite_lock held. Pending unregisters stay visible to a later wait. */
++static BOOL invite_retire( struct invite_registration *registration )
++{
++    struct invite_registration **link;
++    for (link = &invite_registrations; *link && *link != registration; link = &(*link)->next);
++    if (!*link) return FALSE;
++    *link = registration->next;
++    return TRUE;
++}
++
++static void invite_submit( struct invite_registration *registration );
++
++static void CALLBACK invite_callback( void *arg, BOOLEAN canceled )
++{
++    struct invite_registration *registration = arg;
++    struct invite_uri *uri = NULL;
++    BOOL again = FALSE, retired = FALSE;
++
++    AcquireSRWLockExclusive( &invite_lock );
++    registration->queued = FALSE;
++    if (!canceled && !registration->removed && (uri = registration->head))
++    {
++        if (!(registration->head = uri->next)) registration->tail = &registration->head;
++        registration->running = TRUE;
++        registration->thread = GetCurrentThreadId();
++    }
++    ReleaseSRWLockExclusive( &invite_lock );
++
++    if (uri)
++    {
++        TRACE( "delivering an invite to callback %p.\n", registration->callback );
++        registration->callback( registration->context, uri->text );
++        free( uri );
++    }
++
++    AcquireSRWLockExclusive( &invite_lock );
++    registration->running = FALSE;
++    if (registration->removed) retired = invite_retire( registration );
++    else if (canceled) invite_drop( registration );
++    else if (registration->head) again = registration->queued = TRUE;
++    WakeAllConditionVariable( &invite_changed );
++    ReleaseSRWLockExclusive( &invite_lock );
++    if (retired) invite_release( registration );
++    /* One invite per callback; the queue reference carries the next one. */
++    if (again) invite_submit( registration );
++    else invite_release( registration );
++}
++
++/* Takes over a queue reference. Submission may run the callback inline. */
++static void invite_submit( struct invite_registration *registration )
++{
++    BOOL retired = FALSE;
++    HRESULT hr = IXThreadingImpl_XTaskQueueSubmitCallback( x_threading_impl, registration->queue,
++                                                           XTaskQueuePort_Completion, registration, invite_callback );
++    if (SUCCEEDED(hr)) return;
++    WARN( "could not queue an invite, hr %#lx; dropping it.\n", hr );
++    AcquireSRWLockExclusive( &invite_lock );
++    registration->queued = FALSE;
++    invite_drop( registration );
++    if (registration->removed) retired = invite_retire( registration );
++    WakeAllConditionVariable( &invite_changed );
++    ReleaseSRWLockExclusive( &invite_lock );
++    if (retired) invite_release( registration );
++    invite_release( registration );
++}
++
++/* Hands one URI to every live registration, then queues their callbacks. */
++static void invite_dispatch( const char *text )
++{
++    struct invite_registration *registration;
++    struct invite_uri *uri;
++    size_t size = strlen( text ) + 1;
++
++    AcquireSRWLockExclusive( &invite_lock );
++    for (registration = invite_registrations; registration; registration = registration->next)
++    {
++        if (registration->removed || !registration->queue) continue;
++        if (!(uri = malloc( offsetof( struct invite_uri, text ) + size ))) continue;
++        uri->next = NULL;
++        memcpy( uri->text, text, size );
++        *registration->tail = uri;
++        registration->tail = &uri->next;
++    }
++    ReleaseSRWLockExclusive( &invite_lock );
++
++    for (;;)
++    {
++        AcquireSRWLockExclusive( &invite_lock );
++        for (registration = invite_registrations; registration; registration = registration->next)
++            if (!registration->removed && registration->head && !registration->queued && !registration->running) break;
++        if (registration)
++        {
++            registration->queued = TRUE;
++            InterlockedIncrement( &registration->refs );
++        }
++        ReleaseSRWLockExclusive( &invite_lock );
++        if (!registration) break;
++        invite_submit( registration );
++    }
++}
++
++/* An invite URI is printable ASCII behind the multiplayer scheme, nothing else. */
++static BOOL invite_valid( char *text, DWORD size )
++{
++    static const char scheme[] = "ms-xbl-multiplayer://";
++    DWORD i;
++
++    while (size && (text[size - 1] == '\n' || text[size - 1] == '\r' || text[size - 1] == ' ')) size--;
++    text[size] = 0;
++    if (size <= sizeof(scheme) - 1 || size > INVITE_URI_MAX) return FALSE;
++    if (_strnicmp( text, scheme, sizeof(scheme) - 1 )) return FALSE;
++    for (i = 0; i < size; i++) if (text[i] < 0x21 || text[i] > 0x7e) return FALSE;
++    return TRUE;
++}
++
++static void invite_take( const WCHAR *path )
++{
++    char text[INVITE_URI_MAX + 2];
++    DWORD size = 0;
++    HANDLE file;
++    BOOL read;
++
++    file = CreateFileW( path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL );
++    if (file == INVALID_HANDLE_VALUE) return;
++    read = ReadFile( file, text, sizeof(text) - 1, &size, NULL );
++    CloseHandle( file );
++    /* A file that cannot be removed would be delivered on every pass. */
++    if (!DeleteFileW( path ))
++    {
++        WARN( "could not remove invite file %s, error %lu.\n", debugstr_w( path ), GetLastError() );
++        return;
++    }
++    if (!read || !invite_valid( text, size ))
++    {
++        WARN( "ignoring malformed invite file %s.\n", debugstr_w( path ) );
++        return;
++    }
++    invite_dispatch( text );
++}
++
++/* A file is only taken while someone can still receive it. */
++static BOOL invite_live( void )
++{
++    struct invite_registration *registration;
++
++    AcquireSRWLockShared( &invite_lock );
++    for (registration = invite_registrations; registration; registration = registration->next)
++        if (!registration->removed && registration->queue) break;
++    ReleaseSRWLockShared( &invite_lock );
++    return registration != NULL;
++}
++
++static void invite_scan( void )
++{
++    WIN32_FIND_DATAW data;
++    size_t length = wcslen( invite_folder );
++    WCHAR *path;
++    HANDLE find;
++
++    if (!(path = malloc( (length + 2 + MAX_PATH) * sizeof(WCHAR) ))) return;
++    memcpy( path, invite_folder, length * sizeof(WCHAR) );
++    wcscpy( path + length, L"\\*.uri" );
++    if ((find = FindFirstFileW( path, &data )) != INVALID_HANDLE_VALUE)
++    {
++        do
++        {
++            size_t name = wcslen( data.cFileName );
++            /* Wildcards also match 8.3 aliases; only a real "*.uri" name counts. */
++            if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || name < 5 ||
++                _wcsicmp( data.cFileName + name - 4, L".uri" )) continue;
++            if (!invite_live()) break;
++            path[length] = '\\';
++            wcscpy( path + length + 1, data.cFileName );
++            invite_take( path );
++        } while (FindNextFileW( find, &data ));
++        FindClose( find );
++    }
++    free( path );
++}
++
++/* Holds its own module reference, so a title that unloads the runtime after
++ * unregistering never pulls the code out from under the watcher. */
++static DWORD WINAPI invite_watch( void *module )
++{
++    struct invite_registration *registration;
++
++    for (;;)
++    {
++        Sleep( INVITE_POLL_MS );
++        AcquireSRWLockExclusive( &invite_lock );
++        for (registration = invite_registrations; registration; registration = registration->next)
++            if (!registration->removed && registration->queue) break;
++        if (!registration) invite_watching = FALSE;
++        ReleaseSRWLockExclusive( &invite_lock );
++        if (!registration) break;
++        invite_scan();
++    }
++    FreeLibraryAndExitThread( module, 0 );
++    return 0;
++}
++
++/* invite_lock held. Read once: a title's environment does not change. */
++static BOOL invite_mailbox( void )
++{
++    DWORD length;
++
++    if (invite_folder_read) return invite_folder != NULL;
++    invite_folder_read = TRUE;
++    length = GetEnvironmentVariableW( L"XODUS_NEXUS_INVITES", NULL, 0 );
++    if (length < 2 || length > 32767 || !(invite_folder = malloc( length * sizeof(WCHAR) ))) return FALSE;
++    if (GetEnvironmentVariableW( L"XODUS_NEXUS_INVITES", invite_folder, length ) != length - 1)
++    {
++        free( invite_folder );
++        invite_folder = NULL;
++        return FALSE;
++    }
++    while (length > 2 && invite_folder[length - 2] == '\\') invite_folder[--length - 1] = 0;
++    TRACE( "invite mailbox %s.\n", debugstr_w( invite_folder ) );
++    return TRUE;
++}
+ 
+ static HRESULT WINAPI x_game_invite_XGameInviteRegisterForEvent( IXGameInviteImpl2 *iface, XTaskQueueHandle queue, void *context, XGameInviteEventCallback *callback, XTaskQueueRegistrationToken *token )
+ {
+-    FIXME( "iface %p, queue %p, context %p, callback %p, token %p: accepted, no invite will be raised.\n",
+-           iface, queue, context, callback, token );
++    struct invite_registration *registration;
++    HMODULE module = NULL;
++    HANDLE thread;
++    BOOL start = FALSE;
++    HRESULT hr;
++
++    TRACE( "iface %p, queue %p, context %p, callback %p, token %p.\n", iface, queue, context, callback, token );
+ 
+     if (!callback || !token) return E_INVALIDARG;
++    if (!(registration = calloc( 1, sizeof(*registration) ))) return E_OUTOFMEMORY;
++    registration->refs = 1; /* registry */
++    registration->tail = &registration->head;
++    registration->context = context;
++    registration->callback = callback;
++    if (queue) hr = IXThreadingImpl_XTaskQueueDuplicateHandle( x_threading_impl, queue, &registration->queue );
++    else hr = IXThreadingImpl_XTaskQueueGetCurrentProcessTaskQueue( x_threading_impl, &registration->queue ) ? S_OK : E_FAIL;
++    if (FAILED(hr))
++    {
++        /* This registration always succeeded; keep it, without delivery. */
++        WARN( "no queue for invite delivery, hr %#lx.\n", hr );
++        registration->queue = NULL;
++    }
+ 
+-    /* Refusing left the caller's token untouched, and a title reads it back
+-     * regardless and unregisters with it. Handing back a real token costs
+-     * nothing -- no invite is raised either way. */
+-    token->token = InterlockedIncrement64( &game_invite_event_token );
++    AcquireSRWLockExclusive( &invite_lock );
++    registration->token = token->token = InterlockedIncrement64( &game_invite_event_token );
++    registration->next = invite_registrations;
++    invite_registrations = registration;
++    if (!invite_mailbox()) FIXME( "XODUS_NEXUS_INVITES is not set; no invite will be raised.\n" );
++    else if (registration->queue && !invite_watching) start = invite_watching = TRUE;
++    ReleaseSRWLockExclusive( &invite_lock );
++
++    if (start)
++    {
++        if (GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, (const WCHAR *)invite_watch, &module ) &&
++            (thread = CreateThread( NULL, 0, invite_watch, module, 0, NULL )))
++            CloseHandle( thread );
++        else
++        {
++            ERR( "could not start the invite watcher, error %lu.\n", GetLastError() );
++            if (module) FreeLibrary( module );
++            AcquireSRWLockExclusive( &invite_lock );
++            invite_watching = FALSE;
++            ReleaseSRWLockExclusive( &invite_lock );
++        }
++    }
+     return S_OK;
+ }
+ 
+ static BOOLEAN WINAPI x_game_invite_XGameInviteUnregisterForEvent( IXGameInviteImpl2 *iface, XTaskQueueRegistrationToken token, BOOLEAN wait )
+ {
++    struct invite_registration *registration;
++    BOOL pending, retired = FALSE;
++
+     TRACE( "iface %p, token %I64d, wait %d.\n", iface, token.token, wait );
+-    return TRUE;
++
++    AcquireSRWLockExclusive( &invite_lock );
++    for (registration = invite_registrations; registration; registration = registration->next)
++        if (registration->token == token.token) break;
++    if (!registration)
++    {
++        ReleaseSRWLockExclusive( &invite_lock );
++        return TRUE;
++    }
++    InterlockedIncrement( &registration->refs );
++    registration->removed = TRUE;
++    pending = registration->queued || registration->running;
++    /* Suppress queued work without pumping a Manual queue. Never self-wait. */
++    while (wait && registration->running && registration->thread != GetCurrentThreadId())
++        SleepConditionVariableSRW( &invite_changed, &invite_lock, INFINITE, 0 );
++    if (wait || !pending) retired = invite_retire( registration );
++    ReleaseSRWLockExclusive( &invite_lock );
++    if (retired) invite_release( registration );
++    invite_release( registration );
++    return wait || !pending;
+ }
+ 
+ static HRESULT WINAPI x_game_invite_XGameInviteRegisterForPendingEvent( IXGameInviteImpl2 *iface, XTaskQueueHandle queue, void *context, XGameInviteEventCallback *callback, XTaskQueueRegistrationToken *token )
