@@ -25,7 +25,6 @@ it('restores the parent-owned filters after the library is recreated',()=>{
     expect(html).toMatch(/role="radio" aria-checked="true" class="active">Owned</);
     expect(html).toMatch(/role="radio" aria-checked="true" class="active">Installed</);
     expect(html).toContain('<option value="pass-tier" selected="">');
-    expect(html).toContain('value="Edition"');
     expect(html).not.toMatch(/aria-checked="true" class="active">All (games|states)</);
   }
 });

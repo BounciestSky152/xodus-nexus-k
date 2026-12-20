@@ -509,6 +509,15 @@ export function storeShelf(products: CatalogProduct[], shelf: StoreShelf): Catal
 }
 
 /** A dropdown styled like the filter pills beside it. */
+/** A search field shaped like the filter pills beside it. Enter submits; Esc clears. */
+export function PillSearch({ label, placeholder, value, change, submit, className }: { label: string; placeholder: string; value: string; change: (value: string) => void; submit?: (value: string) => void; className?: string }) {
+  return <label className={`pill-search${className ? ` ${className}` : ''}`}><Search />
+    <input type="search" aria-label={label} placeholder={placeholder} value={value} onChange={event => change(event.target.value)}
+      onKeyDown={event => { if (event.key === 'Enter') submit?.(value.trim()); else if (event.key === 'Escape' && value) { event.preventDefault(); change(''); } }} />
+    {value ? <button type="button" aria-label="Clear search" onClick={() => change('')}><X /></button> : null}
+  </label>;
+}
+
 export function PillSelect<T extends string>({ label, value, options, change, groups }: { label: string; value: T; options: [T, string][]; change: (value: T) => void; groups?: { label: string; options: [T, string][] }[] }) {
   return <label className="pill-select"><span>{label}</span><select aria-label={label} value={value} onChange={event => change(event.target.value as T)}>
     {options.map(([option, text]) => <option key={option} value={option}>{text}</option>)}
@@ -553,8 +562,8 @@ export function StoreProductCard({ product, selected, disabled, label, select, i
   </article>;
 }
 
-function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearSearch }: {
-  data: AppSnapshot; toast: (value: Toast) => void; go: (page: Page) => void; initialQuery: string; sort: StoreSort; onSortChange: (sort: StoreSort) => void; onClearSearch?: () => void;
+function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearSearch, onSearch }: {
+  data: AppSnapshot; toast: (value: Toast) => void; go: (page: Page) => void; initialQuery: string; sort: StoreSort; onSortChange: (sort: StoreSort) => void; onClearSearch?: () => void; onSearch?: (query: string) => void;
 }) {
   const startPackageInstall = usePackageInstall();
   const mainRef = useRef<HTMLElement>(null);
@@ -565,7 +574,8 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
   const [filters, setFilters] = useState<StoreFilters>(defaultStoreFilters);
   const myTier = data.auth.stored === true ? currentGamePassTier(data.auth.subscription) : undefined;
   const view = (products: CatalogProduct[]) => sortCatalogProducts(filterCatalogProducts(products, filters, myTier), sort);
-  function storeHome() { setCatalog(undefined); setCollection(undefined); setSelected(undefined); setFilters(defaultStoreFilters); onClearSearch?.(); }
+  const [query, setQuery] = useState(initialQuery);
+  function storeHome() { setCatalog(undefined); setCollection(undefined); setSelected(undefined); setFilters(defaultStoreFilters); setQuery(''); onClearSearch?.(); }
   const [selected, setSelected] = useState<CatalogProduct>();
   const [loadingMore, setLoadingMore] = useState(false);
   const [manualProductId, setManualProductId] = useState('');
@@ -739,7 +749,10 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
 
   const section = catalog ? 'search' : request?.chart ?? 'home';
   return <main className="page store-page" ref={mainRef}>
-    <header className="page-header"><div><h1>Store</h1></div><span className="catalog-source"><StatusDot />Microsoft Store</span></header>
+    <header className="page-header store-header"><div><h1>Store</h1></div>
+      <PillSearch className="store-search" label="Search the Store" placeholder="Search games and add-ons" value={query} change={setQuery}
+        submit={value => { if (value.length >= 2) onSearch?.(value); }} />
+      <span className="catalog-source"><StatusDot />Microsoft Store</span></header>
     <nav className="store-nav" aria-label="Store lists">
       <FilterPills label="Store lists" value={section} options={[['home', 'Home'], ...storeCharts.map(({ id, label }) => [id, label] as [string, string])]} change={value => value === 'home' ? storeHome() : openCollection(value as StoreChart, request?.genre)} />
       <PillSelect label="Category" value={request?.genre ?? ''} options={[['', 'All categories'], ...storeGenres.map(genre => [genre, genreLabel(genre)] as [string, string])]}
@@ -852,7 +865,6 @@ export function AccountGames({ data, toast, selectedId, select, menu, filters, o
   const setKind = (kind: LibraryFilters['kind']) => updateFilters({ kind });
   const setPlayState = (playState: LibraryFilters['playState']) => updateFilters({ playState });
   const setSort = (sort: LibraryFilters['sort']) => updateFilters({ sort });
-  const setQuery = (query: string) => updateFilters({ query });
   const [result, setResult] = useState<AccountLibraryPage>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -921,7 +933,6 @@ export function AccountGames({ data, toast, selectedId, select, menu, filters, o
       <PillSelect label="Sort" value={sort === 'tier-mine' && !myTier ? 'installed-first' : sort} change={setSort}
         options={[['installed-first', 'Installed first'], ['pass-tier', 'Game Pass tier']]}
         groups={[{ label: 'Games in a Game Pass plan', options: [...(myTier ? [['tier-mine', `My plan (${gamePassTierLabels[myTier]})`] as [LibraryFilters['sort'], string]] : []), ...gamePassTiers.map(tier => [`tier-${tier}`, gamePassTierLabels[tier]] as [LibraryFilters['sort'], string])] }]} />
-      <label className="library-filter-search">Search<input aria-label="Search library" placeholder="Search your games" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <button className="secondary library-refresh" aria-label="Refresh library" title="Refresh library" disabled={!available || busy} onClick={() => load(true)}>{busy ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
     </div>
     <div className="account-games-results">
@@ -1210,7 +1221,9 @@ export function LibraryPage({ data, toast, filters, onFiltersChange, selection }
     </>} /> : null;
   return <main ref={pageRef} className={`page library-page${detailOpen && selected ? ' library-detail-open' : ''}`}>
     <div hidden={Boolean(detailOpen && selected)}>
-    <header className="page-header" data-gamepad-library-header><div><h1>My Library</h1><p>Your owned games, Game Pass games and local installations.</p></div><div className="button-row"><button className="secondary" disabled={data.auth.stored !== true || gameBusy || Object.values(data.gameUpdates ?? {}).some(update => update.checking)} onClick={() => checkUpdates()}><RefreshCw />Check game updates</button><button className="secondary" onClick={importGame}><Plus />Import game</button></div></header>
+    <header className="page-header store-header" data-gamepad-library-header><div><h1>My Library</h1><p>Your owned games, Game Pass games and local installations.</p></div>
+      {filters && onFiltersChange ? <PillSearch className="store-search" label="Search library" placeholder="Search your games" value={filters.query} change={query => onFiltersChange({ ...filters, query })} /> : null}
+      <div className="button-row"><button className="secondary" disabled={data.auth.stored !== true || gameBusy || Object.values(data.gameUpdates ?? {}).some(update => update.checking)} onClick={() => checkUpdates()}><RefreshCw />Check game updates</button><button className="secondary" onClick={importGame}><Plus />Import game</button></div></header>
     <div className="library-layout">
       <AccountGamesForUser data={data} toast={toast} filters={filters} onFiltersChange={onFiltersChange} selectedId={selected?.id} select={selectGame} menu={openMenu} />
     </div>
@@ -1479,32 +1492,11 @@ export function FirstRunWizard({ data, toast }: { data: AppSnapshot; toast: (val
   </div>;
 }
 
-export function GlobalSearch({ games, page, query, change, submit, select }: {
-  games: Game[]; page: Page; query: string; change: (value: string) => void;
-  submit: (value: string) => void; select: (id: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => setOpen(false), [page]);
-  const term = query.trim().toLowerCase();
-  const results = term ? games.filter(game => `${game.title} ${game.storeId ?? ''}`.toLowerCase().includes(term)) : [];
-  const visible = open && page !== 'store' && results.length > 0;
-  return <div className="search-box" onFocus={() => setOpen(true)} onBlur={event => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
-  }}><Search /><input value={query} onChange={event => { change(event.target.value); setOpen(true); }} onKeyDown={event => {
-    if (event.key === 'Escape') setOpen(false);
-    if (event.key === 'Enter' && term.length >= 2) { setOpen(false); submit(query.trim()); }
-  }} aria-expanded={visible} aria-controls={visible ? 'global-search-results' : undefined} placeholder="Search games, add-ons and your library" />
-    {query ? <button aria-label="Clear search" onClick={() => { change(''); setOpen(false); }}><X /></button> : null}
-    {visible ? <div className="search-results" id="global-search-results">{results.map(game => <button key={game.id} onClick={() => { setOpen(false); change(''); select(game.id); }}><Cover game={game} /><span><GameTitle title={game.title} /><small>{game.storeId ?? game.path}</small></span></button>)}</div> : null}
-  </div>;
-}
-
 export default function App() {
   const [page, setPage] = useState<Page>(() => window.location.hash === '#store' ? 'store' : 'home');
   const [data, setData] = useState<AppSnapshot>(emptySnapshot);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<Toast>();
-  const [search, setSearch] = useState('');
   const [submittedSearch, setSubmittedSearch] = useState('');
   const [storeSort, setStoreSort] = useState<StoreSort>('relevance');
   // App stays mounted while pages change, unlike LibraryPage/AccountGames.
@@ -1534,7 +1526,6 @@ export default function App() {
   function openLibraryGame(id: string) {
     if (!data.games.some(game => game.id === id)) return;
     setLibrarySelection({ id });
-    setSearch('');
     changeLibraryFilters({ ...defaultLibraryFilters, playState: 'installed', sort: libraryFilters.sort });
     setPage('library');
   }
@@ -1547,8 +1538,8 @@ export default function App() {
     <Sidebar data={data} page={page} go={setPage} openGame={openLibraryGame} />
 
     <section className="content-shell">
-      <header className="topbar"><GlobalSearch games={data.games} page={page} query={search} change={setSearch} submit={value => { setSubmittedSearch(value); setPage('store'); }} select={openLibraryGame} /><TopStatus data={data} go={setPage} /></header>
-      <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => { setSubmittedSearch(''); setSearch(''); }} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
+      <header className="topbar"><TopStatus data={data} go={setPage} /></header>
+      <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => setSubmittedSearch('')} onSearch={setSubmittedSearch} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
     </section>
     {toast ? <div className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check /> : toast.kind === 'error' ? <CircleAlert /> : <Terminal />}<span>{toast.message}</span><button onClick={() => setToast(undefined)}><X /></button></div> : null}
   </div><GamepadNavigation back={() => setPage('home')} page={delta => setPage(current => {
