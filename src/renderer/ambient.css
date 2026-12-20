@@ -397,3 +397,22 @@
 .social-tabs button { flex: 1 1 auto; white-space: nowrap; }
 .game-invite-row .social-name { flex: 1; min-width: 0; }
 :root[data-theme="light"] .library-filters .pill-search input { height: 32px; padding: 0; border: 0; border-radius: 0; background: transparent; color: #1b1e22; }
+/* Theme and glass rules style every library filter input/select; the pills draw their own surface. */
+:root .library-filters label.pill-search input, :root[data-background] .library-filters label.pill-search input { border: 0; border-radius: 0; background: transparent; }
+:root .library-filters label.pill-select select, :root[data-background] .library-filters label.pill-select select { border: 0; background-color: transparent; background-repeat: no-repeat; background-position: right 11px center; }
+:root .library-filters label.pill-select select:hover, :root[data-background] .library-filters label.pill-select select:hover { background-color: rgba(255, 255, 255, .08); }
+/* Search stays on the filter row: the pills tighten instead of wrapping it below. */
+@media (min-width: 1100px) {
+  .library-filters, .store-nav { flex-wrap: nowrap; }
+  .library-filters .filter-pills button, .store-nav .filter-pills button { padding: 0 10px; }
+  .filter-search, .library-filters label.filter-search { flex: 1 1 140px; min-width: 120px; }
+  .store-nav .pill-select, .library-filters .pill-select { flex: none; }
+}
+:root .library-filters label.pill-select select, :root[data-background] .library-filters label.pill-select select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23c8ccd1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+:root[data-theme="light"] .library-filters label.pill-select select, :root[data-theme="light"][data-background] .library-filters label.pill-select select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23292d31' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+@media (min-width: 1100px) {
+  .store-nav .filter-pills { flex: none; flex-wrap: nowrap; gap: 2px; }
+  .store-nav .filter-pills button { padding: 0 9px; }
+  .store-nav .filter-search { min-width: 44px; }
+}
+@media (min-width: 1100px) and (max-width: 1399px) { .store-nav .pill-select > span { display: none; } .store-nav .pill-select { padding-left: 3px; } }

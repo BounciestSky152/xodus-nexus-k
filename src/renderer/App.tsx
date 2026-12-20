@@ -755,7 +755,7 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
       <FilterPills label="Store lists" value={section} options={[['home', 'Home'], ...storeCharts.map(({ id, label }) => [id, label] as [string, string])]} change={value => value === 'home' ? storeHome() : openCollection(value as StoreChart, request?.genre)} />
       <PillSelect label="Category" value={request?.genre ?? ''} options={[['', 'All categories'], ...storeGenres.map(genre => [genre, genreLabel(genre)] as [string, string])]}
         change={genre => { if (genre) openCollection(request && chartTakesGenre(request.chart) ? request.chart : 'TopTrending', genre as StoreGenre); else if (request) openCollection(request.chart); }} />
-      <PillSearch className="filter-search" label="Search the Store" placeholder="Search games and add-ons" value={query} change={setQuery}
+      <PillSearch className="filter-search" label="Search the Store" placeholder="Search the Store" value={query} change={setQuery}
         submit={value => { if (value.length >= 2) onSearch?.(value); }} />
     </nav>
     <div className={`store-layout ${selected ? 'has-detail' : ''}`}>
