@@ -85,3 +85,28 @@ describe('social failure details', () => {
     expect(socialFailureDetails('')).toBe('');
   });
 });
+describe('photos in messages',()=>{
+  const photoMessage={id:'m1',sender:'1',timestamp:'2026-12-20T10:00:00Z',text:'',hidden:false,mine:false,images:[{url:'https://img.example/a.jpg?sig=1',fileType:'jpg',width:640,height:480}]};
+  it('keeps photo links from conversations and downloads only those',async()=>{
+    const api=new XboxSocial(()=>({binary:'cli',account:'account'}),async()=>response('account','conversation',[photoMessage,{...photoMessage,id:'m2',hidden:true,images:[{url:'https://img.example/hidden.jpg',fileType:'jpg',width:null,height:null}]}]));
+    const [shown,hidden]=await api.conversation('1');
+    expect(shown.images).toEqual(photoMessage.images);expect(hidden.images).toBeUndefined();
+    expect(api.hasPhoto('https://img.example/a.jpg?sig=1')).toBe(true);expect(api.hasPhoto('https://img.example/hidden.jpg')).toBe(false);
+  });
+  it('rejects photo parts with unsafe links',async()=>{
+    for(const url of ['http://img.example/a.jpg','https://user:pw@img.example/a.jpg','javascript:alert(1)']){
+      const api=new XboxSocial(()=>({binary:'cli',account:'account'}),async()=>response('account','conversation',[{...photoMessage,images:[{...photoMessage.images[0],url}]}]));
+      await expect(api.conversation('1')).rejects.toThrow();
+    }
+  });
+  it('sends a photo with an optional caption only on a backend that supports it',async()=>{
+    const reader=vi.fn(async()=>response('account','sent',[{id:'sent'}]));
+    const image={data:'AAAA',fileType:'jpg',width:10,height:20};
+    await expect(new XboxSocial(()=>({binary:'cli',account:'account'}),reader).sendPhoto('account','1','',image)).rejects.toThrow('backend 0.2.16');
+    const api=new XboxSocial(()=>({binary:'cli',account:'account',photos:true}),reader);
+    await api.sendPhoto('account','1','  ',image);await api.sendPhoto('account','1','look',image);
+    expect(JSON.parse(reader.mock.calls[0][2] as string)).toEqual({account:'account',xuid:'1',image});
+    expect(JSON.parse(reader.mock.calls[1][2] as string)).toEqual({account:'account',xuid:'1',text:'look',image});
+    await expect(api.sendPhoto('other','1','',image)).rejects.toThrow('account changed');
+  });
+});

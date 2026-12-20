@@ -101,3 +101,25 @@ it('re-reads the party when the visibility reply has no party document',async()=
   expect(calls.map(c=>c.operation)).toEqual(['create','set-joinability','get']);
   expect(party.current.joinability).toBe('followedByMembers');
 });
+it('lets only the leader kick one other member and shows the party Xbox returns',async()=>{
+  const chat=new Chat();const calls:any[]=[];let leader=true;
+  const read=vi.fn(async(_binary:string,_args:string[],input:string|undefined)=>{
+    const request=JSON.parse(input!);calls.push(request);
+    const two={...doc(),members:[{xuid:'1',role:leader?'owner':null},{xuid:'2',role:leader?null:'owner'}],owner:leader?'1':'2'};
+    const result=request.operation==='kick'?{...doc(),members:[{xuid:'1',role:'owner'}],owner:'1'}:two;
+    return JSON.stringify({schema:1,kind:'party',account:'account',operation:request.operation,result});
+  });
+  const party=new XboxParty(()=>({binary:'cli',account:'account'}),read,chat as any);
+  await expect(party.kick('2')).rejects.toThrow('Connect to an Xbox party');
+  party.connected((await party.start('offer')).id);
+  expect(party.current.members).toHaveLength(2);
+  await expect(party.kick('1')).rejects.toThrow('Use Leave');
+  await expect(party.kick('3')).rejects.toThrow('no longer in the party');
+  await expect(party.kick('x')).rejects.toThrow('Select a party member');
+  await party.kick('2');
+  expect(calls.at(-1)).toMatchObject({operation:'kick',partyId:'owned-party',xuid:'2'});
+  expect(party.current.members).toEqual([{xuid:'1',role:'owner'}]);
+  const follower=new XboxParty(()=>({binary:'cli',account:'account'}),read,new Chat() as any);leader=false;
+  follower.connected((await follower.start('offer')).id);
+  await expect(follower.kick('2')).rejects.toThrow('Only the party leader');
+});

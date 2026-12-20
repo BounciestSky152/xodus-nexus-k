@@ -465,6 +465,18 @@ export interface LauncherApi {
   getXboxInbox(): Promise<XboxConversation[]>;
   getXboxConversation(xuid: string): Promise<XboxMessage[]>;
   sendXboxMessage(account: string, xuid: string, text: string): Promise<XboxMessageReceipt>;
+  /** Whether the installed backend can send photos (0.2.16 or newer). */
+  canSendXboxPhotos(): Promise<boolean>;
+  /** Opens a file picker; undefined when cancelled. The token sends this photo once. */
+  pickXboxPhoto(): Promise<{ token: string; preview: string; width: number; height: number } | undefined>;
+  sendXboxPhoto(account: string, xuid: string, token: string, text: string): Promise<XboxMessageReceipt>;
+  /** A photo seen in a conversation, as a data URL. */
+  getXboxPhoto(url: string): Promise<string>;
+  /** The user's own soundboard sounds (built-ins live in the renderer). */
+  listSoundboard(): Promise<{ id: string; name: string }[]>;
+  /** Opens a file picker; undefined when cancelled. */
+  addSoundboardSound(): Promise<{ id: string; name: string } | undefined>;
+  removeSoundboardSound(id: string): Promise<void>;
   getXboxPlayerProfile(xuid: string): Promise<XboxPlayerProfile>;
   /** Xbox players matching a gamertag, friends or not. */
   searchXboxPeople(query: string): Promise<XboxPeoplePage>;

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { XboxFriend, XboxInvite, XboxPartyState, XboxVoiceState } from '../shared/types';
-import { InvitePicker, inviteRows, PartyPanel } from './OverlaySocial';
+import { InvitePicker, inviteRows, KickPicker, PartyMenu, PartyPanel, photoBox, SoundboardPanel } from './OverlaySocial';
 
 const friend = (xuid: string, gamertag: string, patch: Partial<XboxFriend> = {}) => ({ xuid, gamertag, online: false, favorite: false, inParty: false, presence: '', ...patch }) as XboxFriend;
 const friends = [friend('11', 'Online Pal', { online: true }), friend('12', 'Offline Pal'), friend('13', 'Party Pal', { online: true, inParty: true })];
@@ -12,9 +12,13 @@ const panel = (party: XboxPartyState, invites: XboxInvite[] = []) =>
   renderToStaticMarkup(<PartyPanel party={party} voice={voice} invites={invites} friends={friends} join={{ ...join(party), invites }} />);
 const inParty: XboxPartyState = { phase: 'connected', id: 'party-1', selfXuid: '1', members: [{ xuid: '1', role: 'owner' }] };
 
-it('puts Invite on the party controls row instead of an inline friends list', () => {
+it('keeps the right side to a small soundboard button and a party options menu', () => {
   const html = panel(inParty);
-  expect(html).toMatch(/class="social-party-controls".*Mute.*Leave.*class="social-party-buttons end".*Invite</);
+  const end = html.split('social-party-buttons end compact')[1].split('</div>')[0];
+  expect(html).toMatch(/class="social-party-controls".*Mute.*Leave.*class="social-party-buttons end compact"/);
+  expect(end.match(/<button/g)).toHaveLength(2);
+  expect(end).toContain('aria-label="Soundboard"');
+  expect(end).toContain('aria-label="Party options"');
   expect(html).not.toContain('<h3>Invite friends');
   expect(html).not.toContain('Offline Pal');
 });
@@ -45,13 +49,34 @@ it('lists friends who are in a party with a way to ask for an invite', () => {
   expect(html).toMatch(/Friends in a party.*Party Pal.*Ask to join/);
 });
 
-it('shows who can join to everyone but the visibility switch only to the party leader', () => {
-  const html = panel({ ...inParty, joinability: 'followedByMembers' });
-  expect(html).toContain('Friends can join');
-  expect(html).toMatch(/aria-pressed="true"[^>]*>.*Friends can join<\/button>.*Invite</);
-  const member = panel({ ...inParty, selfXuid: '2', members: [{ xuid: '1', role: 'owner' }, { xuid: '2', role: null }] });
-  expect(member).toContain('Invite only');
-  const end = (html: string) => html.split('social-party-buttons end')[1].split('</div>')[0];
-  expect(end(html).match(/<button/g)).toHaveLength(2);
-  expect(end(member).match(/<button/g)).toHaveLength(1);
+it('shows who can join to everyone, and kick and the visibility switch only to the party leader', () => {
+  expect(panel({ ...inParty, joinability: 'followedByMembers' })).toContain('Friends can join');
+  const menu = (leader: boolean, others = 1) => renderToStaticMarkup(<PartyMenu connected leader={leader} open others={others} busy={false} invite={() => {}} kick={() => {}} toggle={() => {}} />);
+  expect(menu(true)).toMatch(/Invite people.*Kick someone.*aria-checked="true"[^>]*>.*Friends can join/);
+  expect(menu(false)).toContain('Invite people');
+  expect(menu(false)).not.toContain('Kick someone');
+  expect(menu(false)).not.toContain('menuitemcheckbox');
+  expect(menu(true, 0)).toMatch(/disabled=""[^>]*>.*Kick someone.*Nobody else is here yet/);
+});
+
+it('kicks only after a confirm step and lists only other members', () => {
+  const html = renderToStaticMarkup(<KickPicker members={[{ xuid: '2', role: null }]} name={() => 'Pal'} avatar={() => undefined} back={() => {}} />);
+  expect(html).toContain('Kick from party');
+  expect(html).toMatch(/Pal.*Kick<\/button>/);
+  expect(html).not.toContain('Confirm');
+});
+
+it('shows the built-in sounds in rows of three with an add button', () => {
+  const html = renderToStaticMarkup(<SoundboardPanel ready back={() => {}} />);
+  expect(html).toContain('Add sound');
+  expect(html).toContain('Air horn');
+  expect(html).toContain('class="soundboard-row"');
+  expect(renderToStaticMarkup(<SoundboardPanel ready={false} back={() => {}} />)).toContain('unlocks once party audio connects');
+});
+
+it('sizes photos up front so loading them never moves the chat', () => {
+  expect(photoBox({ width: 4000, height: 3000 })).toEqual({ width: 200, height: 150 });
+  expect(photoBox({ width: 1000, height: 4000 })).toEqual({ width: 48, height: 150 });
+  expect(photoBox({ width: 100, height: 80 })).toEqual({ width: 100, height: 80 });
+  expect(photoBox({ width: null, height: null })).toEqual({ width: 200, height: 150 });
 });

@@ -46,8 +46,8 @@ and adds the changes below.
   **Settings → Nexus overlay**, which also has an Open overlay now button) to open an overlay on top of it: play time,
   achievements, downloads, and buttons to resume, open Nexus K or quit the game.
   It also has your gamerpic and gamertag, a **Friends** list with who's online,
-  **Messages** to chat with friends, and **Party** for Xbox voice parties (start,
-  join invites, mute, invite friends). Works with a controller once open (B resumes).
+  **Messages** to chat with friends (photos too), and **Party** for Xbox voice parties (start,
+  join invites, mute, invite, kick, a soundboard). Works with a controller once open (B resumes).
   On KDE Plasma and other Wayland desktops, use **Ask the system again** or
   **Open … shortcuts** in that card if the key doesn't respond; in any window
   manager you can also bind a key to `xodus-nexus-k --toggle-overlay`.
@@ -148,8 +148,9 @@ must be enabled and unlocked. The first-run wizard can check it for you.
 | Nexus runtime | Built on [Xodus Proton](https://github.com/xodus-gaming/Proton) and [Xodus XGameRuntime](https://github.com/xodus-gaming/xgameruntime). Every game shares it. |
 
 The backend is built and published from this repository (`backend-v*` releases):
-the original Xodus Nexus backend recipe plus Nexus K's own patches, such as party
-visibility. The runtime still comes from the original Xodus Nexus releases.
+the original Xodus Nexus backend recipe plus Nexus K's own patches (party
+visibility, kicking from a party, photos in messages). Stable runtimes are published
+here too, with the original Xodus Nexus releases as a fallback.
 [scripts/BACKEND.md](scripts/BACKEND.md) explains how to build the backend.
 
 ## Credits and license

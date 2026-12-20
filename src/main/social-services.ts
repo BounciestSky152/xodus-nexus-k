@@ -1,4 +1,8 @@
-import { ipcMain } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
+import { BrowserWindow, dialog, ipcMain, nativeImage, net } from 'electron';
+import { Soundboard } from './soundboard.js';
+import { downloadPhoto, photoMime, preparePhoto, type OutgoingPhoto } from './xbox-photos.js';
 import type { XboxInvite } from '../shared/types.js';
 import { XboxSocial } from './xbox-native-social.js';
 import { resetSocialTransport } from './xbox-social-transport.js';
@@ -8,11 +12,13 @@ import { XboxVoiceHost } from './xbox-voice-host.js';
 import { newInvites } from './toasts.js';
 import { supportsSocialBroker } from './xbox-social-transport.js';
 
-export type SocialConnection = { account: string; binary: string };
+export type SocialConnection = { account: string; binary: string; photos?: boolean };
 type Options = {
   /** Compiled main-process directory, used to find the preload and renderer. */
   directory: string;
   connection: () => SocialConnection | undefined;
+  /** Folder for the user's own soundboard sounds. */
+  soundboard?: string;
   /** Launcher surfaces (main window, overlay) allowed to use Friends, chat and party. */
   surfaces: () => (Electron.WebContents | undefined)[];
   /** Party and game invites that arrived since the last list, for pop-ups. */
@@ -28,22 +34,28 @@ export class SocialServices {
   readonly party: XboxParty;
   readonly invites: XboxInvites;
   readonly voice: XboxVoiceHost;
+  readonly soundboard?: Soundboard;
   private identity = '';
   private invitesTimer: ReturnType<typeof setInterval>;
   private currentInvites: XboxInvite[] = [];
   private seenInvites?: Set<string>;
   private lastSlowPoll = 0;
+  /** Photos picked for sending, by one-time token. */
+  private readonly picked = new Map<string, { photo: OutgoingPhoto; expires: number }>();
+  private readonly photoCache = new Map<string, Promise<string>>();
 
   constructor(private readonly options: Options) {
     const { connection } = options;
     this.social = new XboxSocial(connection);
     this.party = new XboxParty(connection);
     this.invites = new XboxInvites(connection);
+    if (options.soundboard) this.soundboard = new Soundboard(options.soundboard);
     this.voice = new XboxVoiceHost(options.directory, {
       authorizeControl: event => this.fromSurface(event) && Boolean(connection()),
       stateChanged: state => this.send('xbox-voice-state', state),
       leave: () => this.party.leave(),
       canConnect: () => !this.party.active && !this.party.current.id,
+      sound: id => { if (!this.soundboard) throw Error('That sound could not be loaded.'); return this.soundboard.read(id); },
     });
     this.party.on('state', state => { this.send('xbox-party-state', state); this.voice.contents?.send('xbox-party-state', state); });
     this.invites.on('change', (invites: XboxInvite[]) => {
@@ -73,6 +85,8 @@ export class SocialServices {
     this.seenInvites = undefined;
     this.send('xbox-invites', []);
     this.social.clear();
+    this.picked.clear();
+    this.photoCache.clear();
     resetSocialTransport();
   }
 
@@ -124,6 +138,53 @@ export class SocialServices {
     handle('xbox-social-inbox', event => { this.surface(event); return this.social.inbox(); });
     handle('xbox-social-conversation', (event, xuid: string) => { this.surface(event); return this.social.conversation(xuid); });
     handle('xbox-social-send', (event, account: string, xuid: string, text: string) => { this.surface(event); return this.social.send(account, xuid, text); });
+    handle('xbox-social-photos', event => { this.surface(event); return this.social.photos; });
+    handle('xbox-social-pick-photo', async event => {
+      this.surface(event);
+      if (!this.social.photos) throw Error('Sending photos needs Nexus K backend 0.2.16 or newer. Update it in Settings → Xodus backend.');
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      const options: Electron.OpenDialogOptions = { title: 'Send a photo', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'] }] };
+      const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      const path = picked.filePaths[0];
+      if (picked.canceled || !path) return undefined;
+      if ((await stat(path)).size > 40_000_000) throw Error('That picture is too large to send.');
+      const bytes = await readFile(path);
+      const photo = preparePhoto(bytes, nativeImage.createFromBuffer(bytes));
+      const now = Date.now();
+      for (const [key, value] of this.picked) if (value.expires < now || this.picked.size > 3) this.picked.delete(key);
+      const token = randomUUID();
+      this.picked.set(token, { photo, expires: now + 15 * 60_000 });
+      return { token, preview: `data:${photoMime(photo.fileType)};base64,${photo.data}`, width: photo.width, height: photo.height };
+    });
+    handle('xbox-social-send-photo', (event, account: string, xuid: string, token: string, text: string) => {
+      this.surface(event);
+      const picked = typeof token === 'string' ? this.picked.get(token) : undefined;
+      if (!picked || picked.expires < Date.now()) throw Error('Pick the photo again.');
+      this.picked.delete(token);
+      return this.social.sendPhoto(account, xuid, typeof text === 'string' ? text : '', picked.photo);
+    });
+    handle('xbox-social-photo', (event, url: string) => {
+      this.surface(event);
+      if (typeof url !== 'string' || !this.social.hasPhoto(url)) throw Error('Open the conversation again to load this photo.');
+      let job = this.photoCache.get(url);
+      if (!job) {
+        job = downloadPhoto(url, (link, init) => net.fetch(link, init), AbortSignal.timeout(30_000));
+        job.catch(() => { if (this.photoCache.get(url) === job) this.photoCache.delete(url); });
+        this.photoCache.set(url, job);
+        while (this.photoCache.size > 40) this.photoCache.delete(this.photoCache.keys().next().value as string);
+      }
+      return job;
+    });
+    handle('xbox-soundboard-list', event => { this.surface(event); return this.soundboard?.list() ?? []; });
+    handle('xbox-soundboard-add', async event => {
+      this.surface(event);
+      if (!this.soundboard) throw Error('The soundboard is not available.');
+      const owner = BrowserWindow.fromWebContents(event.sender);
+      const options: Electron.OpenDialogOptions = { title: 'Add a sound', properties: ['openFile'], filters: [{ name: 'Sounds', extensions: ['mp3', 'ogg', 'oga', 'opus', 'wav', 'flac', 'm4a', 'aac', 'webm'] }] };
+      const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+      return picked.canceled || !picked.filePaths[0] ? undefined : this.soundboard.add(picked.filePaths[0]);
+    });
+    handle('xbox-soundboard-remove', (event, id: string) => { this.surface(event); if (typeof id !== 'string') throw Error('Choose a sound.'); return this.soundboard?.remove(id); });
     handle('xbox-people-search', (event, query: string) => { this.surface(event); return this.social.people('search', query); });
     handle('xbox-player-profile', (event, xuid: string) => { this.surface(event); return this.social.profile(xuid); });
     handle('xbox-party-state', event => { if (!this.voice.owns(event)) this.surface(event); return this.party.current; });
@@ -133,6 +194,7 @@ export class SocialServices {
     handle('xbox-party-connected', (event, id: string) => { this.media(event); this.party.connected(id); });
     handle('xbox-party-leave', event => { this.media(event); return this.party.leave(); });
     handle('xbox-party-invite', (event, xuid: string) => { this.surface(event); return this.party.invite(xuid); });
+    handle('xbox-party-kick', (event, xuid: string) => { this.surface(event); return this.party.kick(xuid); });
     handle('xbox-party-joinability', (event, value: string) => { this.surface(event); return this.party.setJoinability(value); });
     handle('xbox-party-voice-policy', (event, xuid: string) => { this.media(event); return this.party.voiceAllowed(xuid); });
     handle('xbox-party-microphone', event => {

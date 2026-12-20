@@ -1,6 +1,7 @@
 import {useEffect} from 'react';
 import type {XboxVoiceApi,XboxVoiceCommand,XboxVoiceHostApi,XboxVoiceState} from '../shared/types';
 import {XboxVoice,type VoiceState} from './xbox-voice';
+import {BUILTIN_SOUNDS,renderSound,type BuiltinSound} from './soundboard-sounds';
 
 /** Media lives here once per Nexus process, independently of any guide's lifetime. */
 export function XboxVoiceHost({api}:{api:XboxVoiceApi&XboxVoiceHostApi}){
@@ -28,6 +29,12 @@ export function XboxVoiceHost({api}:{api:XboxVoiceApi&XboxVoiceHostApi}){
         case 'mute':if(!members.has(command.xuid)||command.xuid===selfXuid)throw Error('That player is not a remote member of this party.');voice.mutePeer(command.xuid,command.muted);if(command.muted)muted.add(command.xuid);else muted.delete(command.xuid);publish();break;
         case 'leave':await voice.leave();break;
         case 'resume':await voice.resumeAudio();break;
+        case 'sound':{
+          const builtin=/^builtin:(.+)$/.exec(command.sound)?.[1];
+          if(builtin){if(!BUILTIN_SOUNDS.some(sound=>sound.id===builtin))throw Error('Unknown sound.');await voice.playSound({render:rate=>renderSound(builtin as BuiltinSound,rate)});}
+          else{if(!command.clip)throw Error('That sound could not be loaded.');const bytes=Uint8Array.from(atob(command.clip),c=>c.charCodeAt(0));await voice.playSound({data:bytes.buffer});}
+          break;
+        }
       }
     }
     const unsubscribeCommands=api.onXboxVoiceHostCommand(request=>{

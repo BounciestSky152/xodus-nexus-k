@@ -139,3 +139,8 @@ it('uses a query-free local media route and blocks navigation, redirects and pop
  expect(w.webContents.setWindowOpenHandler.mock.calls[0][0]({url:'https://example.test'})).toEqual({action:'deny'});
  await f.host.reset();await pending;
 });
+it('accepts soundboard commands only for built-in names or custom sound ids',()=>{
+  expect(voiceCommand({type:'sound',sound:'builtin:airhorn'})).toEqual({type:'sound',sound:'builtin:airhorn'});
+  expect(voiceCommand({type:'sound',sound:'custom:123e4567-e89b-12d3-a456-426614174000'})).toEqual({type:'sound',sound:'custom:123e4567-e89b-12d3-a456-426614174000'});
+  for(const value of [{type:'sound',sound:'../../etc/passwd'},{type:'sound',sound:'custom:abc'},{type:'sound',sound:'builtin:airhorn',clip:'AAAA'},{type:'sound'}])expect(()=>voiceCommand(value)).toThrow('command');
+});

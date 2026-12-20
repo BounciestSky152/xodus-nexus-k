@@ -8,7 +8,9 @@ export interface XboxFriend {
   favorite: boolean;
   inParty: boolean;
 }
-export interface XboxMessage { id: string; sender: string; timestamp: string | null; text: string; hidden: boolean; mine: boolean }
+/** A photo in a message; url is null when Xbox gave no safe link. */
+export interface XboxPhoto { url: string | null; fileType: string; width: number | null; height: number | null }
+export interface XboxMessage { id: string; sender: string; timestamp: string | null; text: string; hidden: boolean; mine: boolean; images?: XboxPhoto[] }
 export interface XboxPlayerProfile { xuid:string;gamertag:string;gamerscore:string|null;avatarUrl?:string|null }
 export type XboxPeopleList = 'search'|'recent'|'suggested'|'blocked'|'received-requests'|'sent-requests';
 export type XboxRelationshipAction = 'send-request'|'accept-request'|'cancel-request'|'decline-request'|'remove-friend'|'favorite'|'unfavorite'|'block'|'unblock';
@@ -63,6 +65,7 @@ export interface XboxVoiceApi {
   confirmXboxParty(id:string): Promise<void>;
   leaveXboxParty(): Promise<void>;
   inviteXboxPartyFriend(xuid:string): Promise<void>;
+  kickXboxPartyMember(xuid:string): Promise<void>;
   setXboxPartyJoinability(joinability:'inviteOnly'|'followedByMembers'): Promise<void>;
   xboxVoiceAllowed(xuid:string): Promise<boolean>;
   allowXboxMicrophone(): Promise<void>;
@@ -83,7 +86,9 @@ export type XboxVoiceCommand =
   | {type:'mute';xuid:string;muted:boolean}
   | {type:'setMuted';muted:boolean}
   | {type:'leave'}
-  | {type:'resume'};
+  | {type:'resume'}
+  /** builtin:<id> or custom:<id>; main attaches a custom sound's file as base64 clip. */
+  | {type:'sound';sound:string;clip?:string};
 export interface XboxVoiceControlApi {
   getXboxVoiceState():Promise<XboxVoiceState>;
   onXboxVoiceState(callback:(state:XboxVoiceState)=>void):()=>void;

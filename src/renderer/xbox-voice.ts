@@ -11,6 +11,10 @@ export class XboxVoice {
   private sender?:RTCRtpSender;
   private context?:AudioContext;
   private silence?:MediaStream;
+  /** Feeds the silence track; soundboard sounds (and the mic while one plays) mix into it. */
+  private mixer?:MediaStreamAudioDestinationNode;
+  private micSource?:MediaStreamAudioSourceNode;
+  private readonly playing=new Set<AudioBufferSourceNode>();
   private microphone?:MediaStream;
   private readonly audio=new Map<string,HTMLAudioElement>();
   private readonly peers=new Map<string,Peer>();
@@ -59,7 +63,7 @@ export class XboxVoice {
     this.update({connected:false,muted:true,error:undefined,audioBlocked:false});
     try{
       const pc=new RTCPeerConnection({});this.pc=pc;
-      this.context=new AudioContext();this.silence=this.context.createMediaStreamDestination().stream;
+      this.context=new AudioContext();this.mixer=this.context.createMediaStreamDestination();this.silence=this.mixer.stream;
       const channel=pc.createDataChannel('control',{ordered:true,protocol:'controlV1'});this.channel=channel;
       channel.onopen=()=>{if(generation!==this.generation)return;this.send('SessionConfiguration',{messageVersion:1,useSessionDocumentForPrivacy:false});void this.complete(generation);};
       channel.onclose=()=>{if(generation===this.generation)void this.failed(generation,'Xbox party audio disconnected.');};
@@ -117,7 +121,7 @@ export class XboxVoice {
   }
   async setMuted(muted:boolean):Promise<void>{
     const version=++this.microphoneVersion;
-    if(muted){this.microphone?.getTracks().forEach(t=>t.stop());this.microphone=undefined;
+    if(muted){this.microphone?.getTracks().forEach(t=>t.stop());this.microphone=undefined;this.micSource?.disconnect();this.micSource=undefined;
       await this.sender?.replaceTrack(this.silence?.getAudioTracks()[0]??null);if(version===this.microphoneVersion)this.update({muted:true});return;}
     if(!this.state.connected||!this.sender)throw Error('Connect a party before enabling the microphone.');
     const generation=this.generation;await this.api.allowXboxMicrophone();
@@ -128,7 +132,36 @@ export class XboxVoice {
       await this.sender.replaceTrack(microphone.getAudioTracks()[0]);
       if(generation!==this.generation||version!==this.microphoneVersion)throw Error('The party disconnected while enabling the microphone.');
       this.microphone?.getTracks().forEach(t=>t.stop());this.microphone=microphone;this.update({muted:false});
+      if(this.playing.size)await this.route();
     }catch(error){microphone.getTracks().forEach(t=>t.stop());throw error;}
+  }
+  /** Plays a sound to the party and locally: mono samples rendered at the context's rate, or an encoded audio file. */
+  async playSound(sound:{render:(rate:number)=>Float32Array}|{data:ArrayBuffer}):Promise<void>{
+    const context=this.context,mixer=this.mixer,generation=this.generation;
+    if(!this.state.connected||!context||!mixer||!this.sender)throw Error('Join a party to use the soundboard.');
+    if(this.playing.size>=3)throw Error('Wait for a sound to finish first.');
+    if(context.state!=='running')await context.resume().catch(()=>{});
+    let buffer:AudioBuffer;
+    if('render' in sound){const samples=sound.render(context.sampleRate);buffer=context.createBuffer(1,samples.length,context.sampleRate);buffer.getChannelData(0).set(samples);}
+    else try{buffer=await context.decodeAudioData(sound.data);}catch{throw Error('That sound could not be played.');}
+    if(generation!==this.generation||this.context!==context)return;
+    const source=context.createBufferSource(),gain=context.createGain();
+    source.buffer=buffer;gain.gain.value=0.8;source.connect(gain);gain.connect(mixer);gain.connect(context.destination);
+    this.playing.add(source);
+    source.onended=()=>{gain.disconnect();if(this.playing.delete(source)&&generation===this.generation&&!this.playing.size)void this.route().catch(()=>{});};
+    try{await this.route();}catch(error){this.playing.delete(source);gain.disconnect();throw error;}
+    source.start();source.stop(context.currentTime+Math.min(buffer.duration,15));
+  }
+  /** While a sound plays the mic goes through the mixer; otherwise the raw mic track (or silence) is sent. */
+  private async route():Promise<void>{
+    const microphone=this.microphone,track=microphone?.getAudioTracks()[0];
+    if(this.playing.size&&microphone&&track&&this.context&&this.mixer){
+      if(!this.micSource){this.micSource=this.context.createMediaStreamSource(microphone);this.micSource.connect(this.mixer);}
+      await this.sender?.replaceTrack(this.silence?.getAudioTracks()[0]??null);
+    }else{
+      this.micSource?.disconnect();this.micSource=undefined;
+      await this.sender?.replaceTrack(track??this.silence?.getAudioTracks()[0]??null);
+    }
   }
   async resumeAudio():Promise<void>{
     await this.context?.resume();await Promise.all([...this.audio.values()].map(audio=>audio.play()));this.update({audioBlocked:false});
@@ -141,6 +174,8 @@ export class XboxVoice {
     this.state={...this.state,connected:false,muted:true};
     this.generation++;this.microphoneVersion++;clearTimeout(this.timer);clearInterval(this.privacyTimer);
     this.microphone?.getTracks().forEach(t=>t.stop());this.microphone=undefined;
+    for(const source of this.playing){source.onended=null;try{source.stop();}catch{}}this.playing.clear();
+    this.micSource?.disconnect();this.micSource=undefined;this.mixer=undefined;
     this.silence?.getTracks().forEach(t=>t.stop());this.silence=undefined;
     for(const audio of this.audio.values()){audio.pause();audio.srcObject=null;}this.audio.clear();this.peers.clear();this.mutedPeers.clear();
     this.channel?.close();this.channel=undefined;this.pc?.close();this.pc=undefined;this.sender=undefined;

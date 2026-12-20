@@ -3,7 +3,9 @@ import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import type {XboxVoiceCommand,XboxVoiceState} from '../shared/types.js';
 
-type Options={authorizeControl:(event:Electron.IpcMainInvokeEvent)=>boolean;stateChanged:(state:XboxVoiceState)=>void;leave:()=>Promise<void>;settled?:()=>void;canConnect?:()=>boolean};
+type Options={authorizeControl:(event:Electron.IpcMainInvokeEvent)=>boolean;
+  /** Reads a custom soundboard sound as base64. */
+  sound?:(id:string)=>Promise<string>;stateChanged:(state:XboxVoiceState)=>void;leave:()=>Promise<void>;settled?:()=>void;canConnect?:()=>boolean};
 type Pending={id:string;command:XboxVoiceCommand;resolve:()=>void;reject:(error:Error)=>void;timer?:ReturnType<typeof setTimeout>};
 const channels=['xbox-voice-state','xbox-voice-control','xbox-voice-owner-ready','xbox-voice-owner-state','xbox-voice-owner-complete'];
 const initial=():XboxVoiceState=>({connected:false,muted:true,audioBlocked:false,mutedMembers:[]});
@@ -19,6 +21,7 @@ export function voiceCommand(value:unknown):XboxVoiceCommand{
   if(value.type==='mute'&&only(['type','xuid','muted'])&&xuid(value.xuid)&&typeof value.muted==='boolean')return {type:'mute',xuid:value.xuid,muted:value.muted};
   if(value.type==='setMuted'&&only(['type','muted'])&&typeof value.muted==='boolean')return {type:'setMuted',muted:value.muted};
   if((value.type==='leave'||value.type==='resume')&&only(['type']))return {type:value.type};
+  if(value.type==='sound'&&only(['type','sound'])&&text(value.sound,64)&&/^(builtin:[a-z-]{1,32}|custom:[a-f0-9-]{36})$/.test(value.sound))return {type:'sound',sound:value.sound};
   throw Error('Invalid Xbox voice command.');
 }
 
@@ -68,7 +71,12 @@ export class XboxVoiceHost {
   private owner(event:Electron.IpcMainInvokeEvent):void{if(!this.owns(event))throw Error('Only the Nexus party media owner can send this request.');}
   private publish(state:XboxVoiceState):void{this.current=state;try{this.options.stateChanged(this.state);}catch{/* A closing guide must not interrupt media cleanup. */}}
   async control(value:unknown):Promise<void>{
-    const command=voiceCommand(value);if(this.stopped)throw Error('Xbox party media is shutting down.');
+    let command=voiceCommand(value);if(this.stopped)throw Error('Xbox party media is shutting down.');
+    if(command.type==='sound'){
+      if(!this.current.connected||!this.contents)throw Error('Join a party to use the soundboard.');
+      const custom=/^custom:(.+)$/.exec(command.sound)?.[1];
+      if(custom){if(!this.options.sound)throw Error('That sound could not be loaded.');command={...command,clip:await this.options.sound(custom)};}
+    }
     if(command.type==='leave'){const retry=!this.window&&this.cleanupFailed;this.fail(Error('Xbox party was left.'),false);if(retry)this.leaveParty();await this.cleanup;if(this.cleanupFailed)throw Error('Xbox could not confirm that the party was left.');return;}
     if(this.waiting>=8)throw Error('Xbox voice controls are busy. Wait a moment.');
     const connecting=command.type==='start'||command.type==='accept';

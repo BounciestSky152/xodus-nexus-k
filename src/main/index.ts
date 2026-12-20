@@ -13,7 +13,7 @@ import { downloadFailure, safeProductId } from '../shared/utils.js';
 import { downloadLimitArgs, downloadLimitKiB } from '../shared/download-bandwidth.js';
 import { DownloadBandwidthControls, isBandwidthOnlyPatch } from './download-bandwidth.js';
 import { demoAccountLibrary, demoAccountProducts, demoDownloads, demoGames, demoLaunchOptions, demoLocales, demoSnapshot, type DemoArtwork } from '../shared/demo-data.js';
-import { backendLock } from './backend-package.js';
+import { backendLock, compareVersions } from './backend-package.js';
 import { BackendManager } from './backend.js';
 import { run, spawnTracked } from './process.js';
 import { inspectGameDirectory, StateStore } from './store.js';
@@ -92,7 +92,7 @@ function socialConnection() {
   const status = backend?.current;
   const account = authState.stored === true ? authState.username : undefined;
   return !demoMode && !authState.running && account && status?.available && status.binaryPath && status.capabilities.nativeSocial
-    ? { account, binary: status.binaryPath } : undefined;
+    ? { account, binary: status.binaryPath, photos: Boolean(status.version && compareVersions(status.version, '0.2.16') >= 0) } : undefined;
 }
 // Lets the overlay shortcut work on Wayland desktops through the portal.
 app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
@@ -1950,7 +1950,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-open-system-shortcuts', () => openShortcutSettings(overlayDesktop().desktop));
   ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
-  social = new SocialServices({ directory: __dirname, connection: socialConnection,
+  social = new SocialServices({ directory: __dirname, connection: socialConnection, soundboard: path.join(app.getPath('userData'), 'soundboard'),
     surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents, toasts?.webContents],
     newInvites: invites => { for (const invite of invites) notify(inviteToast(invite)); } });
   launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);

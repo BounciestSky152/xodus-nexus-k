@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, Headphones, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, RefreshCw, Search, Send, UserCheck, UserPlus, Users } from 'lucide-react';
-import type { XboxConversation, XboxFriend, XboxInvite, XboxMessage, XboxPartyState, XboxPerson, XboxVoiceState } from '../shared/types';
+import { ArrowLeft, AudioLines, Ellipsis, Headphones, ImagePlus, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, Plus, RefreshCw, Search, Send, Trash2, UserCheck, UserPlus, UserX, Users, X } from 'lucide-react';
+import { BUILTIN_SOUNDS } from './soundboard-sounds';
+import type { XboxConversation, XboxFriend, XboxInvite, XboxMessage, XboxPartyState, XboxPerson, XboxPhoto, XboxVoiceState } from '../shared/types';
 import { Paged } from './Paged';
 
 type Tab = 'friends' | 'messages' | 'party';
@@ -131,7 +132,7 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
         return <button className={`social-person thread ${thread.unread ? 'unread' : ''}`} disabled={!peer}
           onClick={() => peer && setChat({ xuid: peer, name, avatar: person?.avatarUrl ?? thread.avatarUrl })}>
           <Avatar src={person?.avatarUrl ?? thread.avatarUrl} name={name} />
-          <span className="social-name"><strong>{name}</strong><small>{last ? (last.hidden ? 'Message hidden' : `${last.mine ? 'You: ' : ''}${last.text}`) : 'No messages yet'}</small></span>
+          <span className="social-name"><strong>{name}</strong><small>{last ? (last.hidden ? 'Message hidden' : `${last.mine ? 'You: ' : ''}${last.text || (last.images?.length ? 'Photo' : '')}`) : 'No messages yet'}</small></span>
         </button>;
       }} /> : null}{!loading && !inbox.length ? <p className="social-note">No conversations yet. Pick a friend to start one.</p> : null}</> : null}
       {!chat && tab === 'party' ? <PartyPanel party={party} voice={voice} invites={invites} friends={friends} join={join} /> : null}
@@ -248,13 +249,118 @@ export function InvitePicker({ friends, members, ready, back }: { friends: XboxF
   </div>;
 }
 
+/** Party options under the ⋯ button: invite for everyone; kick and who can join for the leader. */
+export function PartyMenu({ connected, leader, open, others, busy, invite, kick, toggle }: { connected: boolean; leader: boolean; open: boolean; others: number; busy: boolean; invite: () => void; kick: () => void; toggle: () => void }) {
+  return <div className="party-menu" role="menu">
+    <button role="menuitem" onClick={invite}><UserPlus /><span>Invite people<small>{connected ? 'Friends or any gamertag' : 'Unlocks once the party connects'}</small></span></button>
+    {leader && connected ? <>
+      <button role="menuitem" disabled={!others} onClick={kick}><UserX /><span>Kick someone<small>{others ? 'Remove a member from the party' : 'Nobody else is here yet'}</small></span></button>
+      <button role="menuitemcheckbox" aria-checked={open} disabled={busy} onClick={toggle}>
+        {open ? <UserCheck /> : <Lock />}<span>{open ? 'Friends can join' : 'Invite only'}<small>{open ? 'Select to make it invite only' : 'Select to let friends of members join'}</small></span></button>
+    </> : null}
+  </div>;
+}
+
+export function KickPicker({ members, name, avatar, back }: { members: { xuid: string; role: string | null }[]; name: (xuid: string) => string; avatar: (xuid: string) => string | null | undefined; back: () => void }) {
+  const [confirm, setConfirm] = useState<string>();
+  const [busy, setBusy] = useState<string>();
+  const [error, setError] = useState('');
+  async function kick(xuid: string) {
+    if (confirm !== xuid) { setConfirm(xuid); return; }
+    setBusy(xuid); setError('');
+    try { await window.launcher.kickXboxPartyMember(xuid); setConfirm(undefined); }
+    catch (value) { setError(reason(value)); }
+    finally { setBusy(undefined); }
+  }
+  return <div className="social-invite">
+    <header><button className="social-icon" onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Kick from party</strong></header>
+    {members.length ? <Paged className="social-list" label="party members to kick" items={members} keyOf={member => member.xuid} render={member => <div className="social-row">
+      <span className="social-person static"><Avatar src={avatar(member.xuid)} name={name(member.xuid)} /><span className="social-name"><strong>{name(member.xuid)}</strong>{member.role === 'owner' ? <small>Party leader</small> : null}</span></span>
+      <button className={`party-ask ${confirm === member.xuid ? 'danger' : ''}`} disabled={Boolean(busy)} onClick={() => void kick(member.xuid)} onBlur={() => setConfirm(current => current === member.xuid ? undefined : current)}>
+        {busy === member.xuid ? <LoaderCircle className="spin" /> : <UserX />}{confirm === member.xuid ? 'Confirm' : 'Kick'}</button>
+    </div>} /> : <p className="social-note">Nobody else is in the party.</p>}
+    {error ? <p className="social-error">{error}</p> : null}
+  </div>;
+}
+
+const chunk = <T,>(items: T[], size: number) => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, index * size + size));
+
+export function SoundboardPanel({ ready, back }: { ready: boolean; back: () => void }) {
+  const [custom, setCustom] = useState<{ id: string; name: string }[]>([]);
+  const [playing, setPlaying] = useState<string>();
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { void window.launcher.listSoundboard().then(setCustom, value => setError(reason(value))); }, []);
+  async function play(sound: string) {
+    setError(''); setPlaying(sound);
+    try { await window.launcher.controlXboxVoice({ type: 'sound', sound }); }
+    catch (value) { setError(reason(value)); }
+    finally { setPlaying(current => current === sound ? undefined : current); }
+  }
+  async function add() {
+    setError('');
+    try { if (await window.launcher.addSoundboardSound()) setCustom(await window.launcher.listSoundboard()); }
+    catch (value) { setError(reason(value)); }
+  }
+  async function remove(id: string) {
+    try { await window.launcher.removeSoundboardSound(id); setCustom(current => current.filter(sound => sound.id !== id)); }
+    catch (value) { setError(reason(value)); }
+  }
+  const sounds = [...BUILTIN_SOUNDS.map(sound => ({ key: `builtin:${sound.id}`, name: sound.name, id: undefined as string | undefined })), ...custom.map(sound => ({ key: `custom:${sound.id}`, name: sound.name, id: sound.id }))];
+  return <div className="social-invite">
+    <header><button className="social-icon" onClick={back} aria-label="Back to party"><ArrowLeft /></button><strong>Soundboard</strong>
+      <span className="soundboard-tools">
+        {custom.length ? <button className="party-ask" aria-pressed={editing} onClick={() => setEditing(current => !current)}>{editing ? 'Done' : 'Edit'}</button> : null}
+        <button className="party-primary" onClick={() => void add()} title="Add an MP3, OGG, WAV or other sound up to 5 MB"><Plus />Add sound</button>
+      </span></header>
+    <Paged className="social-list" label="sounds" items={chunk(sounds, 3)} keyOf={row => row[0].key} render={row => <div className="soundboard-row">
+      {row.map(sound => editing && sound.id
+        ? <button key={sound.key} className="soundboard-pad removing" onClick={() => void remove(sound.id!)} aria-label={`Remove ${sound.name}`}><Trash2 /><span>{sound.name}</span></button>
+        : <button key={sound.key} className={`soundboard-pad ${sound.id ? 'custom' : ''}`} disabled={!ready || editing} aria-busy={playing === sound.key} onClick={() => void play(sound.key)}>
+          {playing === sound.key ? <LoaderCircle className="spin" /> : <AudioLines />}<span>{sound.name}</span></button>)}
+    </div>} />
+    <p className="social-note">{ready ? 'Everyone in the party hears the sound, and so do you. Sounds stop after 15 seconds.' : 'The soundboard unlocks once party audio connects.'}</p>
+    {error ? <p className="social-error">{error}</p> : null}
+  </div>;
+}
+
+/** A received photo at a fixed size, so loading it never moves the message list. */
+export function photoBox(photo: Pick<XboxPhoto, 'width' | 'height'>, width = 200, height = 150) {
+  if (!photo.width || !photo.height) return { width, height: Math.round(width * 0.75) };
+  const scale = Math.min(width / photo.width, height / photo.height, 1);
+  return { width: Math.max(48, Math.round(photo.width * scale)), height: Math.max(48, Math.round(photo.height * scale)) };
+}
+function Photo({ photo, open }: { photo: XboxPhoto; open: (src: string) => void }) {
+  const [src, setSrc] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let current = true; setSrc(undefined); setFailed(!photo.url);
+    if (photo.url) void window.launcher.getXboxPhoto(photo.url).then(value => { if (current) setSrc(value); }, () => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [photo.url]);
+  const size = photoBox(photo);
+  if (failed) return <span className="social-photo unavailable" style={size}>Photo unavailable</span>;
+  return <button type="button" className="social-photo" style={size} disabled={!src} onClick={() => src && open(src)} aria-label="Open photo">
+    {src ? <img src={src} alt="" /> : <LoaderCircle className="spin" />}</button>;
+}
+
 function Conversation({ account, peer, back }: { account: string; peer: { xuid: string; name: string; avatar?: string | null }; back: () => void }) {
   const [messages, setMessages] = useState<XboxMessage[]>();
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const [photo, setPhoto] = useState<{ token: string; preview: string }>();
+  const [photos, setPhotos] = useState(false);
+  const [viewing, setViewing] = useState<string>();
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { void window.launcher.canSendXboxPhotos().then(setPhotos, () => setPhotos(false)); }, []);
+  async function pickPhoto() {
+    setError('');
+    try { const picked = await window.launcher.pickXboxPhoto(); if (picked) setPhoto(picked); }
+    catch (value) { setError(reason(value)); }
+    finally { input.current?.focus(); }
+  }
 
   async function refresh() {
     try { setMessages(await window.launcher.getXboxConversation(peer.xuid)); setError(''); }
@@ -276,9 +382,13 @@ function Conversation({ account, peer, back }: { account: string; peer: { xuid: 
   async function send(event: FormEvent) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || sending) return;
+    if ((!text && !photo) || sending) return;
     setSending(true); setError('');
-    try { await window.launcher.sendXboxMessage(account, peer.xuid, text); setDraft(''); setEnd(undefined); await refresh(); }
+    try {
+      if (photo) { await window.launcher.sendXboxPhoto(account, peer.xuid, photo.token, text); setPhoto(undefined); }
+      else await window.launcher.sendXboxMessage(account, peer.xuid, text);
+      setDraft(''); setEnd(undefined); await refresh();
+    }
     catch (value) { setError(reason(value)); }
     finally { setSending(false); input.current?.focus(); }
   }
@@ -311,16 +421,21 @@ function Conversation({ account, peer, back }: { account: string; peer: { xuid: 
     <div className="social-messages" ref={list}>
       {!messages ? <LoaderCircle className="spin" /> : null}
       {shown.map(message => <p key={message.id} data-message className={message.mine ? 'mine' : ''}>
-        <span>{message.hidden ? <em>Message hidden by Xbox</em> : message.text}</span>
+        <span>{message.hidden ? <em>Message hidden by Xbox</em> : <>{message.images?.map((image, index) => <Photo key={index} photo={image} open={setViewing} />)}{message.text}</>}</span>
         {message.timestamp ? <small>{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small> : null}
       </p>)}
       {messages && !messages.length ? <p className="social-note">Say hi to {peer.name}.</p> : null}
     </div>
     {error ? <p className="social-error">{error}</p> : null}
+    {photo ? <div className="social-chat-attachment"><img src={photo.preview} alt="" /><span>Photo ready to send{draft.trim() ? ' with your message' : ''}</span>
+      <button type="button" className="social-icon" onClick={() => setPhoto(undefined)} aria-label="Remove photo"><X /></button></div> : null}
+    {viewing ? <button type="button" className="social-photo-view" onClick={() => setViewing(undefined)} aria-label="Close photo"><img src={viewing} alt="" /></button> : null}
     <form onSubmit={event => void send(event)}>
-      <input ref={input} value={draft} maxLength={256} onChange={event => setDraft(event.target.value)} placeholder={`Message ${peer.name}`} aria-label={`Message ${peer.name}`}
+      <button type="button" className="social-icon" disabled={sending || !photos} onClick={() => void pickPhoto()} aria-label="Add a photo"
+        title={photos ? 'Send a photo' : 'Sending photos needs Nexus K backend 0.2.16 or newer. Update it in Settings → Xodus backend.'}><ImagePlus /></button>
+      <input ref={input} value={draft} maxLength={256} onChange={event => setDraft(event.target.value)} placeholder={photo ? 'Add a caption (optional)' : `Message ${peer.name}`} aria-label={`Message ${peer.name}`}
         onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }} />
-      <button className="social-send" disabled={sending || !draft.trim()} aria-label="Send">{sending ? <LoaderCircle className="spin" /> : <Send />}</button>
+      <button className="social-send" disabled={sending || (!draft.trim() && !photo)} aria-label="Send">{sending ? <LoaderCircle className="spin" /> : <Send />}</button>
     </form>
   </div>;
 }
@@ -329,7 +444,9 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [existing, setExisting] = useState<string[]>([]);
-  const [inviting, setInviting] = useState(false);
+  const [view, setView] = useState<'party' | 'invite' | 'kick' | 'sounds'>('party');
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (party.phase === 'idle') void window.launcher.getXboxActiveParties().then(setExisting, () => setExisting([])); }, [party.phase]);
   async function act(run: () => Promise<unknown>) {
     setBusy(true); setError('');
@@ -337,7 +454,13 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
   }
   const connected = party.phase === 'connected';
   const partyActive = connected || party.phase === 'connecting';
-  useEffect(() => { if (!partyActive) setInviting(false); }, [partyActive]);
+  useEffect(() => { if (!partyActive) { setView('party'); setMenu(false); } }, [partyActive]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (event: Event) => { if (event instanceof KeyboardEvent ? event.key === 'Escape' : !menuRef.current?.contains(event.target as Node)) { event.stopPropagation(); setMenu(false); } };
+    document.addEventListener('pointerdown', close, true); document.addEventListener('keydown', close, true);
+    return () => { document.removeEventListener('pointerdown', close, true); document.removeEventListener('keydown', close, true); };
+  }, [menu]);
   const memberIds = new Set(party.members.map(member => member.xuid));
   const partying = friends.filter(friend => friend.inParty && !inviteFrom(invites, friend)).sort(byPresence);
   const name = (xuid: string) => xuid === party.selfXuid ? 'You' : friends.find(friend => friend.xuid === xuid)?.gamertag ?? 'Player';
@@ -346,7 +469,12 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
   const leader = Boolean(party.selfXuid && (party.owner === party.selfXuid || party.members.some(member => member.xuid === party.selfXuid && member.role === 'owner')));
   // Xodus creates parties invite-only, so an unreported value is treated as that.
   const open = party.joinability === 'followedByMembers';
-  if (inviting && partyActive) return <InvitePicker friends={friends} members={memberIds} ready={connected} back={() => setInviting(false)} />;
+  const others = party.members.filter(member => member.xuid !== party.selfXuid);
+  const back = () => setView('party');
+  if (view === 'invite' && partyActive) return <InvitePicker friends={friends} members={memberIds} ready={connected} back={back} />;
+  if (view === 'kick' && connected && leader) return <KickPicker members={others} name={name} avatar={avatar} back={back} />;
+  if (view === 'sounds' && partyActive) return <SoundboardPanel ready={voice.connected} back={back} />;
+  const pick = (next: () => void) => () => { setMenu(false); next(); };
   return <div className="social-party">
     {party.phase === 'idle' || party.phase === 'error' && !party.id ? existing.length
       ? <div className="social-party-card"><p>A voice party is already active on your account.</p>
@@ -363,11 +491,12 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
             <button disabled={busy || !voice.connected} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'setMuted', muted: !voice.muted }))}>{voice.muted ? <MicOff /> : <Mic />}{voice.muted ? 'Unmute' : 'Mute'}</button>
             <button disabled={party.phase === 'leaving'} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'leave' }))}><PhoneOff />Leave</button>
           </div>
-          {partyActive ? <div className="social-party-buttons end">
-            {leader && connected ? <button disabled={busy} aria-pressed={open} onClick={() => void act(() => window.launcher.setXboxPartyJoinability(open ? 'inviteOnly' : 'followedByMembers'))}
-              title={open ? 'Friends of party members can join without an invite. Select to make it invite only.' : 'Only people you invite can join. Select to let friends of party members join.'}>
-              {open ? <UserCheck /> : <Lock />}{open ? 'Friends can join' : 'Invite only'}</button> : null}
-            <button className="party-primary" onClick={() => setInviting(true)} title={connected ? 'Invite friends or any player' : 'Invites unlock once the party connects'}><UserPlus />Invite</button>
+          {partyActive ? <div className="social-party-buttons end compact" ref={menuRef}>
+            <button className="social-icon party-tool" disabled={!voice.connected} onClick={() => setView('sounds')} aria-label="Soundboard" title={voice.connected ? 'Soundboard' : 'The soundboard unlocks once party audio connects'}><AudioLines /></button>
+            <button className="social-icon party-tool" aria-label="Party options" title="Invite, kick and who can join" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(current => !current)}><Ellipsis /></button>
+            {menu ? <PartyMenu connected={connected} leader={leader} open={open} others={others.length} busy={busy}
+              invite={pick(() => setView('invite'))} kick={pick(() => setView('kick'))}
+              toggle={pick(() => void act(() => window.launcher.setXboxPartyJoinability(open ? 'inviteOnly' : 'followedByMembers')))} /> : null}
           </div> : null}
         </div>
         {voice.audioBlocked ? <button onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'resume' }))}>Enable party audio</button> : null}

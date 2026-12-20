@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Photos in messages.** The chat composer has a photo button. Pick a JPEG, PNG, GIF, WebP or BMP picture, add an optional caption, and send. Big pictures are shrunk to a JPEG under 2.5 MB; small JPEGs, PNGs and GIFs go as they are, so GIFs stay animated. Photos friends send now show in the chat (click one to see it full size) instead of the message being hidden, and the inbox shows **Photo** for a photo-only message. Sending needs Nexus K backend 0.2.16 (Settings → Xodus backend).
+- **Kick from party.** The party leader can remove someone: **⋯ → Kick someone**, then **Kick** and **Confirm** next to their name. It needs backend 0.2.16.
+- **Soundboard.** The party controls have a small soundboard button. Six built-in sounds (air horn, rimshot, ding, sad trombone, applause, boing) play to everyone in the party and to you, mixed with your mic. **Add sound** adds your own MP3, OGG, Opus, WAV, FLAC, M4A, AAC or WebM files (up to 5 MB each, 24 sounds); **Edit** removes them. Sounds stop after 15 seconds, and up to three can play at once.
+- **Smaller party controls.** The right side of the party controls is now two small buttons: the soundboard, and **⋯**, a menu with **Invite people**, plus **Kick someone** and the **Invite only** / **Friends can join** switch for the leader.
+- **Backend 0.2.16.** Adds the party `kick` operation and photo sending and receiving to the Nexus K backend.
 - **Party in the launcher.** When you're in an Xbox party, the launcher's top bar shows **Party · N** with your mic state. Click it for the members (leader marked, muted people shown), who can join, and Mute, Leave and Overlay buttons.
 - **Stable runtime from Nexus K.** The Stable channel under Settings → Nexus runtime now checks Nexus K's own runtime releases first and falls back to the original Xodus Nexus ones. A manual Stable run of the runtime workflow builds the pinned recipe, tests it and publishes it here; when Proton's pinned snapshot has expired, the build recovers the same base from the last stable runtime.
 - **Party visibility.** The party leader now has an **Invite only** / **Friends can join** switch next to **Invite**; everyone sees the current setting in the party status line. It needs Nexus K backend 0.2.15 (Settings → Xodus backend).

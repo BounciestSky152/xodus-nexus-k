@@ -149,6 +149,19 @@ export class XboxParty extends EventEmitter {
     let updated:Document|undefined;try{updated=document(result);}catch{}
     if(updated?.id===id)this.publish({...this.state,...details(updated)});else await this.refresh();
   }
+  /** Party leader only: remove one other member. */
+  async kick(target:string):Promise<void>{
+    if(this.state.phase!=='connected'||!this.state.id)throw Error('Connect to an Xbox party before removing someone.');
+    if(!xuid(target))throw Error('Select a party member to remove.');
+    if(!leads(this.state))throw Error('Only the party leader can remove people.');
+    if(target===this.state.selfXuid)throw Error('Use Leave to leave the party yourself.');
+    if(!this.state.members.some(m=>m.xuid===target))throw Error('That player is no longer in the party.');
+    const id=this.state.id,generation=this.generation;
+    const result=await this.rpc('kick',{partyId:id,xuid:target});
+    if(generation!==this.generation||this.state.id!==id)return;
+    let updated:Document|undefined;try{updated=document(result);}catch{}
+    if(updated?.id===id)this.publish({...this.state,...details(updated)});else await this.refresh();
+  }
   async leave():Promise<void>{
     if(this.leaving)return this.leaving;
     const job=this.disconnect();this.leaving=job;

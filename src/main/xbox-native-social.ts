@@ -1,8 +1,8 @@
 import { spawnTracked } from './process.js';
 import {readSocialBroker,supportsSocialBroker} from './xbox-social-transport.js';
-import type { XboxConversation, XboxFriend, XboxMessage,XboxMessageReceipt,XboxPlayerProfile,XboxPeopleList,XboxPeoplePage,XboxPerson,XboxPlayerDetails,XboxRelationship,XboxRelationshipAction,XboxProfileGame,XboxProfileGames } from '../shared/types.js';
+import type { XboxConversation, XboxFriend, XboxMessage,XboxMessageReceipt,XboxPhoto,XboxPlayerProfile,XboxPeopleList,XboxPeoplePage,XboxPerson,XboxPlayerDetails,XboxRelationship,XboxRelationshipAction,XboxProfileGame,XboxProfileGames } from '../shared/types.js';
 
-type Connection = { binary: string; account: string };
+type Connection = { binary: string; account: string; photos?: boolean };
 type Reader = (binary: string, args: string[], input: string | undefined, signal: AbortSignal) => Promise<string>;
 /** One exact social identity binding. `revision` advances whenever the
  * launcher clears social state, so a reconnect of the same account or a Store
@@ -17,9 +17,18 @@ function avatar(value:unknown):value is string{
 }
 const optionalAvatar=(value:unknown)=>value===undefined||value===null||avatar(value);
 const picture=(value:string|null|undefined)=>value?{avatarUrl:value}:{};
+const httpsLink=(value:unknown):value is string=>{
+  if(typeof value!=='string'||value.length>8192||/[\x00-\x20\x7f]/.test(value))return false;
+  try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password;}catch{return false;}
+};
+const side=(value:unknown)=>value===null||Number.isInteger(value)&&(value as number)>0&&(value as number)<=65535;
+function photo(value:unknown):value is XboxPhoto{
+  return object(value)&&(value.url===null||httpsLink(value.url))&&typeof value.fileType==='string'&&/^[a-z0-9]{1,16}$/.test(value.fileType)&&side(value.width)&&side(value.height);
+}
 function message(value: unknown): value is XboxMessage {
   return object(value) && string(value.id,256) && Boolean(value.id.trim()) && !/[\x00-\x1f\x7f]/.test(value.id) && (value.sender==='0' || id(value.sender)) && string(value.text,262144)
-    && (value.timestamp === null || string(value.timestamp,64)&&/^\d{4}-\d{2}-\d{2}T/.test(value.timestamp)&&Number.isFinite(Date.parse(value.timestamp))) && typeof value.hidden === 'boolean' && typeof value.mine === 'boolean';
+    && (value.timestamp === null || string(value.timestamp,64)&&/^\d{4}-\d{2}-\d{2}T/.test(value.timestamp)&&Number.isFinite(Date.parse(value.timestamp))) && typeof value.hidden === 'boolean' && typeof value.mine === 'boolean'
+    && (value.images===undefined||Array.isArray(value.images)&&value.images.length<=16&&value.images.every(photo));
 }
 function friend(value: unknown): value is XboxFriend {
   return object(value) && id(value.xuid) && string(value.gamertag,256) && Boolean(value.gamertag)
@@ -88,7 +97,8 @@ function conversation(value: unknown): value is XboxConversation {
     &&optionalAvatar(value.avatarUrl)
     && typeof value.unread === 'boolean' && (value.lastMessage === null || message(value.lastMessage));
 }
-const cleanMessage = ({id,sender,timestamp,text,hidden,mine}: XboxMessage): XboxMessage => ({id,sender,timestamp,text:hidden?'':text,hidden,mine});
+const cleanMessage = ({id,sender,timestamp,text,hidden,mine,images}: XboxMessage): XboxMessage => ({id,sender,timestamp,text:hidden?'':text,hidden,mine,
+  ...(!hidden&&images?.length?{images:images.map(({url,fileType,width,height})=>({url,fileType,width,height}))}:{})});
 function cleanItems(kind: string,items: unknown[]): unknown[] {
   if(kind==='sent')return (items as XboxMessageReceipt[]).map(({id})=>({id}));
   if(kind==='profile')return (items as XboxPlayerProfile[]).map(({xuid,gamertag,gamerscore,avatarUrl})=>({xuid,gamertag,gamerscore,...picture(avatarUrl)}));
@@ -119,6 +129,14 @@ function socialFailure(diagnostic:string):Error{
         'privacy-or-access-denied':'Xbox did not authorize this message. Check your Xbox communication and privacy permissions.',
         'sign-in-required':'Sign in through Nexus Settings again before sending Xbox messages.',
         'rate-limited':'Xbox is limiting chat requests. Wait a moment before trying again.',
+        'send-image-type':'Send a JPEG, PNG or GIF picture.',
+        'send-image-size':'That picture is too large to send.',
+        'send-input-size':'That picture is too large to send.',
+        'image-slot-http':'Xbox would not accept a photo right now. Try again in a moment.',
+        'image-upload-slot':'Xbox would not accept a photo right now. Try again in a moment.',
+        'image-upload-request':'The photo upload failed. Check your connection and try again.',
+        'image-upload-failed':'The photo upload failed. Check your connection and try again.',
+        'image-upload-hash':'Xbox did not confirm the photo upload. Try again.',
         'send-unconfirmed':'Xbox did not confirm this message. Refresh the conversation before trying again.',
         'party-already-active':'You already have an Xbox party active. Leave it or join it before creating another.',
         'party-permission-denied':'Xbox did not authorize this party request. Check your Xbox communication permissions.',
@@ -277,7 +295,27 @@ export class XboxSocial {
   }
   conversation(xuid: string): Promise<XboxMessage[]> {
     if (!id(xuid)) return Promise.reject(Error('Select an Xbox player to open chat.'));
-    return this.request('conversation',['conversation',xuid]) as Promise<XboxMessage[]>;
+    return (this.request('conversation',['conversation',xuid]) as Promise<XboxMessage[]>).then(items=>this.rememberPhotos(items));
+  }
+  /** Photo links seen in conversations; only these are downloaded. */
+  private readonly photoLinks=new Set<string>();
+  /** Whether the installed backend can send photos. */
+  get photos():boolean{return Boolean(this.connection()?.photos);}
+  hasPhoto(url:string):boolean{return this.photoLinks.has(url);}
+  private rememberPhotos(items:XboxMessage[]):XboxMessage[]{
+    for(const item of items)for(const image of item.images??[])if(image.url){this.photoLinks.delete(image.url);this.photoLinks.add(image.url);}
+    while(this.photoLinks.size>1000)this.photoLinks.delete(this.photoLinks.values().next().value as string);
+    return items;
+  }
+  async sendPhoto(account:string,xuid:string,text:string,photo:{data:string;fileType:string;width:number;height:number}):Promise<XboxMessageReceipt>{
+    const connection=this.connection();
+    if (connection?.account !== account) throw Error('Xbox account changed. Open Social again.');
+    if(!connection.photos)throw Error('Sending photos needs Nexus K backend 0.2.16 or newer. Update it in Settings → Xodus backend.');
+    if (!id(xuid) || typeof text!=='string' || text.length>1024 || [...text].length > 256) throw Error('Choose a player and keep the caption to 256 characters.');
+    this.reads.delete('inbox');this.reads.delete(`conversation:${xuid}`);
+    const {data,fileType,width,height}=photo;
+    try{return (await this.request('sent',['send-message'],JSON.stringify({account,xuid,...(text.trim()?{text}:{}),image:{data,fileType,width,height}})))[0] as XboxMessageReceipt;}
+    finally{this.reads.delete('inbox');this.reads.delete(`conversation:${xuid}`);}
   }
   async send(account: string, xuid: string, text: string): Promise<XboxMessageReceipt> {
     if (this.connection()?.account !== account) throw Error('Xbox account changed. Open Social again.');
