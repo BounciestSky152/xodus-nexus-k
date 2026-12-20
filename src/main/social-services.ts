@@ -118,9 +118,10 @@ export class SocialServices {
     await this.invites.list().catch(() => undefined);
   }
 
-  /** Party invites to show: those the user hasn't dismissed. */
+  /** Party invites to show: unexpired ones the user hasn't dismissed. */
   private shown(invites: XboxInvite[]): XboxInvite[] {
-    return invites.filter(invite => invite.kind === 'party' && !this.dismissed.has(invite.id));
+    const now = Date.now();
+    return invites.filter(invite => invite.kind === 'party' && invite.expiresAt > now && !this.dismissed.has(invite.id));
   }
 
   private pickFile(sender: Electron.WebContents, options: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> {

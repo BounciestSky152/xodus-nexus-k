@@ -12,9 +12,9 @@ type Tab = 'friends' | 'messages' | 'party';
 let liveCheck: Promise<boolean> | undefined;
 const socialLive = (fresh = false) => (fresh || !liveCheck ? liveCheck = window.launcher.isXboxSocialLive().catch(() => false) : liveCheck);
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-/** Invites still worth answering: one from someone already in your party is the party you're in. */
-export const currentInvites = (invites: XboxInvite[], party: XboxPartyState) =>
-  party.id ? invites.filter(invite => !party.members.some(member => member.xuid === invite.sender)) : invites;
+/** Invites still worth answering: unexpired, and not from someone already in your party (that's the party you're in). */
+export const currentInvites = (invites: XboxInvite[], party: XboxPartyState, now = Date.now()) =>
+  invites.filter(invite => invite.expiresAt > now && !(party.id && party.members.some(member => member.xuid === invite.sender)));
 const inviteFrom = (invites: XboxInvite[], friend: XboxFriend) => invites.find(invite => invite.kind === 'party' && (invite.sender === friend.xuid || invite.gamertag === friend.gamertag));
 const byPresence = (a: XboxFriend, b: XboxFriend) => Number(b.online) - Number(a.online) || Number(b.favorite) - Number(a.favorite) || a.gamertag.localeCompare(b.gamertag);
 /** Accepting while in a party leaves that one first; Xbox allows one party at a time. */
@@ -44,7 +44,15 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
   const [party, setParty] = useState<XboxPartyState>({ phase: 'idle', members: [] });
   const [voice, setVoice] = useState<XboxVoiceState>({ connected: false, muted: true, audioBlocked: false, mutedMembers: [] });
   const [allInvites, setInvites] = useState<XboxInvite[]>([]);
-  const invites = currentInvites(allInvites, party);
+  // Re-check when the next invite expires, so an expired one disappears while the overlay is open.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const next = Math.min(...allInvites.map(invite => invite.expiresAt).filter(time => time > Date.now()));
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(next - Date.now() + 100, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [allInvites, now]);
+  const invites = currentInvites(allInvites, party, now);
   const [asked, setAsked] = useState<string[]>([]);
 
   async function load(refresh = false) {
