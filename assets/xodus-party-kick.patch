@@ -1,0 +1,41 @@
+diff --git a/crates/xodus-cli/src/commands/native_social_party.rs b/crates/xodus-cli/src/commands/native_social_party.rs
+index 73fd225..068f1bf 100644
+--- a/crates/xodus-cli/src/commands/native_social_party.rs
++++ b/crates/xodus-cli/src/commands/native_social_party.rs
+@@ -40,6 +40,7 @@ fn validate(input:&Value)->Result<&str,&'static str>{
+         "invite"=>{id(&input["partyId"])?;if !input["xuid"].as_str().is_some_and(super::native_social::xuid){return Err("party-invite-xuid");}},
+         "voice-policy"=>{if !input["xuid"].as_str().is_some_and(super::native_social::xuid){return Err("voice-policy-xuid");}},
+         // The party service accepts exactly these two values; it enforces who may change them.
++        "kick"=>{id(&input["partyId"])?;if !input["xuid"].as_str().is_some_and(super::native_social::xuid){return Err("party-kick-xuid");}},
+         "set-joinability"=>{id(&input["partyId"])?;if !matches!(input["joinability"].as_str(),Some("inviteOnly"|"followedByMembers")){return Err("party-joinability");}},
+         _=>return Err("party-operation"),
+     }
+@@ -104,6 +105,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+         "accept-invite"=>client.put(format!("{root}/invites/{}/party/connection",id(&input["inviteId"])?)).json(&connection()),
+         "leave"=>client.post(format!("{root}/parties/{session}/leave")),
+         "invite"=>client.post(format!("{root}/parties/{session}/invite")).json(&json!({"inviteeXuids":[input["xuid"]]})),
++        "kick"=>client.post(format!("{root}/parties/{session}/kick")).json(&json!({"kickXuids":[input["xuid"]]})),
+         "set-joinability"=>client.put(format!("{root}/parties/{session}/joinability")).json(&json!({"joinability":input["joinability"]})),
+         "voice-policy"=>client.get(format!("https://privacy.xboxlive.com/users/xuid({self_xuid})/permission/validate?setting=CommunicateUsingVoice&target=xuid({})",input["xuid"].as_str().ok_or("voice-policy-xuid")?)).header("x-xbl-contract-version","2"),
+         _=>return Err("party-operation"),
+@@ -156,7 +158,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+             },
+             "voice-policy"=>json!({"isAllowed":value["isAllowed"].as_bool().ok_or("voice-policy-shape")?}),
+             // The service answers with the updated party; the change stands even if that shape moves.
+-            "set-joinability"=>document(&value,&self_xuid).unwrap_or_else(|_|json!({"success":true})),
++            "set-joinability"|"kick"=>document(&value,&self_xuid).unwrap_or_else(|_|json!({"success":true})),
+             _=>document(&value,&self_xuid)?,
+         }
+     };
+@@ -176,6 +178,11 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+         for value in [json!("open"),json!(""),json!(null),json!(1),json!("InviteOnly")]{assert!(validate(&json!({"account":"account","operation":"set-joinability","partyId":"party-1","joinability":value})).is_err());}
+         assert!(validate(&json!({"account":"account","operation":"set-joinability","partyId":"../x","joinability":"inviteOnly"})).is_err());
+     }
++    #[test]fn kicks_name_exactly_one_player_on_a_safe_party(){
++        assert_eq!(validate(&json!({"account":"account","operation":"kick","partyId":"party-1","xuid":"2535400000000000"})),Ok("kick"));
++        for xuid in [json!("0"),json!("abc"),json!(null),json!(["1"]),json!("12345678901234567890123")]{assert!(validate(&json!({"account":"account","operation":"kick","partyId":"party-1","xuid":xuid})).is_err());}
++        assert!(validate(&json!({"account":"account","operation":"kick","partyId":"a/b","xuid":"2535400000000000"})).is_err());
++    }
+     #[test]fn relay_region_comes_from_the_authenticated_default_not_the_first_or_an_arbitrary_url(){
+         let value=json!({"gsToken":"must-not-escape","offeringSettings":{"regions":[
+             {"name":"OtherRegion","isDefault":false},{"name":"SelectedRegion","isDefault":true,"baseUri":"https://unused.test"}]}});

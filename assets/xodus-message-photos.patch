@@ -1,0 +1,231 @@
+diff --git a/crates/xodus-cli/src/commands/native_social.rs b/crates/xodus-cli/src/commands/native_social.rs
+index 8dc302a..02b9544 100644
+--- a/crates/xodus-cli/src/commands/native_social.rs
++++ b/crates/xodus-cli/src/commands/native_social.rs
+@@ -47,12 +47,54 @@ fn message(value: &Value, self_xuid: &str) -> Result<Value, &'static str> {
+     };
+     let deleted = value["isDeleted"].as_bool().ok_or("message-flags")?;
+     let parts = value["contentPayload"]["content"]["parts"].as_array();
++    let text_part = |part: &Value| part["contentType"] == "text"
++        && part["text"].as_str().is_some_and(|s| s.chars().count() <= 16384 && !s.chars().any(|c| c.is_control() && c != '\n' && c != '\t'));
+     let hidden = deleted || parts.is_none_or(|parts| parts.is_empty() || parts.len() > 16 || parts.iter().any(|part|
+-        part["contentType"] != "text" || (!part["unsuitableFor"].is_null() && part["unsuitableFor"].as_array().is_none_or(|v| !v.is_empty()))
+-        || part["text"].as_str().is_none_or(|s| s.chars().count() > 16384 || s.chars().any(|c| c.is_control() && c != '\n' && c != '\t'))));
+-    let content = if hidden { String::new() } else { parts.unwrap().iter().filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n") };
+-    Ok(json!({"id":identifier(&value["messageId"] )?, "sender":sender,
+-        "timestamp":timestamp, "text":content, "hidden":hidden,"mine":sender==self_xuid}))
++        (!part["unsuitableFor"].is_null() && part["unsuitableFor"].as_array().is_none_or(|v| !v.is_empty()))
++        || !(text_part(part) || image_part(part).is_some())));
++    let content = if hidden { String::new() } else { parts.unwrap().iter().filter(|part| text_part(part)).filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n") };
++    let mut result = json!({"id":identifier(&value["messageId"] )?, "sender":sender,
++        "timestamp":timestamp, "text":content, "hidden":hidden,"mine":sender==self_xuid});
++    let images: Vec<Value> = if hidden { Vec::new() } else { parts.unwrap().iter().filter_map(image_part).collect() };
++    if !images.is_empty() { result["images"] = json!(images); }
++    Ok(result)
++}
++/// A photo part: only its type, size and the service's https download link leave the backend.
++fn image_part(part: &Value) -> Option<Value> {
++    if part["contentType"] != "image" { return None; }
++    let kind = part["filetype"].as_str().map(str::to_ascii_lowercase).filter(|s| matches!(s.as_str(), "png" | "jpg" | "jpeg" | "gif"))?;
++    let url = part["downloadUri"].as_str().filter(|s| s.len() <= 4096 && !s.chars().any(char::is_control))
++        .and_then(|s| reqwest::Url::parse(s).ok()).filter(|u| u.scheme() == "https" && u.host_str().is_some()).map(|u| u.to_string());
++    let size = |v: &Value| v.as_u64().filter(|n| *n > 0 && *n <= 16384);
++    Some(json!({"url":url,"fileType":kind,"width":size(&part["width"]),"height":size(&part["height"])}))
++}
++/// Raw photo limit: Nexus re-encodes photos well below this before sending.
++const IMAGE_LIMIT: usize = 3 * 1024 * 1024;
++/// A whole send-message request with a photo (base64 plus JSON); text-only stays at 16 KiB.
++pub(super) const SEND_IMAGE_INPUT_LIMIT: usize = 4 * 1024 * 1024 + 64 * 1024;
++pub(super) struct OutgoingImage { pub bytes: Vec<u8>, pub file_type: &'static str, pub width: u64, pub height: u64 }
++fn send_image(value: &Value) -> Result<Option<OutgoingImage>, &'static str> {
++    use base64::Engine;
++    let image = &value["image"];
++    if image.is_null() { return Ok(None); }
++    let file_type = match image["fileType"].as_str() { Some("jpg") => "jpg", Some("png") => "png", Some("gif") => "gif", _ => return Err("send-image-type") };
++    let data = image["data"].as_str().filter(|s| s.len() <= IMAGE_LIMIT / 3 * 4 + 4).ok_or("send-image-size")?;
++    let bytes = base64::prelude::BASE64_STANDARD.decode(data).map_err(|_| "send-image-data")?;
++    if bytes.is_empty() || bytes.len() > IMAGE_LIMIT { return Err("send-image-size"); }
++    let signature = match file_type { "jpg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]), "png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"), _ => bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") };
++    if !signature { return Err("send-image-type"); }
++    let size = |v: &Value| v.as_u64().filter(|n| *n > 0 && *n <= 8192).ok_or("send-image-size");
++    Ok(Some(OutgoingImage { width: size(&image["width"])?, height: size(&image["height"])?, bytes, file_type }))
++}
++/// Text-only messages keep the original checks; a photo may carry optional text.
++fn send_parts(value: &Value) -> Result<(&str, &str, Option<&str>, Option<OutgoingImage>), &'static str> {
++    let image = send_image(value)?;
++    if image.is_none() { let (account, recipient, body) = send_request(value)?; return Ok((account, recipient, Some(body), None)); }
++    let account = value["account"].as_str().filter(|s| !s.is_empty() && s.len() <= 512).ok_or("send-account")?;
++    let recipient = value["xuid"].as_str().filter(|s| xuid(s)).ok_or("send-recipient")?;
++    let text = match &value["text"] { Value::Null => None, Value::String(s) if s.trim().is_empty() => None,
++        v => Some(v.as_str().filter(|s| s.chars().count() <= 256 && !s.chars().any(|c| c.is_control() && c != '\n' && c != '\r' && c != '\t')).ok_or("send-text")?) };
++    Ok((account, recipient, text, image))
+ }
+ fn conversation(value: &Value, me: &str, peer: &str) -> Result<Vec<Value>, &'static str> {
+     if me == peer || value["networkId"] != "Xbox" || value["type"] != "OneToOne" { return Err("conversation-identity"); }
+@@ -390,15 +432,17 @@ async fn request(tokens: &TokenManager, mut action: Action, input:Option<&str>)
+     // Validate stdin before accessing credentials or the network.
+     let send = if matches!(action,Action::SendMessage) {
+         let body=input.ok_or("send-input")?;
+-        if body.len()>16_384{return Err("send-input-size");}
++        if body.len()>SEND_IMAGE_INPUT_LIMIT{return Err("send-input-size");}
+         let v:Value = serde_json::from_str(body).map_err(|_| "send-json")?;
+-        send_request(&v)?; Some(v)
++        if v["image"].is_null()&&body.len()>16_384{return Err("send-input-size");}
++        send_parts(&v)?; Some(v)
+     } else {None};
+     if let Action::Conversation { xuid:ref id } = action {if !xuid(id){return Err("conversation-xuid");}}
+     if let Action::Profile{xuid:ref id}=action{if id!="me"&&!xuid(id){return Err("profile-xuid");}}
+     if let Some(value) = send.as_ref() {
+-        let (expected, recipient, body) = send_request(value)?;
+-        return chat_session::send(tokens, expected, recipient, body).await;
++        let (expected, recipient, body, image) = send_parts(value)?;
++        if let Some(image) = image { return chat_session::send_image(tokens, expected, recipient, body, image).await; }
++        return chat_session::send(tokens, expected, recipient, body.ok_or("send-text")?).await;
+     }
+     let (client, authorization, account, self_xuid) = xbox_session_identity(tokens).await?;
+     let self_xuid=self_xuid.filter(|s| xuid(s)).ok_or("xsts-user-id")?;
+@@ -462,7 +506,8 @@ fn wire(value:&Value)->Result<(u64,Action,Option<String>),&'static str>{
+         (Some("profile"),2)=>Action::Profile{xuid:args[1].as_str().filter(|s|*s=="me"||xuid(s)).ok_or("profile-xuid")?.into()},
+         _=>return Err("social-wire-action"),
+     };
+-    let body=match &value["input"]{Value::Null=>None,Value::String(s) if s.len()<=160*1024=>Some(s.clone()),_=>return Err("social-wire-input")};
++    let limit=if matches!(action,Action::SendMessage){SEND_IMAGE_INPUT_LIMIT}else{160*1024};
++    let body=match &value["input"]{Value::Null=>None,Value::String(s) if s.len()<=limit=>Some(s.clone()),_=>return Err("social-wire-input")};
+     if matches!(action,Action::Party|Action::People|Action::SendMessage)!=body.is_some(){return Err("social-wire-input");}
+     Ok((id,action,body))
+ }
+@@ -470,9 +515,11 @@ async fn listen(tokens:&TokenManager)->ExitCode{
+     let stdin=io::stdin();let mut input=stdin.lock();
+     loop{
+         let mut bytes=Vec::new();
+-        let count=match (&mut input).take(512*1024+1).read_until(b'\n',&mut bytes){Ok(n)=>n,Err(_)=>return ExitCode::FAILURE};
++        // A photo message is the largest request; JSON escaping can at most double it.
++        const LINE:usize=2*SEND_IMAGE_INPUT_LIMIT;
++        let count=match (&mut input).take(LINE as u64+1).read_until(b'\n',&mut bytes){Ok(n)=>n,Err(_)=>return ExitCode::FAILURE};
+         if count==0{return ExitCode::SUCCESS;}
+-        if count>512*1024||!bytes.ends_with(b"\n"){return ExitCode::FAILURE;}
++        if count>LINE||!bytes.ends_with(b"\n"){return ExitCode::FAILURE;}
+         let parsed=serde_json::from_slice::<Value>(&bytes).map_err(|_|"social-wire-json").and_then(|v|wire(&v));
+         let(id,action,body)=match parsed{Ok(v)=>v,Err(_)=>return ExitCode::FAILURE};
+         let seconds=if matches!(action,Action::SendMessage){55}else{45};
+@@ -487,7 +534,8 @@ pub async fn run(tokens: &TokenManager, action: Action) -> ExitCode {
+     if matches!(action,Action::Listen){return listen(tokens).await;}
+     let input=if matches!(action,Action::Party|Action::People|Action::SendMessage){
+         let mut bytes=Vec::new();
+-        if io::stdin().take(160*1024+1).read_to_end(&mut bytes).is_err()||bytes.len()>160*1024{return ExitCode::FAILURE;}
++        let limit=if matches!(action,Action::SendMessage){SEND_IMAGE_INPUT_LIMIT}else{160*1024};
++        if io::stdin().take(limit as u64+1).read_to_end(&mut bytes).is_err()||bytes.len()>limit{return ExitCode::FAILURE;}
+         match String::from_utf8(bytes){Ok(body)=>Some(body),Err(_)=>return ExitCode::FAILURE}
+     }else{None};
+     let seconds=if matches!(action,Action::SendMessage){55}else{45};
+@@ -499,6 +547,29 @@ pub async fn run(tokens: &TokenManager, action: Action) -> ExitCode {
+ }
+ 
+ #[cfg(test)] mod tests {
++    #[test]fn photo_messages_show_their_https_link_and_stay_hidden_when_filtered(){
++        let row=|parts:serde_json::Value|json!({"messageId":"m","sender":"2","isDeleted":false,"timestamp":"2026-10-28T12:00:00Z","contentPayload":{"content":{"parts":parts}}});
++        let msg=message(&row(json!([{"contentType":"text","text":"look"},{"contentType":"image","filetype":"JPG","attachmentId":"a","downloadUri":"https://img.example/a.jpg?sig=1","width":640,"height":480}])),"1").unwrap();
++        assert_eq!(msg["hidden"],false);assert_eq!(msg["text"],"look");
++        assert_eq!(msg["images"],json!([{"url":"https://img.example/a.jpg?sig=1","fileType":"jpg","width":640,"height":480}]));
++        let insecure=message(&row(json!([{"contentType":"image","filetype":"png","downloadUri":"http://img.example/a"}])),"1").unwrap();
++        assert_eq!(insecure["images"][0]["url"],serde_json::Value::Null);
++        assert_eq!(message(&row(json!([{"contentType":"image","filetype":"png","unsuitableFor":["child"]}])),"1").unwrap()["hidden"],true);
++        assert_eq!(message(&row(json!([{"contentType":"voice"}])),"1").unwrap()["hidden"],true);
++        assert!(message(&row(json!([{"contentType":"text","text":"plain"}])),"1").unwrap().get("images").is_none());
++    }
++    #[test]fn photo_sends_check_type_signature_size_and_optional_text(){
++        use base64::Engine;let b64=|b:&[u8]|base64::prelude::BASE64_STANDARD.encode(b);
++        let jpg=b64(&[0xFF,0xD8,0xFF,0xE0,1,2]);
++        let ok=json!({"account":"a","xuid":"2535400000000000","image":{"data":jpg,"fileType":"jpg","width":10,"height":20}});
++        let (_,_,text,image)=send_parts(&ok).unwrap();assert!(text.is_none());let image=image.unwrap();assert_eq!((image.width,image.height,image.file_type),(10,20,"jpg"));
++        let mut with_text=ok.clone();with_text["text"]=json!("hi");assert_eq!(send_parts(&with_text).unwrap().2,Some("hi"));
++        for (field,value) in [("fileType",json!("bmp")),("data",json!(b64(b"\x89PNG\r\n\x1a\n"))),("data",json!("%%%")),("width",json!(0)),("height",json!(9000))]{
++            let mut bad=ok.clone();bad["image"][field]=value;assert!(send_parts(&bad).is_err(),"{field}");
++        }
++        assert!(send_parts(&json!({"account":"a","xuid":"2535400000000000"})).is_err());
++        assert_eq!(send_parts(&json!({"account":"a","xuid":"2535400000000000","text":"plain"})).unwrap().2,Some("plain"));
++    }
+     fn safe_message(id:&str,sender:&str)->Value { json!({"messageId":id,"sender":sender,"isDeleted":false,
+         "timestamp":"2026-10-28T12:00:00Z","contentPayload":{"content":{"parts":[{"contentType":"text","text":"Synthetic"}]}}}) }
+     #[test] fn native_conversation_binds_both_users_network_and_unique_ordered_messages() {
+diff --git a/crates/xodus-cli/src/commands/native_social_session.rs b/crates/xodus-cli/src/commands/native_social_session.rs
+index 4e74596..61fc280 100644
+--- a/crates/xodus-cli/src/commands/native_social_session.rs
++++ b/crates/xodus-cli/src/commands/native_social_session.rs
+@@ -163,6 +163,12 @@ impl Session {
+         Ok(())
+     }
+ 
++    async fn get(&mut self, url: String, stage: &'static str) -> Result<Value, &'static str> {
++        let request = self.client.get(url).header("Authorization", &self.authorization)
++            .header("x-xbl-contract-version", "1").header("Accept", "application/json");
++        response(signed(request, &mut self.signer).await?.send().await.map_err(|_| "image-slot-request")?, stage, false).await
++    }
++
+     async fn post(&mut self, request: RequestBuilder) -> Result<Value, &'static str> {
+         let request = request.header("Authorization", &self.authorization).header("Accept-Language", "en-US");
+         response(signed(request, &mut self.signer).await?.send().await.map_err(|_| "request-unconfirmed")?, "send-http", true).await
+@@ -186,8 +192,63 @@ pub(super) async fn send(tokens: &TokenManager, expected: &str, peer: &str, mess
+     Ok(json!({"schema":1,"kind":"sent","account":session.account,"items":[receipt(&value)?]}))
+ }
+ 
++/// Upload slot, blob upload and image part follow the Xbox web app's messaging client.
++pub(super) async fn send_image(tokens: &TokenManager, expected: &str, peer: &str, text: Option<&str>, image: super::OutgoingImage) -> Result<Value, &'static str> {
++    let mut session = Session::new(tokens, expected).await?;
++    session.allowed(peer).await?;
++    account_unchanged(tokens, &session.account, &session.principal)?;
++    let slot = session.get(format!("https://xblmessaging.xboxlive.com/network/Xbox/users/me/upload/{}", image.file_type), "image-slot-http").await?;
++    let (attachment, upload) = upload_slot(&slot)?;
++    // The upload link is pre-authorized; Xbox credentials are never sent to it.
++    let uploaded = session.client.put(upload).header("Accept", "application/json").header("x-xbl-contract-version", "3")
++        .header("Content-Type", "application/octet-stream").header("x-ms-blob-type", "BlockBlob")
++        .body(image.bytes.clone()).send().await.map_err(|_| "image-upload-request")?;
++    eprintln!("NEXUS_SOCIAL_DIAGNOSTIC_V1 image-upload-http {}", uploaded.status().as_u16());
++    if uploaded.status().as_u16() != 201 { return Err("image-upload-failed"); }
++    let hash = uploaded.headers().get("content-md5").and_then(|v| v.to_str().ok())
++        .filter(|s| !s.is_empty() && s.len() <= 64 && !s.chars().any(char::is_control)).ok_or("image-upload-hash")?.to_owned();
++    account_unchanged(tokens, &session.account, &session.principal)?;
++    let request = session.client.post(format!("https://xblmessaging.xboxlive.com/network/Xbox/users/me/conversations/users/xuid({peer})"))
++        .header("x-xbl-contract-version", "1").header("X-Xbl-ClientSeqNum", chrono::Utc::now().timestamp_millis())
++        .json(&image_message(text, &attachment, &hash, &image));
++    let value = session.post(request).await?;
++    account_unchanged(tokens, &session.account, &session.principal)?;
++    Ok(json!({"schema":1,"kind":"sent","account":session.account,"items":[receipt(&value)?]}))
++}
++
++fn upload_slot(value: &Value) -> Result<(String, reqwest::Url), &'static str> {
++    let attachment = value["attachmentId"].as_str().filter(|s| !s.is_empty() && s.len() <= 256
++        && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')).ok_or("image-upload-slot")?;
++    let upload = value["uploadUri"].as_str().filter(|s| s.len() <= 8192).and_then(|s| reqwest::Url::parse(s).ok())
++        .filter(|u| u.scheme() == "https" && u.host_str().is_some()).ok_or("image-upload-slot")?;
++    Ok((attachment.to_owned(), upload))
++}
++
++fn image_message(text: Option<&str>, attachment: &str, hash: &str, image: &super::OutgoingImage) -> Value {
++    let mut parts = Vec::new();
++    if let Some(text) = text { parts.push(json!({"contentType":"text","version":0,"text":text})); }
++    parts.push(json!({"contentType":"image","version":0,"attachmentId":attachment,"filetype":image.file_type,
++        "sizeInBytes":image.bytes.len(),"hash":hash,"height":image.height,"width":image.width}));
++    json!({"parts":parts})
++}
++
+ #[cfg(test)]
+ mod tests {
++    #[test]
++    fn image_upload_slot_requires_a_safe_id_and_https_link() {
++        let ok = super::upload_slot(&serde_json::json!({"attachmentId":"a1-b2","uploadUri":"https://upload.example/blob?sig=x"})).unwrap();
++        assert_eq!(ok.0, "a1-b2"); assert_eq!(ok.1.as_str(), "https://upload.example/blob?sig=x");
++        for value in [serde_json::json!({"attachmentId":"a/b","uploadUri":"https://u.example/x"}),serde_json::json!({"attachmentId":"a","uploadUri":"http://u.example/x"}),
++            serde_json::json!({"attachmentId":"a"}),serde_json::json!({"uploadUri":"https://u.example/x"})] { assert!(super::upload_slot(&value).is_err()); }
++    }
++    #[test]
++    fn image_message_matches_the_web_client_part_shape() {
++        let image = super::super::OutgoingImage { bytes: vec![0xFF, 0xD8, 0xFF, 0], file_type: "jpg", width: 640, height: 480 };
++        assert_eq!(super::image_message(Some("look"), "att", "md5==", &image), serde_json::json!({"parts":[
++            {"contentType":"text","version":0,"text":"look"},
++            {"contentType":"image","version":0,"attachmentId":"att","filetype":"jpg","sizeInBytes":4,"hash":"md5==","height":480,"width":640}]}));
++        assert_eq!(super::image_message(None, "att", "h", &image)["parts"].as_array().unwrap().len(), 1);
++    }
+     #[test]
+     fn chat_session_receipt_requires_a_real_id_without_errors() {
+         assert_eq!(super::receipt(&serde_json::json!({"messageId":"server-id"})).unwrap(), serde_json::json!({"id":"server-id"}));
