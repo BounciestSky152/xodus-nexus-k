@@ -51,6 +51,7 @@ describe('.sh launcher updater', () => {
     expect(launcherCandidate([release()], '0.2.3')).toBeUndefined();
     expect(launcherCandidate([release('0.0.49.1'), release('0.0.48')], '0.0.49')?.version).toBe('0.0.49.1');
     expect(launcherCandidate([release('0.0.49.1')], '0.0.49.1')).toBeUndefined();
+    expect(launcherCandidate([{ ...release('0.0.51'), name: 'Xodus Nexus K 0.0.49.4 (bridge)' }, release('0.0.49.5')], '0.0.49.4')?.version).toBe('0.0.49.5');
     const unsafe = release(); unsafe.assets[0].browser_download_url = 'https://evil.example/update';
     expect(launcherCandidate([unsafe], '0.2.2')).toBeUndefined();
     const appImageOnly = release(); appImageOnly.assets = appImageOnly.assets.map(a => ({ ...a, name: a.name.replace('.sh', '.AppImage') }));

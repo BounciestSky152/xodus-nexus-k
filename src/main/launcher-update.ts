@@ -10,7 +10,7 @@ const REPO = 'BounciestSky152/xodus-nexus-k';
 const API = `https://api.github.com/repos/${REPO}/releases?per_page=100`;
 const INSTALLER_MAGIC = '#!/bin/sh\n# Xodus Nexus K ';
 interface Asset { name: string; browser_download_url: string; size: number }
-interface Release { tag_name: string; draft?: boolean; prerelease?: boolean; assets: Asset[] }
+interface Release { tag_name: string; name?: string | null; draft?: boolean; prerelease?: boolean; assets: Asset[] }
 export interface LauncherCandidate { version: string; installer: Asset; checksum: Asset; releaseUrl: string }
 /** Runs a verified installer; resolves when it exits successfully. */
 export type RunInstaller = (file: string) => Promise<void>;
@@ -22,7 +22,9 @@ function assetUrl(url: string, tag: string, name: string): boolean {
   return url === `https://github.com/${REPO}/releases/download/${tag}/${name}`;
 }
 export function launcherCandidate(releases: Release[], current: string): LauncherCandidate | undefined {
-  const stable = releases.filter(r => !r.draft && !r.prerelease && /^v\d+\.\d+\.\d+(?:\.\d+)?$/.test(r.tag_name));
+  // A "(bridge)" release only exists to move launchers that predate four-part
+  // versions (such as 0.0.50) onto them; newer launchers already have its app.
+  const stable = releases.filter(r => !r.draft && !r.prerelease && !/\(bridge\)/i.test(r.name ?? '') && /^v\d+\.\d+\.\d+(?:\.\d+)?$/.test(r.tag_name));
   stable.sort((a, b) => isNewerVersion(a.tag_name, b.tag_name) ? -1 : isNewerVersion(b.tag_name, a.tag_name) ? 1 : 0);
   for (const r of stable) {
     if (!isNewerVersion(r.tag_name, current)) continue;

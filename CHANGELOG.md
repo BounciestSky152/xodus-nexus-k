@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A way back from 0.0.50.** Nexus K 0.0.50 can't see four-part versions, so a bridge release, v0.0.51, carries this app (0.0.49.4) for it: Settings → Updates on 0.0.50 installs it, and updates continue normally from there. Launchers from 0.0.49.4 on skip the bridge release.
 - **Accept game invites.** Game invites in the overlay now have an **Accept** button. If the invite is for the game you're playing, Nexus K hands it to the game, the way the Xbox app does; if no game is running and the invited game is installed, Nexus K starts it and the game receives the invite once it is ready. An invite for a different game asks you to quit the current one first. Needs the newest stable Nexus runtime (Settings → Nexus runtime); with an older runtime the game never sees the invite, so join from the game's own menu.
 - **Game invites sit beside Achievements.** In the overlay, **Game invites** is now the third tab on the left, after **Game** and **Achievements**, with its own full-height card. The friends panel on the right keeps Friends, Messages and Party.
 - **Four-part version numbers.** This release is 0.0.49.1, and Settings → Updates now understands versions like it. Nexus K 0.0.49 and older only look for three-part versions, so install 0.0.49.1 once from its .sh; updates after that work from Settings as before.
