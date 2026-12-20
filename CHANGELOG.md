@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Accept game invites.** Game invites in the overlay now have an **Accept** button. If the invite is for the game you're playing, Nexus K hands it to the game, the way the Xbox app does; if no game is running and the invited game is installed, Nexus K starts it and the game receives the invite once it is ready. An invite for a different game asks you to quit the current one first. Needs the newest stable Nexus runtime (Settings → Nexus runtime); with an older runtime the game never sees the invite, so join from the game's own menu.
 - **Game invites sit beside Achievements.** In the overlay, **Game invites** is now the third tab on the left, after **Game** and **Achievements**, with its own full-height card. The friends panel on the right keeps Friends, Messages and Party.
 - **Four-part version numbers.** This release is 0.0.49.1, and Settings → Updates now understands versions like it. Nexus K 0.0.49 and older only look for three-part versions, so install 0.0.49.1 once from its .sh; updates after that work from Settings as before.
 - **The Nexus overlay is now the Kilohertz overlay.** Settings, buttons, the overlay window title and the app menu action (**Toggle Kilohertz overlay**, after the next install) use the new name. The overlay itself no longer shows its name at the top left; the K mark, your account and the clock stay.

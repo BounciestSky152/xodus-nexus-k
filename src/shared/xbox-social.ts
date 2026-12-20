@@ -93,6 +93,7 @@ export interface XboxVoiceApi {
   inviteToXboxGame(xuids:string[]):Promise<void>;
   /** Game invites you received: unexpired and not dismissed. */
   getXboxGameInvites():Promise<XboxInvite[]>;
+  acceptXboxGameInvite(id:string):Promise<{title:string;launched:boolean}>;
   onXboxGameInvitesChanged(callback:(invites:XboxInvite[])=>void):()=>void;
 }
 

@@ -9,7 +9,7 @@ import type { XboxGameSession } from '../shared/xbox-social.js';
 import { XboxSocial } from './xbox-native-social.js';
 import { resetSocialTransport } from './xbox-social-transport.js';
 import { XboxParty } from './xbox-party.js';
-import { XboxInvites } from './xbox-invites.js';
+import { XboxInvites, type XboxGameInvitation } from './xbox-invites.js';
 import { XboxVoiceHost } from './xbox-voice-host.js';
 import { newInvites } from './toasts.js';
 import { supportsSocialBroker } from './xbox-social-transport.js';
@@ -29,6 +29,8 @@ type Options = {
   surfaces: () => (Electron.WebContents | undefined)[];
   /** The game running under Nexus K, with its decimal Xbox title ID when its package has one. */
   runningGame?: () => Promise<{ title: string; titleId?: string } | undefined>;
+  /** Hands an accepted game invite to its game: the running one, or launches it. */
+  deliverGameInvite?: (invite: XboxGameInvitation) => Promise<{ title: string; launched: boolean }>;
   /** Party and game invites that arrived since the last list, for pop-ups. */
   newInvites?: (invites: XboxInvite[]) => void;
 };
@@ -267,6 +269,18 @@ export class SocialServices {
       if (!game.titleId) throw Error(`${game.title} has no Xbox title ID, so Xbox can't send invites for it.`);
       if (!Array.isArray(xuids)) throw Error('Choose friends to invite.');
       await this.party.gameInvite(game.titleId, xuids);
+    });
+    handle('xbox-game-invite-accept', async (event, id: unknown) => {
+      this.surface(event);
+      if (typeof id !== 'string' || !id || id.length > 300) throw Error('Choose a game invite to accept.');
+      if (!this.options.deliverGameInvite) throw Error('Game invites can\'t be accepted here.');
+      const result = await this.options.deliverGameInvite(await this.invites.gameInvite(id));
+      // Accepted: it stops showing, the same way a dismissed one does.
+      const invite = this.currentGameInvites.find(item => item.id === id);
+      this.currentGameInvites = this.currentGameInvites.filter(item => item.id !== id);
+      this.send('xbox-game-invites', this.currentGameInvites);
+      await this.dismissed.add(id, Math.max(invite?.expiresAt ?? 0, Date.now() + 3_600_000)).catch(error => console.error('Could not remember the accepted invite', error));
+      return result;
     });
     handle('xbox-game-invites', async event => {
       this.surface(event);

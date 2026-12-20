@@ -240,9 +240,10 @@ export function GamePanel({ game, friends, invites, fail }: { game: { id: string
       <h3>Game invites</h3>
       {invites.slice(0, 2).map(entry => <div className="social-row game-invite-row" key={entry.id}>
         <span className="social-name"><strong>{entry.gamertag}</strong><small>{entry.titleName ?? 'A game'}{entry.titleId && entry.titleId === session?.game?.titleId ? ' · this game' : ''}{invites.length > 2 && entry === invites[1] ? ` · ${invites.length - 2} more` : ''}</small></span>
+        <AcceptGameInvite invite={entry} fail={fail} />
         <DismissInvite invite={entry} fail={fail} />
       </div>)}
-      <p className="social-note">Nexus K can't pass an Xbox invite into a game yet. To join, open the friends or multiplayer menu inside the game.</p>
+      <p className="social-note">Accept hands the invite to the game, the way the Xbox app does. It needs the current Nexus runtime; if the game ignores it, join from its own friends or multiplayer menu.</p>
     </> : null}
     <h3>Invite friends</h3>
     {online.length ? <Paged className="social-list" label="online friends" style={{ flexGrow: 1 }} items={online} keyOf={friend => friend.xuid} render={friend => {
@@ -256,6 +257,14 @@ export function GamePanel({ game, friends, invites, fail }: { game: { id: string
       </div>;
     }} /> : <p className="social-note">None of your friends are online right now.</p>}
   </div>;
+}
+
+/** Delivers a game invite to its game through the Nexus runtime. */
+function AcceptGameInvite({ invite, fail }: { invite: XboxInvite; fail: (message: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  return <button type="button" className="party-join" disabled={busy} aria-label={`Accept ${invite.gamertag}'s game invite`}
+    onClick={() => { setBusy(true); fail(''); void window.launcher.acceptXboxGameInvite(invite.id).catch(value => fail(reason(value))).finally(() => setBusy(false)); }}>
+    {busy ? <LoaderCircle className="spin" /> : <Check />}Accept</button>;
 }
 
 /** Hides an invite in Nexus K; Xbox itself has no way to decline one. */

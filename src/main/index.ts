@@ -53,6 +53,7 @@ import { AccountProfile } from './account-profile.js';
 import { AccountRefresh, readAccount } from './account-refresh.js';
 import { AccountLibrary } from './account-library.js';
 import { GameActivities, installedTitleId } from './game-activity.js';
+import { inviteMailbox, postInvite, prepareInviteMailbox } from './game-invite-mailbox.js';
 import { GameAchievementsReader } from './game-achievements.js';
 import { AchievementWatch } from './achievement-watch.js';
 import { NexusToasts, TOAST_WIDTH, TOAST_HEIGHT, achievementToast, inviteToast, sessionToast } from './toasts.js';
@@ -959,6 +960,11 @@ async function prepareGameLaunch(id: string): Promise<void> {
       return [] as string[];
     });
     if (contentRoots.length) environment.XODUS_CONTENT_ROOTS = [environment.XODUS_CONTENT_ROOTS, ...contentRoots.map(root => 'Z:' + root.replaceAll('/', '\\'))].filter(Boolean).join(';');
+    try {
+      const mailbox = await prepareInviteMailbox(inviteMailbox(dataRoot, game.id));
+      environment.XODUS_NEXUS_INVITES = mailbox.XODUS_NEXUS_INVITES;
+      if (mailbox.waiting) addGameLog('An accepted Xbox game invite is waiting for the game.');
+    } catch (error) { addGameLog(`Game invites unavailable: ${(error as Error).message}`); }
     if (locale) {
       addGameLog(`Selected package language: ${locale}.`);
       await syncPrefixUserLocale(wineCommand, protonRunner ? path.join(compatibilityDataPath, 'pfx') : legacyPrefixRoot, locale, environment, addGameLog);
@@ -1988,6 +1994,26 @@ app.whenReady().then(async () => {
       if (operation?.kind !== 'launch' || !['preparing', 'running', 'stopping'].includes(operation.status)) return undefined;
       const game = store.games.find(entry => entry.id === operation.gameId);
       return game ? { title: game.title, titleId: await installedTitleId(game.path).catch(() => undefined) } : undefined;
+    },
+    deliverGameInvite: async invite => {
+      const mailbox = (id: string) => inviteMailbox(path.dirname(store.settings.runtimeRoot), id);
+      const operation = gameOperation && ['preparing', 'running', 'stopping'].includes(gameOperation.status) ? gameOperation : undefined;
+      if (operation) {
+        const game = store.games.find(entry => entry.id === operation.gameId);
+        if (operation.kind !== 'launch' || !game) throw Error('Wait for Nexus K to finish what it is doing, then accept the invite again.');
+        if (await installedTitleId(game.path).catch(() => undefined) !== invite.titleId) throw Error(`This invite is for another game. Quit ${game.title} first, then accept it.`);
+        if (operation.status === 'stopping') throw Error(`${game.title} is closing. Accept the invite again once it has closed.`);
+        await postInvite(mailbox(game.id), invite.uri);
+        return { title: game.title, launched: false };
+      }
+      let target: typeof store.games[number] | undefined;
+      for (const game of store.games) {
+        if (game.installState === 'ready' && await installedTitleId(game.path).catch(() => undefined) === invite.titleId) { target = game; break; }
+      }
+      if (!target) throw Error('That game isn\'t installed in Nexus K. Install it, then accept the invite.');
+      await postInvite(mailbox(target.id), invite.uri);
+      await launchGame(target.id);
+      return { title: target.title, launched: true };
     } });
   launcherUpdater = new LauncherUpdater(releaseVersion(app.getVersion()), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
   await launcherUpdater.initialize();

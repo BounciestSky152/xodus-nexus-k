@@ -28,6 +28,7 @@ describe('overlay Game tab', () => {
     expect(html).not.toContain('QuietStorm');
     expect(html).toContain('NightOwl77');
     expect(html).toContain('Dismiss NightOwl77');
-    expect(html).toContain('can&#x27;t pass an Xbox invite into a game yet');
+    expect(html).toContain('Accept NightOwl77');
+    expect(html).toContain('Accept hands the invite to the game');
   });
 });

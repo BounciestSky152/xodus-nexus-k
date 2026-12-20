@@ -145,6 +145,7 @@ const api: LauncherApi = {
   getXboxGameSession: () => ipcRenderer.invoke('xbox-game-session'),
   inviteToXboxGame: xuids => ipcRenderer.invoke('xbox-game-invite', xuids),
   getXboxGameInvites: () => ipcRenderer.invoke('xbox-game-invites'),
+  acceptXboxGameInvite: (id: string) => ipcRenderer.invoke('xbox-game-invite-accept', id),
   onXboxGameInvitesChanged: callback => { const listener = (_event: Electron.IpcRendererEvent, value: any) => callback(value); ipcRenderer.on('xbox-game-invites', listener); return () => ipcRenderer.removeListener('xbox-game-invites', listener); },
   onXboxInvitesChanged: callback => { const listener = (_event: Electron.IpcRendererEvent, value: any) => callback(value); ipcRenderer.on('xbox-invites', listener); return () => ipcRenderer.removeListener('xbox-invites', listener); },
   isDemoTour: () => process.env.XODUS_DEMO_TOUR === '1' && !process.env.XODUS_DEMO_CAPTURE_DIR,
