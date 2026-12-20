@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The Library refresh button beside the search is now round, matching the search and filter pills.
+- Fixed the Library search showing a square box inside it in light mode.
 - **Search sits with the filters.** The Library and Store search bars moved down from the page header into the filter row, in line with the filter pills and menus.
 - **New search bars.** The search bar across the top of every page is gone. **My Library** and the **Store** each have their own search, in the page header beside the title, shaped and colored like the filter pills and Category menu (rounded, with a clear button; Esc clears). Library search filters as you type; Store search runs when you press Enter.
 - **A way back from 0.0.50.** Nexus K 0.0.50 can't see four-part versions, so a bridge release, v0.0.51, carries this app (0.0.49.4) for it: Settings → Updates on 0.0.50 installs it, and updates continue normally from there. Launchers from 0.0.49.4 on skip the bridge release.
