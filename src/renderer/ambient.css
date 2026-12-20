@@ -354,3 +354,5 @@
 .soundboard-volume output { flex: none; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; color: #c3c7cc; }
 :root[data-theme="light"] .soundboard-volume { background: rgba(15, 23, 42, .06); }
 :root[data-theme="light"] .soundboard-volume output { color: #545b64; }
+.social-icon.invite-dismiss { width: 32px; height: 32px; }
+.social-icon.invite-dismiss svg { width: 16px; height: 16px; }

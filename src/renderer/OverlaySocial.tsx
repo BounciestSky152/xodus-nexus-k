@@ -114,6 +114,7 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
         <Headphones /><span><strong>{invites[0].gamertag}</strong> invited you to a party{invites.length > 1 ? ` · ${invites.length - 1} more` : ''}</span>
         <JoinButton invite={invites[0]} inParty={Boolean(party.id)} fail={setError} />
         {invites.length > 1 ? <button className="social-banner-more" onClick={() => setTab('party')}>View all</button> : null}
+        <DismissInvite invite={invites[0]} fail={setError} />
       </div> : null}
       {chat ? <Conversation account={account!} peer={chat} back={() => setChat(undefined)} /> : null}
       {!chat && tab === 'friends' ? <>
@@ -164,6 +165,12 @@ function JoinButton({ invite, inParty, fail }: { invite: XboxInvite; inParty: bo
     onClick={() => { setBusy(true); fail(''); void joinInvite(invite.id, inParty).catch(value => fail(reason(value))).finally(() => setBusy(false)); }}>
     {busy ? <LoaderCircle className="spin" /> : <Headphones />}{expired ? 'Expired' : inParty ? 'Leave & join' : 'Join'}
   </button>;
+}
+
+/** Hides an invite in Nexus K; Xbox itself has no way to decline one. */
+function DismissInvite({ invite, fail }: { invite: XboxInvite; fail: (message: string) => void }) {
+  return <button type="button" className="social-icon invite-dismiss" aria-label={`Dismiss ${invite.gamertag}'s invite`} title="Dismiss this invite"
+    onClick={() => void window.launcher.dismissXboxInvite(invite.id).catch(value => fail(reason(value)))}><X /></button>;
 }
 
 /** Join a friend's party from an invite, or message them for one: Xbox parties are invite-only. */
@@ -530,6 +537,7 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
       return <div className="social-row">
         <span className="social-person static"><Avatar src={friend?.avatarUrl} name={invite.gamertag} /><span className="social-name"><strong>{invite.gamertag}</strong><small>Invited you · {invite.titleName ?? 'Voice party'}</small></span></span>
         <JoinButton invite={invite} inParty={Boolean(party.id)} fail={fail} />
+        <DismissInvite invite={invite} fail={fail} />
       </div>;
     }} /></> : null}
     {!party.id ? <><h3>Friends in a party</h3>{partying.length ? <Paged className="social-list" label="friends in a party" style={{ flexGrow: partying.length }} items={partying} keyOf={friend => friend.xuid} render={friend => <div className="social-row">

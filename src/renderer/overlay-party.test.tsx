@@ -94,3 +94,8 @@ it('drops an invite from someone already in your party', () => {
   expect(currentInvites([invite, fromMember], party)).toEqual([invite]);
   expect(currentInvites([invite, fromMember], { phase: 'idle', members: [] })).toEqual([invite, fromMember]);
 });
+
+it('offers a dismiss button next to every party invite', () => {
+  const html = panel({ phase: 'idle', members: [] }, [invite]);
+  expect(html).toMatch(/Party invites.*Join<\/button><button[^>]*aria-label="Dismiss Inviter&#x27;s invite"/);
+});

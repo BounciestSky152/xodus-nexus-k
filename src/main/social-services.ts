@@ -40,6 +40,8 @@ export class SocialServices {
   private identity = '';
   private invitesTimer: ReturnType<typeof setInterval>;
   private currentInvites: XboxInvite[] = [];
+  /** Party invites the user dismissed, until they expire (Xbox has no decline). */
+  private readonly dismissed = new Map<string, number>();
   private seenInvites?: Set<string>;
   private lastSlowPoll = 0;
   /** Photos picked for sending, by one-time token. */
@@ -61,7 +63,7 @@ export class SocialServices {
     });
     this.party.on('state', state => { this.send('xbox-party-state', state); this.voice.contents?.send('xbox-party-state', state); });
     this.invites.on('change', (invites: XboxInvite[]) => {
-      this.currentInvites = invites.filter(invite => invite.kind === 'party');
+      this.currentInvites = this.shown(invites);
       const fresh = newInvites(this.seenInvites, invites);
       this.seenInvites = new Set([...(this.seenInvites ?? []), ...invites.map(invite => invite.id)]);
       if (fresh.length) this.options.newInvites?.(fresh);
@@ -84,6 +86,7 @@ export class SocialServices {
     this.party.suspend();
     this.invites.clear();
     this.currentInvites = [];
+    this.dismissed.clear();
     this.seenInvites = undefined;
     this.send('xbox-invites', []);
     this.social.clear();
@@ -109,6 +112,13 @@ export class SocialServices {
     if (!(await supportsSocialBroker(current.binary).catch(() => false)) && Date.now() - this.lastSlowPoll < 300_000) return;
     this.lastSlowPoll = Date.now();
     await this.invites.list().catch(() => undefined);
+  }
+
+  /** Party invites to show: not dismissed, not expired from the dismissed list. */
+  private shown(invites: XboxInvite[]): XboxInvite[] {
+    const now = Date.now();
+    for (const [id, until] of this.dismissed) if (until < now) this.dismissed.delete(id);
+    return invites.filter(invite => invite.kind === 'party' && !this.dismissed.has(invite.id));
   }
 
   private pickFile(sender: Electron.WebContents, options: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> {
@@ -217,9 +227,17 @@ export class SocialServices {
         throw Error('Xbox party account changed. Select the invitation again.');
       return this.party.accept(offer, inviteHandle);
     });
+    handle('xbox-invite-dismiss', (event, id: string) => {
+      this.surface(event);
+      if (typeof id !== 'string' || !id || id.length > 300) throw Error('Choose an invite to dismiss.');
+      const invite = this.currentInvites.find(item => item.id === id);
+      this.dismissed.set(id, Math.max(invite?.expiresAt ?? 0, Date.now() + 3_600_000));
+      this.currentInvites = this.currentInvites.filter(item => item.id !== id);
+      this.send('xbox-invites', this.currentInvites);
+    });
     handle('xbox-invites', async event => {
       if (!this.voice.owns(event)) this.surface(event);
-      return (await this.invites.list()).filter(invite => invite.kind === 'party');
+      return this.shown(await this.invites.list());
     });
   }
 }

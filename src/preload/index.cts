@@ -136,6 +136,7 @@ const api: LauncherApi = {
   allowXboxMicrophone: () => ipcRenderer.invoke('xbox-party-microphone'),
   onXboxPartyState: callback => { const listener = (_event: Electron.IpcRendererEvent, value: any) => callback(value); ipcRenderer.on('xbox-party-state', listener); return () => ipcRenderer.removeListener('xbox-party-state', listener); },
   getXboxInvites: () => ipcRenderer.invoke('xbox-invites'),
+  dismissXboxInvite: id => ipcRenderer.invoke('xbox-invite-dismiss', id),
   isXboxSocialLive: () => ipcRenderer.invoke('xbox-social-live'),
   acceptXboxPartyInvite: (offer, id) => ipcRenderer.invoke('xbox-party-accept', offer, id),
   onXboxInvitesChanged: callback => { const listener = (_event: Electron.IpcRendererEvent, value: any) => callback(value); ipcRenderer.on('xbox-invites', listener); return () => ipcRenderer.removeListener('xbox-invites', listener); },

@@ -71,6 +71,8 @@ export interface XboxVoiceApi {
   allowXboxMicrophone(): Promise<void>;
   onXboxPartyState(callback:(state:XboxPartyState)=>void):()=>void;
   getXboxInvites():Promise<XboxInvite[]>;
+  /** Hides a party invite in Nexus K until it expires; Xbox has no decline. */
+  dismissXboxInvite(id:string):Promise<void>;
   /** True when the backend keeps one social process running, so refreshing doesn't touch the keyring each time. */
   isXboxSocialLive(): Promise<boolean>;
   acceptXboxPartyInvite(offer:string,id:string):Promise<XboxPartyAnswer>;

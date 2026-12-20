@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Dismiss party invites.** Party invites have an **×** next to **Join**, in the Party tab and on the invite banner. A dismissed invite disappears from Nexus K and won't pop up again (until it expires, or for an hour). Xbox has no way to decline an invite, so the friend isn't told.
 - **Soundboard volume.** The soundboard has a volume slider (0–100%, 80% to start). It sets how loud sounds are for the party and for you, and Nexus K remembers it.
 - **Party members first.** In the Party tab, **In this party** is now above **Party invites**, so a pending invite can't push you and your friends out of view. An invite from someone who is already in your party is hidden, since you're in that party already.
 - **Picking files from the overlay no longer crashes.** Adding a sound or picking a photo from the overlay opened the file picker attached to the overlay, a transparent window kept above everything, which could crash Nexus K or leave the picker hidden behind it. The overlay now steps aside while the picker is open and comes back where you left it.
