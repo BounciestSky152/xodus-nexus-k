@@ -1965,7 +1965,8 @@ app.whenReady().then(async () => {
   ipcMain.handle('overlay-open-system-shortcuts', () => openShortcutSettings(overlayDesktop().desktop));
   ipcMain.handle('overlay-open-launcher', () => overlay?.openLauncher());
   ipcMain.handle('overlay-shortcut', () => overlay?.registeredShortcut ?? '');
-  social = new SocialServices({ directory: __dirname, connection: socialConnection, soundboard: path.join(app.getPath('userData'), 'soundboard'), pickFile,
+  social = new SocialServices({ directory: __dirname, connection: socialConnection, soundboard: path.join(app.getPath('userData'), 'soundboard'),
+    dismissedInvites: path.join(app.getPath('temp'), `xodus-nexus-k-${process.getuid?.() ?? 'user'}`, 'dismissed-invites.json'), pickFile,
     surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents, toasts?.webContents],
     newInvites: invites => { for (const invite of invites) notify(inviteToast(invite)); } });
   launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);

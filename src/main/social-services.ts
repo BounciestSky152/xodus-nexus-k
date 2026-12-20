@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { BrowserWindow, dialog, ipcMain, nativeImage, net } from 'electron';
 import { Soundboard } from './soundboard.js';
+import { DismissedInvites } from './dismissed-invites.js';
 import { downloadPhoto, photoMime, preparePhoto, type OutgoingPhoto } from './xbox-photos.js';
 import type { XboxInvite } from '../shared/types.js';
 import { XboxSocial } from './xbox-native-social.js';
@@ -19,6 +20,8 @@ type Options = {
   connection: () => SocialConnection | undefined;
   /** Folder for the user's own soundboard sounds. */
   soundboard?: string;
+  /** File that remembers dismissed party invites (in the temp folder). */
+  dismissedInvites?: string;
   /** Opens a file picker on behalf of a Nexus window. */
   pickFile?: (sender: Electron.WebContents, options: Electron.OpenDialogOptions) => Promise<Electron.OpenDialogReturnValue>;
   /** Launcher surfaces (main window, overlay) allowed to use Friends, chat and party. */
@@ -41,7 +44,7 @@ export class SocialServices {
   private invitesTimer: ReturnType<typeof setInterval>;
   private currentInvites: XboxInvite[] = [];
   /** Party invites the user dismissed, until they expire (Xbox has no decline). */
-  private readonly dismissed = new Map<string, number>();
+  private readonly dismissed: DismissedInvites;
   private seenInvites?: Set<string>;
   private lastSlowPoll = 0;
   /** Photos picked for sending, by one-time token. */
@@ -54,6 +57,8 @@ export class SocialServices {
     this.party = new XboxParty(connection);
     this.invites = new XboxInvites(connection);
     if (options.soundboard) this.soundboard = new Soundboard(options.soundboard);
+    this.dismissed = new DismissedInvites(options.dismissedInvites);
+    void this.dismissed.load();
     this.voice = new XboxVoiceHost(options.directory, {
       authorizeControl: event => this.fromSurface(event) && Boolean(connection()),
       stateChanged: state => this.send('xbox-voice-state', state),
@@ -86,7 +91,6 @@ export class SocialServices {
     this.party.suspend();
     this.invites.clear();
     this.currentInvites = [];
-    this.dismissed.clear();
     this.seenInvites = undefined;
     this.send('xbox-invites', []);
     this.social.clear();
@@ -114,10 +118,8 @@ export class SocialServices {
     await this.invites.list().catch(() => undefined);
   }
 
-  /** Party invites to show: not dismissed, not expired from the dismissed list. */
+  /** Party invites to show: those the user hasn't dismissed. */
   private shown(invites: XboxInvite[]): XboxInvite[] {
-    const now = Date.now();
-    for (const [id, until] of this.dismissed) if (until < now) this.dismissed.delete(id);
     return invites.filter(invite => invite.kind === 'party' && !this.dismissed.has(invite.id));
   }
 
@@ -227,17 +229,21 @@ export class SocialServices {
         throw Error('Xbox party account changed. Select the invitation again.');
       return this.party.accept(offer, inviteHandle);
     });
-    handle('xbox-invite-dismiss', (event, id: string) => {
+    handle('xbox-invite-dismiss', async (event, id: string) => {
       this.surface(event);
       if (typeof id !== 'string' || !id || id.length > 300) throw Error('Choose an invite to dismiss.');
       const invite = this.currentInvites.find(item => item.id === id);
-      this.dismissed.set(id, Math.max(invite?.expiresAt ?? 0, Date.now() + 3_600_000));
+      const saved = this.dismissed.add(id, Math.max(invite?.expiresAt ?? 0, Date.now() + 3_600_000));
       this.currentInvites = this.currentInvites.filter(item => item.id !== id);
       this.send('xbox-invites', this.currentInvites);
+      // Hidden for this session either way; only remembering it across restarts can fail.
+      await saved.catch(error => console.error('Could not remember the dismissed invite', error));
     });
     handle('xbox-invites', async event => {
       if (!this.voice.owns(event)) this.surface(event);
-      return this.shown(await this.invites.list());
+      const invites = await this.invites.list();
+      await this.dismissed.load();
+      return this.shown(invites);
     });
   }
 }

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Dismissed invites stay dismissed.** Nexus K now remembers the party invites you dismiss in a private file in your temp folder (`/tmp/xodus-nexus-k-<your user id>/`), so they stay hidden after you restart Nexus K. The file is cleared when your computer restarts, and each entry is dropped once its invite expires.
 - **Dismiss party invites.** Party invites have an **×** next to **Join**, in the Party tab and on the invite banner. A dismissed invite disappears from Nexus K and won't pop up again (until it expires, or for an hour). Xbox has no way to decline an invite, so the friend isn't told.
 - **Soundboard volume.** The soundboard has a volume slider (0–100%, 80% to start). It sets how loud sounds are for the party and for you, and Nexus K remembers it.
 - **Party members first.** In the Party tab, **In this party** is now above **Party invites**, so a pending invite can't push you and your friends out of view. An invite from someone who is already in your party is hidden, since you're in that party already.
