@@ -133,6 +133,7 @@ export class SocialServices {
     handle('xbox-party-connected', (event, id: string) => { this.media(event); this.party.connected(id); });
     handle('xbox-party-leave', event => { this.media(event); return this.party.leave(); });
     handle('xbox-party-invite', (event, xuid: string) => { this.surface(event); return this.party.invite(xuid); });
+    handle('xbox-party-joinability', (event, value: string) => { this.surface(event); return this.party.setJoinability(value); });
     handle('xbox-party-voice-policy', (event, xuid: string) => { this.media(event); return this.party.voiceAllowed(xuid); });
     handle('xbox-party-microphone', event => {
       this.media(event);

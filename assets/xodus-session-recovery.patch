@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 8d8adf0..e0dd7cb 100644
+index 15393d8..d5f9948 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -7284,10 +7284,14 @@ dependencies = [
+@@ -7145,10 +7145,12 @@ dependencies = [
   "dbus",
   "dbus-secret-service-keyring-store",
   "ed25519-dalek 3.0.0",
@@ -12,11 +12,9 @@ index 8d8adf0..e0dd7cb 100644
   "keyring-core",
   "kryptering",
 + "libc",
-+ "num-bigint-dig 0.9.1",
-+ "num-integer",
+  "num-bigint-dig 0.9.1",
+  "num-integer",
   "num_enum",
-  "prost",
-  "prost-build",
 diff --git a/crates/xodus-cli/src/commands.rs b/crates/xodus-cli/src/commands.rs
 index 485546b..5a66715 100644
 --- a/crates/xodus-cli/src/commands.rs
@@ -68,10 +66,10 @@ index 39208fa..20b84d2 100644
              if value["account"].as_str() == account.as_deref() { value["subscription"] = subscription; }
 diff --git a/crates/xodus-cli/src/commands/session.rs b/crates/xodus-cli/src/commands/session.rs
 new file mode 100644
-index 0000000..8338341
+index 0000000..3dc2a43
 --- /dev/null
 +++ b/crates/xodus-cli/src/commands/session.rs
-@@ -0,0 +1,422 @@
+@@ -0,0 +1,414 @@
 +//! Optional account reads: no interactive auth, provisioning or credential deletion.
 +use std::{error::Error, future::Future, time::Duration};
 +use xodus::{
@@ -452,7 +450,7 @@ index 0000000..8338341
 +    }
 +    #[tokio::test]
 +    async fn ticket_real_transport_timeout_and_http_refusal_classification() {
-+        use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpListener};
++        use tokio::{io::AsyncWriteExt, net::TcpListener};
 +        let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
 +        let address = server.local_addr().unwrap();
 +        let task = tokio::spawn(async move {
@@ -474,14 +472,6 @@ index 0000000..8338341
 +            let address = server.local_addr().unwrap();
 +            let task = tokio::spawn(async move {
 +                let (mut socket, _) = server.accept().await.unwrap();
-+                // Read the request first; replying early makes hyper cancel the request.
-+                let mut request = Vec::new();
-+                let mut buf = [0u8; 1024];
-+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-+                    let n = socket.read(&mut buf).await.unwrap();
-+                    if n == 0 { break; }
-+                    request.extend_from_slice(&buf[..n]);
-+                }
 +                socket.write_all(format!("HTTP/1.1 {status} Fixture\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
 +            });
 +            let error = reqwest::get(format!("http://{address}/fixture"))
@@ -554,12 +544,12 @@ index 5af348e..2e95106 100644
              if let Some(entry) = entry {
                  if let Ok(bytes) = serde_json::to_vec(
 diff --git a/crates/xodus/Cargo.toml b/crates/xodus/Cargo.toml
-index 5eb0502..433c1bc 100644
+index a4a1577..1ac1031 100644
 --- a/crates/xodus/Cargo.toml
 +++ b/crates/xodus/Cargo.toml
-@@ -33,6 +33,10 @@ prost = "0.14.6"
- globset = "0.4.21"
- kryptering = "0.7.1"
+@@ -35,6 +35,10 @@ num-bigint-dig = "0.9.1"
+ num-integer = "0.1.47"
+ kryptering = "0.5.0"
  
 +[target.'cfg(unix)'.dependencies]
 +fs2 = "=0.4.3"
@@ -581,10 +571,10 @@ index c685ef6..092315a 100644
  pub use manager::{PASSPORT_STS, TokenManager};
  
 diff --git a/crates/xodus/src/tokens/device.rs b/crates/xodus/src/tokens/device.rs
-index 1637bb8..eafcd04 100644
+index 1f69773..83e3541 100644
 --- a/crates/xodus/src/tokens/device.rs
 +++ b/crates/xodus/src/tokens/device.rs
-@@ -18,9 +18,12 @@ pub async fn ensure_device_credentials(
+@@ -17,9 +17,12 @@ pub async fn ensure_device_credentials(
          Err(TokenStoreError::NotFound) => provision_device(client, tokens).await?,
          Err(error) => return Err(error),
          Ok(license) => match tokens.get_device_sts_token() {
@@ -599,7 +589,7 @@ index 1637bb8..eafcd04 100644
              }
              Err(error) => return Err(error),
          },
-@@ -30,6 +33,15 @@ pub async fn ensure_device_credentials(
+@@ -29,6 +32,15 @@ pub async fn ensure_device_credentials(
      Ok(())
  }
  
@@ -615,7 +605,7 @@ index 1637bb8..eafcd04 100644
  async fn provision_device(
      client: &reqwest::Client,
      tokens: &TokenManager,
-@@ -61,14 +73,28 @@ async fn provision_device(
+@@ -60,14 +72,28 @@ async fn provision_device(
  
      tokens.save_device_license(&device)?;
  
@@ -645,10 +635,10 @@ index 1637bb8..eafcd04 100644
      let sp_license = SPLicense::parse_base64(&license.splicense)
          .map_err(|_| TokenStoreError::DeviceAuthentication)?;
      let clep_sign_state = sp_license
-@@ -77,17 +103,121 @@ async fn reauthenticate_device(
+@@ -76,17 +102,121 @@ async fn reauthenticate_device(
      let key = clep_sign_state.get_rsa_key();
      let private_key =
-         parse_rsa_private(&*key).map_err(|_| TokenStoreError::DeviceAuthentication)?;
+         parse_bcrypt_rsa_private(&key).map_err(|_| TokenStoreError::DeviceAuthentication)?;
 -    let resp = crate::api::live::authenticate_device(client, license.username, private_key)
 -        .await
 -        .map_err(|_| TokenStoreError::DeviceAuthentication)?;
@@ -770,7 +760,7 @@ index 1637bb8..eafcd04 100644
  fn save_device_sts_token(
      tokens: &TokenManager,
      resp: Box<crate::models::soap::RequestSecurityTokenResponse>,
-@@ -103,5 +233,8 @@ fn save_device_sts_token(
+@@ -102,5 +232,8 @@ fn save_device_sts_token(
          .ok_or(TokenStoreError::DeviceAuthentication)?
          .clone();
      let token = (*resp).into();

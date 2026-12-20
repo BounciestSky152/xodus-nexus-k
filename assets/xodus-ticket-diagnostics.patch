@@ -11,7 +11,7 @@ index 20b84d2..f0f252d 100644
          ExchangeUserTokenOutcome::Issued(soap::BodyContent::RequestSecurityTokenResponseCollection(mut collection)) if !collection.security_tokens.is_empty() => collection.security_tokens.remove(0).into(),
          ExchangeUserTokenOutcome::Issued(soap::BodyContent::RequestSecurityTokenResponse(response)) => (*response).into(),
 diff --git a/crates/xodus-cli/src/commands/session.rs b/crates/xodus-cli/src/commands/session.rs
-index 8338341..8f80343 100644
+index 3dc2a43..3626970 100644
 --- a/crates/xodus-cli/src/commands/session.rs
 +++ b/crates/xodus-cli/src/commands/session.rs
 @@ -89,6 +89,10 @@ pub enum Failure {
@@ -127,7 +127,7 @@ index 2e95106..fc10ef9 100644
          ExchangeUserTokenOutcome::Issued(
              soap::BodyContent::RequestSecurityTokenResponseCollection(mut collection),
 diff --git a/crates/xodus/src/api/live/mod.rs b/crates/xodus/src/api/live/mod.rs
-index 54faedd..779386c 100644
+index 9f500c6..cd8a3d3 100644
 --- a/crates/xodus/src/api/live/mod.rs
 +++ b/crates/xodus/src/api/live/mod.rs
 @@ -10,6 +10,31 @@ use crate::models::soap;

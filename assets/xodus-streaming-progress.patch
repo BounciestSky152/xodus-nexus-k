@@ -122,7 +122,7 @@ index 3418087..623b8d8 100644
          file.seek(SeekFrom::Start(0)).await.unwrap();
          let mut head = [0u8; 4096];
 diff --git a/crates/msixvc/src/xvd.rs b/crates/msixvc/src/xvd.rs
-index 34be55c..1a02f49 100644
+index b74a7ae..177e0e6 100644
 --- a/crates/msixvc/src/xvd.rs
 +++ b/crates/msixvc/src/xvd.rs
 @@ -29,6 +29,37 @@ use crate::models::xvd::{
@@ -173,14 +173,14 @@ index 34be55c..1a02f49 100644
 +        identity.extend(self.header.original_xvc_data_hash);
 +        identity.extend(self.header.user_data_hash);
 +        identity.extend(self.header.vduid.as_bytes());
-+        identity.extend(self.header.package_version_id.as_bytes());
++        identity.extend(self.header.pduid.as_bytes());
 +        crate::streaming::resume_digest(&identity)
 +    }
 +
      fn non_encrypted_prefix_len(&self, start: u64, len: u64) -> u64 {
          let end = start.saturating_add(len);
          let mut prefix_len = len;
-@@ -724,24 +765,60 @@ impl XvdFile {
+@@ -731,24 +772,60 @@ impl XvdFile {
          })
      }
  
@@ -243,7 +243,7 @@ index 34be55c..1a02f49 100644
              sfile.offset >= s.section_offset && sfile.offset < s.section_offset + s.section_length
          });
  
-@@ -771,12 +848,17 @@ impl XvdFile {
+@@ -778,12 +855,17 @@ impl XvdFile {
          let page_count = sfile.length.div_ceil(PAGE_SIZE as u64);
  
          let mut page = [0u8; PAGE_SIZE];
@@ -264,7 +264,7 @@ index 34be55c..1a02f49 100644
  
          let stall_timeout = tokio::time::Duration::from_secs(5);
          if let Ok(Ok(Ok(response))) = timeout(
-@@ -797,14 +879,41 @@ impl XvdFile {
+@@ -804,14 +886,41 @@ impl XvdFile {
          .map(|o| o.map(|o| o.error_for_status()))
              && response.status() == 206
          {
@@ -307,7 +307,7 @@ index 34be55c..1a02f49 100644
              } else {
                  Ok(None)
              };
-@@ -813,6 +922,12 @@ impl XvdFile {
+@@ -820,6 +929,12 @@ impl XvdFile {
                  data = b;
              } else {
                  // error
@@ -320,7 +320,7 @@ index 34be55c..1a02f49 100644
                  if let Ok(Ok(Ok(response))) = timeout(
                      stall_timeout,
                      client
-@@ -831,12 +946,27 @@ impl XvdFile {
+@@ -838,12 +953,27 @@ impl XvdFile {
                  .map(|o| o.map(|o| o.error_for_status()))
                      && response.status() == 206
                  {
@@ -348,7 +348,7 @@ index 34be55c..1a02f49 100644
              v += data.len() as u64;
              progress(min(v, sfile.length), sfile.length);
  
-@@ -888,6 +1018,12 @@ impl XvdFile {
+@@ -895,6 +1025,12 @@ impl XvdFile {
  
                  page_in_section += 1;
              }
@@ -361,7 +361,7 @@ index 34be55c..1a02f49 100644
          }
          if remaining > 0 {
              return Err(Box::new(std::io::Error::other(format!(
-@@ -895,6 +1031,8 @@ impl XvdFile {
+@@ -902,6 +1038,8 @@ impl XvdFile {
                  remaining, sfile.length, v
              ))));
          }
@@ -1173,23 +1173,28 @@ index 0000000..5eff8ed
 +    }
 +}
 diff --git a/crates/xodus-cli/src/main.rs b/crates/xodus-cli/src/main.rs
-index dcbcfa6..34c7779 100644
+index a5c3e54..2809150 100644
 --- a/crates/xodus-cli/src/main.rs
 +++ b/crates/xodus-cli/src/main.rs
-@@ -61,6 +61,12 @@ enum SubCommand {
+@@ -64,6 +64,17 @@ enum SubCommand {
      Streaming {
          source: String,
          destination: String,
-+        /// Emit Nexus progress protocol v1 as newline-delimited JSON
-+        #[arg(long)]
++        #[arg(
++            long,
++            help = "Emit Nexus progress protocol v1 as newline-delimited JSON"
++        )]
 +        progress_json: bool,
-+        /// Accept pause/resume JSON commands on stdin
-+        #[arg(long, requires = "progress_json")]
++        #[arg(
++            long,
++            requires = "progress_json",
++            help = "Accept pause/resume JSON commands on stdin"
++        )]
 +        control_stdin: bool,
-         /// Attempt to skip downloading NTFS metadata to be faste while missing some files
-         #[arg(long, default_value_t = false)]
-         try_skip_ntfs: bool,
-@@ -158,7 +164,9 @@ async fn main() -> ExitCode {
+         #[arg(
+             long,
+             default_value_t = false,
+@@ -170,7 +181,9 @@ async fn main() -> ExitCode {
      // these fully offline commands were unusable.
      let needs_device_credentials = !matches!(
          args.command,
@@ -1200,7 +1205,7 @@ index dcbcfa6..34c7779 100644
              | SubCommand::Logout { .. }
      );
      if needs_device_credentials {
-@@ -237,6 +245,8 @@ async fn main() -> ExitCode {
+@@ -249,6 +262,8 @@ async fn main() -> ExitCode {
          SubCommand::Streaming {
              source,
              destination,
@@ -1209,7 +1214,7 @@ index dcbcfa6..34c7779 100644
              try_skip_ntfs,
              market,
              parallel,
-@@ -249,6 +259,8 @@ async fn main() -> ExitCode {
+@@ -261,6 +276,8 @@ async fn main() -> ExitCode {
                  try_skip_ntfs,
                  parallel,
                  market,
@@ -1218,7 +1223,7 @@ index dcbcfa6..34c7779 100644
              )
              .await
          }
-@@ -260,7 +272,19 @@ async fn main() -> ExitCode {
+@@ -272,7 +289,19 @@ async fn main() -> ExitCode {
              materialize_exe,
              materialize_chain,
              market,

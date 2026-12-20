@@ -25,7 +25,7 @@ vi.mock('./process.js', async importOriginal => {
 });
 const sha = (data: Buffer, algorithm = 'sha256') => createHash(algorithm).update(data).digest('hex');
 const tag = `backend-v${backendLock.version}`;
-const url = (name: string) => `https://github.com/domsvoboda/xodus-nexus/releases/download/${tag}/${name}`;
+const url = (name: string) => `https://github.com/BounciestSky152/xodus-nexus-k/releases/download/${tag}/${name}`;
 const elf = () => { const bytes = Buffer.alloc(64); bytes.set([0x7f, 0x45, 0x4c, 0x46, 2, 1]); bytes.writeUInt16LE(62, 18); return bytes; };
 
 describe('prebuilt backend', () => {
@@ -150,12 +150,12 @@ describe('prebuilt backend', () => {
     const manifest = { schema: 1, authUi: 'electron', version: '9.9.9', commit: 'a'.repeat(40), recipeSha256: 'b'.repeat(64), compatibility: 'linux-run-v25',
       platform: 'linux', arch: 'x64', archive: name('9.9.9', '.tar.xz'), archiveSha512: 'c'.repeat(128),
       files: { 'xodus-cli': 'd'.repeat(64), 'xodus-service': 'e'.repeat(64), LICENSE: 'f'.repeat(64) } };
-    const newestUrl = (asset: string) => `https://github.com/domsvoboda/xodus-nexus/releases/download/${newest}/${asset}`;
+    const newestUrl = (asset: string) => `https://github.com/BounciestSky152/xodus-nexus-k/releases/download/${newest}/${asset}`;
     const fetcher = (async (input: URL | RequestInfo) => {
       const target = String(input);
       if (target.includes('/releases?')) return new Response(JSON.stringify([
         { tag_name: 'v9.9.9', assets: [] },
-        { tag_name: `backend-v${backendLock.version}`, assets: [{ name: name(backendLock.version, '.tar.xz'), browser_download_url: 'https://github.com/domsvoboda/xodus-nexus/releases/download/ignored/x' }] },
+        { tag_name: `backend-v${backendLock.version}`, assets: [{ name: name(backendLock.version, '.tar.xz'), browser_download_url: 'https://github.com/BounciestSky152/xodus-nexus-k/releases/download/ignored/x' }] },
         { tag_name: 'backend-v0.1.0', assets: [] },
         { tag_name: newest, assets: ['.tar.xz', '.manifest.json', '.sha512sum', '-source.tar.xz', '-source.sha512sum']
           .map(suffix => ({ name: name('9.9.9', suffix), browser_download_url: newestUrl(name('9.9.9', suffix)) })) },
@@ -172,7 +172,7 @@ describe('prebuilt backend', () => {
   it('skips newer releases on a launch protocol this launcher cannot Play with', async () => {
     const name = (version: string, suffix: string) => `xodus-nexus-backend-${version}-linux-x86_64${suffix}`;
     const release = (version: string) => ({ tag_name: `backend-v${version}`, assets: ['.tar.xz', '.manifest.json', '.sha512sum', '-source.tar.xz', '-source.sha512sum']
-      .map(suffix => ({ name: name(version, suffix), browser_download_url: `https://github.com/domsvoboda/xodus-nexus/releases/download/backend-v${version}/${name(version, suffix)}` })) });
+      .map(suffix => ({ name: name(version, suffix), browser_download_url: `https://github.com/BounciestSky152/xodus-nexus-k/releases/download/backend-v${version}/${name(version, suffix)}` })) });
     const manifest = (version: string, compatibility: string) => ({ schema: 1, authUi: 'electron', version, commit: 'a'.repeat(40), recipeSha256: 'b'.repeat(64), compatibility,
       platform: 'linux', arch: 'x64', archive: name(version, '.tar.xz'), archiveSha512: 'c'.repeat(128),
       files: { 'xodus-cli': 'd'.repeat(64), 'xodus-service': 'e'.repeat(64), LICENSE: 'f'.repeat(64) } });
@@ -180,7 +180,7 @@ describe('prebuilt backend', () => {
       const target = String(input);
       if (target.includes('/releases?')) return new Response(JSON.stringify([release('9.9.9'), release('9.9.8')]));
       if (target.endsWith('9.9.9-linux-x86_64.manifest.json')) return new Response(JSON.stringify(manifest('9.9.9', 'linux-run-v99')));
-      if (target.endsWith('9.9.8-linux-x86_64.manifest.json')) return new Response(JSON.stringify(manifest('9.9.8', 'linux-run-v22')));
+      if (target.endsWith('9.9.8-linux-x86_64.manifest.json')) return new Response(JSON.stringify(manifest('9.9.8', 'linux-run-v25')));
       if (target.endsWith('.sha512sum')) return new Response(`${'c'.repeat(128)}  ${name('9.9.8', '.tar.xz')}\n`);
       return new Response('bytes');
     }) as unknown as typeof fetch;

@@ -6,7 +6,8 @@ import type { XboxPartyState } from '../shared/types.js';
 type Connection={binary:string;account:string};
 export type PartyMember={xuid:string;role:string|null};
 export type PartyState=XboxPartyState;
-type Document={id:string;members:PartyMember[];transportResponse:string|null};
+type Document={id:string;members:PartyMember[];transportResponse:string|null;joinability:string|null;owner:string|null};
+export const JOINABILITY=['inviteOnly','followedByMembers'] as const;
 const string=(v:unknown,max:number):v is string=>typeof v==='string'&&v.length>0&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v);
 const xuid=(v:unknown):v is string=>typeof v==='string'&&/^[1-9][0-9]{0,19}$/.test(v)&&BigInt(v)<=18446744073709551615n;
 const same=(a:Connection|undefined,b:Connection|undefined)=>Boolean(a&&b&&a.account===b.account&&a.binary===b.binary);
@@ -15,7 +16,13 @@ function document(value:unknown):Document {
   if(!v || !string(v.id,128) || !/^[A-Za-z0-9_-]+$/.test(v.id) || !Array.isArray(v.members) || v.members.length>128
     || !v.members.every(m=>m&&xuid(m.xuid)&&(m.role===null||string(m.role,64))) || new Set(v.members.map(m=>m.xuid)).size!==v.members.length
     || (v.transportResponse!==null && (typeof v.transportResponse!=='string'||v.transportResponse.length>128*1024)))throw Error('Invalid Xbox party response.');
-  return {id:v.id,members:v.members.map(({xuid,role})=>({xuid,role})),transportResponse:v.transportResponse};
+  // Older backends omit these; they are display hints, so anything unexpected reads as unknown.
+  const joinability=string(v.joinability,64)?v.joinability:null, owner=xuid(v.owner)?v.owner:null;
+  return {id:v.id,members:v.members.map(({xuid,role})=>({xuid,role})),transportResponse:v.transportResponse,joinability,owner};
+}
+const details=(d:Document)=>({members:d.members,joinability:d.joinability,owner:d.owner});
+function leads(state:PartyState):boolean{
+  return Boolean(state.selfXuid&&(state.owner===state.selfXuid||state.members.some(m=>m.xuid===state.selfXuid&&m.role==='owner')));
 }
 
 /** Owns only parties explicitly started or joined in this Nexus session. */
@@ -76,7 +83,7 @@ export class XboxParty extends EventEmitter {
       if(generation!==this.generation)throw Error('Party connection cancelled.');
       let result=document(await this.rpc(inviteId?'accept-invite':partyId?'join':'create',{offer,partyId,inviteId,connectionId:identity.connectionId,serverNonce:identity.serverNonce}));
       if(!same(context,this.connection())||generation!==this.generation&&!this.leaving)throw Error('Party connection cancelled.');
-      this.publish({phase:'connecting',id:result.id,selfXuid:identity.xuid,members:result.members});
+      this.publish({phase:'connecting',id:result.id,selfXuid:identity.xuid,...details(result)});
       if(generation!==this.generation)throw Error('Party connection cancelled.');
       const deadline=Date.now()+30_000;
       while(!result.transportResponse && Date.now()<deadline){
@@ -89,7 +96,7 @@ export class XboxParty extends EventEmitter {
       const answer=JSON.parse(result.transportResponse);
       if(answer.status!=='success' || answer.sdpType!=='answer' || typeof answer.sdp!=='string' || !answer.sdp.startsWith('v=0\r\n')
         || !Array.isArray(answer.iceCandidates) || answer.iceCandidates.length>128)throw Error('Xbox rejected the voice relay connection.');
-      this.publish({phase:'connecting',id:result.id,selfXuid:identity.xuid,members:result.members});
+      this.publish({phase:'connecting',id:result.id,selfXuid:identity.xuid,...details(result)});
       return {id:result.id,answer:{status:answer.status,sdpType:answer.sdpType,sdp:answer.sdp,iceCandidates:answer.iceCandidates}};
     }catch(error){
       if(generation===this.generation){
@@ -108,7 +115,7 @@ export class XboxParty extends EventEmitter {
   async refresh():Promise<void>{
     const id=this.state.id;if(!id)return;
     const generation=this.generation;const result=document(await this.rpc('get',{partyId:id}));
-    if(generation===this.generation&&result.id===id)this.publish({...this.state,members:result.members});
+    if(generation===this.generation&&result.id===id)this.publish({...this.state,...details(result)});
   }
   async voiceAllowed(xuid:string):Promise<boolean>{
     if(!/^[1-9][0-9]{0,19}$/.test(xuid)||BigInt(xuid)>18446744073709551615n)throw Error('Invalid Xbox party member.');
@@ -130,6 +137,17 @@ export class XboxParty extends EventEmitter {
     if(this.state.phase!=='connected'||!this.state.id)throw Error('Connect to an Xbox party before inviting a friend.');
     if(!/^[1-9][0-9]{0,19}$/.test(xuid)||BigInt(xuid)>18446744073709551615n)throw Error('Select a player to invite.');
     await this.rpc('invite',{partyId:this.state.id,xuid});
+  }
+  /** Party leader only: inviteOnly, or followedByMembers (friends of members can join). */
+  async setJoinability(value:string):Promise<void>{
+    if(this.state.phase!=='connected'||!this.state.id)throw Error('Connect to an Xbox party before changing who can join.');
+    if(!(JOINABILITY as readonly string[]).includes(value))throw Error('Choose invite only or friends can join.');
+    if(!leads(this.state))throw Error('Only the party leader can change who can join.');
+    const id=this.state.id,generation=this.generation;
+    const result=await this.rpc('set-joinability',{partyId:id,joinability:value});
+    if(generation!==this.generation||this.state.id!==id)return;
+    let updated:Document|undefined;try{updated=document(result);}catch{}
+    if(updated?.id===id)this.publish({...this.state,...details(updated)});else await this.refresh();
   }
   async leave():Promise<void>{
     if(this.leaving)return this.leaving;

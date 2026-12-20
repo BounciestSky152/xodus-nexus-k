@@ -123,6 +123,8 @@ function socialFailure(diagnostic:string):Error{
         'party-already-active':'You already have an Xbox party active. Leave it or join it before creating another.',
         'party-permission-denied':'Xbox did not authorize this party request. Check your Xbox communication permissions.',
         'party-rate-limited':'Xbox is limiting party requests. Wait a moment before trying again.',
+        'party-operation':'This needs a newer Xodus backend. Update it in Settings → Xodus backend.',
+        'party-joinability':'Choose invite only or friends can join.',
         'party-offer-shape':'The voice connection could not be prepared. Reopen Xbox Social and try again.',
         'people-mutation-uncertain':'Xbox did not confirm whether this change completed. Refresh the profile before trying again.',
         'people-relationship-changed':'The relationship changed. Refresh this profile and select the action again.',

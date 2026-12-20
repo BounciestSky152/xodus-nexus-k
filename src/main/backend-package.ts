@@ -2,7 +2,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const BACKEND_REPOSITORY = 'domsvoboda/xodus-nexus';
+// Upstream stopped publishing backends at 0.2.14. Nexus K builds the same recipe plus its own
+// patches (party visibility) and publishes backend-v* releases from this repository.
+export const BACKEND_REPOSITORY = 'BounciestSky152/xodus-nexus-k';
 export const backendAssets = fileURLToPath(new URL('../../assets/', import.meta.url));
 const lockBytes = readFileSync(new URL('../../assets/backend-source.lock.json', import.meta.url));
 export const backendLock = JSON.parse(lockBytes.toString()) as {
@@ -16,10 +18,9 @@ export const backendRecipeSha256 = createHash('sha256').update(lockBytes).digest
 // backend source ahead of upstream's published releases, so the floor is the
 // oldest published release on the same compatibility line, not backendLock.version.
 export const minimumBackendVersion = '0.2.9';
-// Launch protocols this launcher can Play with. linux-run-v22 is what this
-// fork's own backend build produces; upstream's v25 releases take the same
-// `run` arguments (their newer flags are optional), so they work as-is.
-// Releases on any other protocol are skipped instead of installed.
+// Launch protocols this launcher can Play with: the v25 line that both upstream's
+// last releases and this fork's builds use. Releases on any other protocol are
+// skipped instead of installed.
 export const supportedRunPatches: ReadonlySet<string> = new Set([backendLock.compatibility, 'linux-run-v25']);
 export const backendPackageName = (version: string) => `xodus-nexus-backend-${version}-linux-x86_64`;
 

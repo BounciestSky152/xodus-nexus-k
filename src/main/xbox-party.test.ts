@@ -4,12 +4,18 @@ import { XboxParty } from './xbox-party.js';
 class Chat extends EventEmitter {connect=vi.fn(async()=>({xuid:'1',connectionId:'c',serverNonce:'n'}));close=vi.fn();}
 const answer=JSON.stringify({status:'success',sdpType:'answer',sdp:'v=0\r\n',iceCandidates:[]});
 const doc=(transportResponse:string|null=answer)=>({id:'owned-party',members:[{xuid:'1',role:'owner'}],transportResponse});
-function fixture(failAnswer=false,failLeave=false){
+function fixture(failAnswer=false,failLeave=false,state:{joinability?:string;leader?:boolean;bareReply?:boolean}={}){
   const chat=new Chat();const calls:any[]=[];
   const read=vi.fn(async(_binary:string,_args:string[],input:string|undefined)=>{
     const request=JSON.parse(input!);calls.push(request);
     if(request.operation==='leave'&&failLeave){failLeave=false;throw Error('Leave acknowledgement lost');}
     const result=request.operation==='create'?doc(failAnswer?'{}':answer):request.operation==='voice-policy'?{isAllowed:false}:{success:true};
+    if(state.joinability&&['create','get','set-joinability'].includes(request.operation)){
+      if(request.operation==='set-joinability')state.joinability=request.joinability;
+      const led=state.leader?[{xuid:'1',role:'owner'}]:[{xuid:'2',role:'owner'},{xuid:'1',role:null}];
+      Object.assign(result,{...doc(),members:led,owner:state.leader?'1':'2',joinability:state.joinability});
+      if(request.operation==='set-joinability'&&state.bareReply)for(const key of Object.keys(result))delete (result as any)[key];
+    }
     return JSON.stringify({schema:1,kind:'party',account:'account',operation:request.operation,result});
   });
   return {party:new XboxParty(()=>({binary:'cli',account:'account'}),read,chat as any),chat,calls};
@@ -70,4 +76,28 @@ it('accepts a genuine inbox party handle through the invite endpoint and never c
  const party=new XboxParty(()=>({binary:'cli',account:'account'}),read,chat as any);await party.accept('offer','real-inbox-handle');
  expect(requests.map(r=>r.operation)).toEqual(['active','accept-invite']);expect(requests[1]).toMatchObject({inviteId:'real-inbox-handle',connectionId:'c',serverNonce:'n'});
  await party.leave();
+});
+
+it('lets only the leader of a connected party change who can join, and publishes the new setting',async()=>{
+  const {party,calls}=fixture(false,false,{joinability:'inviteOnly',leader:true});
+  await expect(party.setJoinability('followedByMembers')).rejects.toThrow('Connect');
+  const {id}=await party.start('offer');party.connected(id);
+  expect(party.current).toMatchObject({joinability:'inviteOnly',owner:'1'});
+  await expect(party.setJoinability('open')).rejects.toThrow('invite only or friends');
+  await party.setJoinability('followedByMembers');
+  expect(party.current.joinability).toBe('followedByMembers');
+  expect(calls.at(-1)).toMatchObject({operation:'set-joinability',partyId:'owned-party',joinability:'followedByMembers'});
+});
+it('refuses a visibility change from a member who is not the leader without asking Xbox',async()=>{
+  const {party,calls}=fixture(false,false,{joinability:'inviteOnly',leader:false});
+  const {id}=await party.start('offer');party.connected(id);
+  await expect(party.setJoinability('followedByMembers')).rejects.toThrow('Only the party leader');
+  expect(calls.map(c=>c.operation)).toEqual(['create']);
+});
+it('re-reads the party when the visibility reply has no party document',async()=>{
+  const {party,calls}=fixture(false,false,{joinability:'inviteOnly',leader:true,bareReply:true});
+  const {id}=await party.start('offer');party.connected(id);
+  await party.setJoinability('followedByMembers');
+  expect(calls.map(c=>c.operation)).toEqual(['create','set-joinability','get']);
+  expect(party.current.joinability).toBe('followedByMembers');
 });

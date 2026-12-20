@@ -1,5 +1,8 @@
 name: Nexus backend build
 
+# A new "version" in assets/backend-source.lock.json on main builds that recipe and
+# publishes backend-v<version>, which Nexus K offers under Settings -> Xodus backend.
+
 on:
   push:
     branches: [main]
@@ -7,42 +10,71 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: backend-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check whether this backend version is published
+        id: lock
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'require("./assets/backend-source.lock.json").version')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "backend-v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "backend-v$version is already published; nothing to build."
+          fi
       - name: Read pinned Rust version
         run: |
           echo "BACKEND_RUST=$(node -p 'require("./assets/backend-source.lock.json").rust')" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.lock.outputs.exists != 'true'
         with:
           toolchain: ${{ env.BACKEND_RUST }}
       - name: Install native build libraries
+        if: steps.lock.outputs.exists != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake pkg-config libssl-dev protobuf-compiler libdbus-1-dev tar xz-utils
+            build-essential cmake pkg-config libssl-dev protobuf-compiler libdbus-1-dev dbus-daemon tar xz-utils
       - name: Build and test pinned source, package binaries and corresponding source
+        if: steps.lock.outputs.exists != 'true'
         env:
           XZ_OPT: '-T2'
         run: node scripts/build-backend.mjs --work "$PWD/backend-build" --output "$PWD/backend-release"
       - name: Bind candidate to exact workflow source and bytes
+        if: steps.lock.outputs.exists != 'true'
         run: node scripts/ci/artifact-manifest.mjs write backend backend-release
       - uses: actions/upload-artifact@v4
+        if: steps.lock.outputs.exists != 'true'
         with:
           name: nexus-backend
           path: backend-release/*
           if-no-files-found: error
           retention-days: 7
+      - name: Publish the backend release
+        if: steps.lock.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.lock.outputs.version }}
+        run: |
+          cd backend-release
+          base="xodus-nexus-backend-$VERSION-linux-x86_64"
+          for f in "$base.tar.xz" "$base.sha512sum" "$base.manifest.json" "$base-source.tar.xz" "$base-source.sha512sum"; do test -f "$f"; done
+          # --latest=false keeps the launcher release as the repository's latest.
+          gh release create "backend-v$VERSION" "$base.tar.xz" "$base.sha512sum" "$base.manifest.json" "$base-source.tar.xz" "$base-source.sha512sum" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Nexus K backend $VERSION" --notes-file "../.github/release-notes/backend-$VERSION.md"

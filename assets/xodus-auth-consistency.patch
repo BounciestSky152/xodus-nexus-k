@@ -164,19 +164,19 @@ index fc10ef9..7645c22 100644
      };
      let Token::Compact(ticket) = token else {
 diff --git a/crates/xodus-cli/src/license.rs b/crates/xodus-cli/src/license.rs
-index 5a61cfd..e8762d3 100644
+index 56d4780..7d0c2aa 100644
 --- a/crates/xodus-cli/src/license.rs
 +++ b/crates/xodus-cli/src/license.rs
-@@ -64,7 +64,7 @@ pub async fn get_license(
+@@ -54,7 +54,7 @@ pub async fn get_license(
          "Microsoft user-ticket request failed. Check your connection and sign-in.".to_string()
      })?;
  
 -    let ms_device_token: Token = ms_device_token.into();
 +    let ms_device_token = Token::try_from(ms_device_token).map_err(|error| error.to_string())?;
-     let ms_device_token = match ms_device_token {
-         Token::Compact(c) => c,
-         Token::DelegatedCompact(d) => d, // intentionally no prefix, d= tokens are declined via http 400
-@@ -83,11 +83,11 @@ pub async fn get_license(
+     let Token::Compact(ms_device_token) = ms_device_token else {
+         return Err("Unsupported token".to_string());
+     };
+@@ -71,11 +71,11 @@ pub async fn get_license(
                  .into_iter()
                  .next()
                  .ok_or("Microsoft returned no content-licensing user ticket.")?;
@@ -189,7 +189,7 @@ index 5a61cfd..e8762d3 100644
 +        )) => Token::try_from(*token).map_err(|error| error.to_string())?,
          _ => return Err("Microsoft returned an unsupported content-licensing user ticket.".into()),
      };
-     let user_token = match user_token {
+     let Token::Compact(user_token) = user_token else {
 diff --git a/crates/xodus-cli/src/package.rs b/crates/xodus-cli/src/package.rs
 index 6a68ce8..1b88d7a 100644
 --- a/crates/xodus-cli/src/package.rs
@@ -319,7 +319,7 @@ index b6963be..25de30a 100644
      if response.status().as_u16() == 401 || response.status().as_u16() == 403 { return Err(DENIED.into()); }
      let mut response = response.error_for_status().map_err(|_| FAIL)?;
 diff --git a/crates/xodus/src/api/live/mod.rs b/crates/xodus/src/api/live/mod.rs
-index 779386c..6bbd4bb 100644
+index cd8a3d3..8791f86 100644
 --- a/crates/xodus/src/api/live/mod.rs
 +++ b/crates/xodus/src/api/live/mod.rs
 @@ -77,8 +77,8 @@ pub async fn exchange_device_token(
@@ -363,9 +363,9 @@ index 779386c..6bbd4bb 100644
  
 -        let ms_device_token: Token = resp.into();
 +        let ms_device_token = Token::try_from(resp).unwrap();
-         let ms_device_token = match ms_device_token {
-             Token::Compact(t) => t,
-             Token::DelegatedCompact(t) => format!("d={t}"), // needs d=, t= (aka Token::Compact) or no prefix, exact token rules are undocumented
+         let Token::Compact(ms_device_token) = ms_device_token else {
+             todo!("Unsupported token");
+         };
 diff --git a/crates/xodus/src/api/xbox/auth.rs b/crates/xodus/src/api/xbox/auth.rs
 index bf2aa0e..e5e62f2 100644
 --- a/crates/xodus/src/api/xbox/auth.rs
@@ -391,10 +391,10 @@ index bf2aa0e..e5e62f2 100644
 +    Ok(format!("XBL3.0 x={uhs};{}", xsts.token))
  }
 diff --git a/crates/xodus/src/api/xbox/mod.rs b/crates/xodus/src/api/xbox/mod.rs
-index 2bc3cde..fecc750 100644
+index 9adadb4..a167d93 100644
 --- a/crates/xodus/src/api/xbox/mod.rs
 +++ b/crates/xodus/src/api/xbox/mod.rs
-@@ -7,57 +7,73 @@ pub mod auth;
+@@ -7,53 +7,71 @@ pub mod auth;
  pub mod title;
  pub use auth::{authenticate_xbox_user, get_xsts_auth_header, request_xsts_token};
  
@@ -423,18 +423,18 @@ index 2bc3cde..fecc750 100644
 -        dev_token,
 -        None,
 -        Some("Silent".to_string()),
--        "000000004424da1f".to_string(),
+-        "{d6d5a677-0872-4ab0-9442-bb792fce85c5}".to_string(),
 -        &[(
--            "scope=service::user.auth.xboxlive.com::mbi_ssl&api-version=2.0&clientid=000000004424da1f&ssoappgroup=none".to_owned(),
--            Some(soap::PolicyReference::token_broker()),
+-            "user.auth.xboxlive.com".to_owned(),
+-            Some(soap::PolicyReference::mbi_ssl()),
 -        )],
 -    )
 -    .await
 -    .expect("Failed to get ms user token");
 -
 -    let user_token: Token = match user_token {
--        ExchangeUserTokenOutcome::Fault(e) => {
--            eprintln!("Failed to get exchange MS token {:?}", e);
+-        ExchangeUserTokenOutcome::Fault(_) => {
+-            eprintln!("Failed to get exchange MS token");
 -            panic!("TODO");
 -        }
 -        ExchangeUserTokenOutcome::Issued(
@@ -448,13 +448,9 @@ index 2bc3cde..fecc750 100644
 -        )) => (*token).into(),
 -        _ => unreachable!("Only responses are handled"),
 -    };
--    let user_token = match user_token {
--        Token::Compact(t) => t,
--        Token::DelegatedCompact(t) => format!("d={t}"), // needs d=, t= (aka Token::Compact) or no prefix, exact token rules are undocumented
--        Token::Legacy(_) => {
--            eprintln!("Unsupported token");
--            panic!("TODO");
--        }
+-    let Token::Compact(user_token) = user_token else {
+-        eprintln!("Unsupported token");
+-        panic!("TODO");
 -    };
 -    let resp = authenticate_xbox_user(client, user_token)
 +) -> Result<XstsResponse, SessionError> {
@@ -467,10 +463,10 @@ index 2bc3cde..fecc750 100644
 +            dev_token,
 +            None,
 +            Some("Silent".to_string()),
-+            "000000004424da1f".to_string(),
++            "{d6d5a677-0872-4ab0-9442-bb792fce85c5}".to_string(),
 +            &[(
-+                "scope=service::user.auth.xboxlive.com::mbi_ssl&api-version=2.0&clientid=000000004424da1f&ssoappgroup=none".to_owned(),
-+                Some(soap::PolicyReference::token_broker()),
++                "user.auth.xboxlive.com".to_owned(),
++                Some(soap::PolicyReference::mbi_ssl()),
 +            )],
 +        )
          .await
@@ -494,10 +490,8 @@ index 2bc3cde..fecc750 100644
 +            )) => (*token).try_into()?,
 +            _ => return Err(InvalidTokenResponse.into()),
 +        };
-+        let user_token = match user_token {
-+            Token::Compact(t) => t,
-+            Token::DelegatedCompact(t) => format!("d={t}"), // needs d=, t= (aka Token::Compact) or no prefix, exact token rules are undocumented
-+            Token::Legacy(_) => return Err(InvalidTokenResponse.into()),
++        let Token::Compact(user_token) = user_token else {
++            return Err(InvalidTokenResponse.into());
 +        };
 +        let resp = authenticate_xbox_user(client, user_token)
 +            .await
@@ -514,7 +508,7 @@ index 2bc3cde..fecc750 100644
 +        .map_err(|_| SessionError::Timeout)?
  }
 diff --git a/crates/xodus/src/auth.rs b/crates/xodus/src/auth.rs
-index 4c01c2b..2291d93 100644
+index 9756d6b..2d17fd2 100644
 --- a/crates/xodus/src/auth.rs
 +++ b/crates/xodus/src/auth.rs
 @@ -103,7 +103,7 @@ pub async fn do_sisu(
@@ -543,15 +537,15 @@ index 4c01c2b..2291d93 100644
 -    let token: Token = token.into();
 +    let token = collection.security_tokens.into_iter().next().ok_or(crate::models::secrets::InvalidTokenResponse)?;
 +    let token: Token = token.try_into()?;
-     let user_token = match token {
-         Token::Compact(t) => t,
-         Token::DelegatedCompact(t) => format!("d={t}"), // needs d=, t= (aka Token::Compact) or no prefix, exact token rules are undocumented
+     let Token::Compact(user_token) = token else {
+         return Err(Box::new(std::io::Error::new(
+             std::io::ErrorKind::BrokenPipe,
 diff --git a/crates/xodus/src/models/secrets.rs b/crates/xodus/src/models/secrets.rs
-index d446ab9..f322cc2 100644
+index 3a6268c..c3d603f 100644
 --- a/crates/xodus/src/models/secrets.rs
 +++ b/crates/xodus/src/models/secrets.rs
-@@ -31,13 +31,22 @@ pub enum Token {
-     DelegatedCompact(String),
+@@ -29,13 +29,22 @@ pub enum Token {
+     Compact(String),
  }
  
 -impl From<soap::RequestSecurityTokenResponse> for Token {
@@ -578,7 +572,7 @@ index d446ab9..f322cc2 100644
                  let binary_secret = value
                      .requested_proof_token
                      .as_ref()
-@@ -57,18 +66,18 @@ impl From<soap::RequestSecurityTokenResponse> for Token {
+@@ -55,7 +64,7 @@ impl From<soap::RequestSecurityTokenResponse> for Token {
                  value
                      .requested_security_token
                      .binary_security_token
@@ -586,14 +580,15 @@ index d446ab9..f322cc2 100644
 +                    .ok_or(InvalidTokenResponse)?
                      .value,
              ),
-             "urn:passport:delegationcompact" => Self::DelegatedCompact(
+             "urn:passport:delegationcompact" => Self::Compact(format!(
+@@ -63,11 +72,11 @@ impl From<soap::RequestSecurityTokenResponse> for Token {
                  value
                      .requested_security_token
                      .binary_security_token
 -                    .unwrap()
 +                    .ok_or(InvalidTokenResponse)?
-                     .value,
-             ),
+                     .value
+             )),
 -            _ => unreachable!(),
 -        }
 +            _ => return Err(InvalidTokenResponse),
@@ -601,7 +596,7 @@ index d446ab9..f322cc2 100644
      }
  }
  
-@@ -83,3 +92,91 @@ pub struct User {
+@@ -82,3 +91,88 @@ pub struct User {
      pub puid: String,
      pub username: String,
  }
@@ -648,9 +643,9 @@ index d446ab9..f322cc2 100644
 +    }
 +    #[test]
 +    fn credential_token_response_valid_compact_delegation_and_legacy_remain_supported() {
-+        for (kind, delegated) in [
-+            ("urn:passport:compact", false),
-+            ("urn:passport:delegationcompact", true),
++        for (kind, expected) in [
++            ("urn:passport:compact", "synthetic"),
++            ("urn:passport:delegationcompact", "d=synthetic"),
 +        ] {
 +            let mut value = response(kind);
 +            value.requested_security_token.binary_security_token = Some(BinarySecurityTokenRes {
@@ -658,12 +653,9 @@ index d446ab9..f322cc2 100644
 +                value: "synthetic".into(),
 +                value_type: None,
 +            });
-+            // Upstream keeps delegated tokens unprefixed; callers add d= where needed.
-+            match Token::try_from(value).unwrap() {
-+                Token::Compact(token) => assert!(!delegated && token == "synthetic"),
-+                Token::DelegatedCompact(token) => assert!(delegated && token == "synthetic"),
-+                Token::Legacy(_) => panic!("unexpected legacy token"),
-+            }
++            assert!(
++                matches!(Token::try_from(value).unwrap(), Token::Compact(token) if token == expected)
++            );
 +        }
 +        let mut value = response("urn:passport:legacy");
 +        value.requested_security_token.encrypted_data =
@@ -877,10 +869,10 @@ index 3de1622..117fe80 100644
  fn credential_write_must_verify_device_readback() {
      for fault in ["missing", "empty", "different"] {
 diff --git a/crates/xodus/src/tokens/device.rs b/crates/xodus/src/tokens/device.rs
-index eafcd04..99d6cf6 100644
+index 83e3541..5c4ec95 100644
 --- a/crates/xodus/src/tokens/device.rs
 +++ b/crates/xodus/src/tokens/device.rs
-@@ -232,7 +232,7 @@ fn save_device_sts_token(
+@@ -231,7 +231,7 @@ fn save_device_sts_token(
          .as_ref()
          .ok_or(TokenStoreError::DeviceAuthentication)?
          .clone();

@@ -1,9 +1,121 @@
-diff --git a/crates/msixvc/src/package_metadata_tests.rs b/crates/msixvc/src/package_metadata_tests.rs
-new file mode 100644
-index 0000000..191bd9e
+--- a/crates/msixvc/src/xvd.rs
++++ b/crates/msixvc/src/xvd.rs
+@@ -30,6 +30,10 @@
+ use crate::streaming_ntfs::collect_ntfs_stream_layouts;
+ 
+ #[cfg(test)]
++#[path = "package_metadata_tests.rs"]
++mod package_metadata_tests;
++
++#[cfg(test)]
+ #[path = "download_resume_tests.rs"]
+ mod resume_tests;
+ 
+@@ -489,7 +493,17 @@
+     {
+         let mut files = HashMap::new();
+ 
+-        let user_data_offset = self.layout.user_data.start.0 as u64;
++        let user_data_offset = self.layout.user_data.start.to_bytes().0;
++        let user_data_length = self.layout.user_data.len.0;
++        let invalid = |message| Error::new(ErrorKind::InvalidData, message);
++        if user_data_length == 0 {
++            return Ok(files);
++        }
++        if user_data_length < XvdUserDataHeader::SIZE as u64 {
++            return Err(invalid("Truncated XVD user-data header").into());
++        }
++        let user_data_end = user_data_offset.checked_add(user_data_length)
++            .ok_or_else(|| invalid("XVD user-data range overflow"))?;
+         file.seek(SeekFrom::Start(user_data_offset)).await?;
+         let user_data_header = {
+             let mut buf = XvdUserDataHeader::buffer();
+@@ -497,7 +511,14 @@
+             XvdUserDataHeader::from_array(&buf)
+         };
+         if user_data_header.t == 0 {
+-            let mut off = user_data_offset + user_data_header.length as u64;
++            let header_length = user_data_header.length as u64;
++            if header_length < XvdUserDataHeader::SIZE as u64
++                || header_length > user_data_length
++                || user_data_length - header_length < XvdUserDataPackageFilesHeader::SIZE as u64
++            {
++                return Err(invalid("Invalid XVD package-file table range").into());
++            }
++            let mut off = user_data_offset + header_length;
+             file.seek(SeekFrom::Start(off)).await?;
+             let user_data_package_files_header = {
+                 let mut buf = XvdUserDataPackageFilesHeader::buffer();
+@@ -505,6 +526,10 @@
+                 XvdUserDataPackageFilesHeader::from_array(&buf)
+             };
+             off += XvdUserDataPackageFilesHeader::SIZE as u64;
++            let count = user_data_package_files_header.file_count as u64;
++            if count > (user_data_end - off) / XvdUserDataPackageFileEntry::SIZE as u64 {
++                return Err(invalid("XVD package-file entries exceed user data").into());
++            }
+             let mut buf = XvdUserDataPackageFileEntry::buffer();
+             for _ in 0..user_data_package_files_header.file_count {
+                 file.seek(SeekFrom::Start(off)).await?;
+@@ -518,12 +543,17 @@
+                     .iter()
+                     .position(|&c| c == 0)
+                     .unwrap_or(fullname.len());
+-                let pfull_name: String = String::from_utf16(&fullname[..end]).unwrap();
++                let pfull_name = String::from_utf16(&fullname[..end])
++                    .map_err(|_| invalid("Invalid UTF-16 in XVD package-file name"))?;
++                let offset = user_data_offset + XvdUserDataHeader::SIZE as u64 + o as u64;
++                if offset > user_data_end || s as u64 > user_data_end - offset {
++                    return Err(invalid("XVD package-file payload exceeds user data").into());
++                }
+ 
+                 files.insert(
+                     pfull_name,
+                     UserPackageFile {
+-                        offset: user_data_offset + XvdUserDataHeader::SIZE as u64 + o as u64,
++                        offset,
+                         length: s as u64,
+                     },
+                 );
+--- a/crates/xodus-cli/src/commands/streaming.rs
++++ b/crates/xodus-cli/src/commands/streaming.rs
+@@ -301,10 +301,16 @@
+     let mut rfiles: HashMap<String, SegmentFile> = HashMap::new();
+     let mut lfiles: HashMap<String, SegmentFile> = HashMap::new();
+ 
+-    let files = remote_xvd
++    let files = match remote_xvd
+         .parse_user_package_files(&mut remote_file)
+         .await
+-        .expect("ok");
++    {
++        Ok(files) => files,
++        Err(error) => {
++            eprintln!("Cannot read package-file metadata: {error}");
++            return ExitCode::FAILURE;
++        }
++    };
+     for (k, v) in &files {
+         if k == "SegmentMetadata.bin" {
+             let sfiles = remote_xvd
+@@ -337,7 +343,13 @@
+     if let Some(mut file) = file {
+         let xvd = XvdFile::parse(&mut file).await.expect("no err");
+ 
+-        let files = xvd.parse_user_package_files(&mut file).await.expect("ok");
++        let files = match xvd.parse_user_package_files(&mut file).await {
++            Ok(files) => files,
++            Err(error) => {
++                eprintln!("Cannot read cached package-file metadata: {error}");
++                return ExitCode::FAILURE;
++            }
++        };
+         for (k, v) in &files {
+             if k == "SegmentMetadata.bin" {
+                 let sfiles = xvd.parse_segment_metadata(&mut file, v).await.expect("ok");
 --- /dev/null
 +++ b/crates/msixvc/src/package_metadata_tests.rs
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,109 @@
 +use super::*;
 +use std::io::Cursor;
 +
@@ -80,13 +192,12 @@ index 0000000..191bd9e
 +}
 +
 +#[tokio::test]
-+async fn package_metadata_invalid_utf16_is_lossy_not_a_panic() {
-+    // Upstream decodes package-file names with Utf16LeLossy.
++async fn package_metadata_invalid_utf16_is_an_error_not_a_panic() {
 +    for unit in [0xd800u16,0xdc00u16] {
 +        let (xvd,mut bytes,start) = fixture(&["a"]);
 +        bytes[start+16+528..start+16+528+2].copy_from_slice(&unit.to_le_bytes());
-+        let files=xvd.parse_user_package_files(Cursor::new(bytes)).await.unwrap();
-+        assert!(files.keys().any(|name| name.contains('\u{fffd}')));
++        let err=xvd.parse_user_package_files(Cursor::new(bytes)).await.err().unwrap();
++        assert!(err.to_string().contains("UTF-16"));
 +    }
 +}
 +
@@ -114,120 +225,3 @@ index 0000000..191bd9e
 +    assert_eq!(files[&name].length,0);
 +    assert_eq!(files[&name].offset,start as u64+len);
 +}
-diff --git a/crates/msixvc/src/xvd.rs b/crates/msixvc/src/xvd.rs
-index 1a02f49..294d6bd 100644
---- a/crates/msixvc/src/xvd.rs
-+++ b/crates/msixvc/src/xvd.rs
-@@ -29,6 +29,10 @@ use crate::models::xvd::{
- };
- use crate::streaming_ntfs::collect_ntfs_stream_layouts;
- 
-+#[cfg(test)]
-+#[path = "package_metadata_tests.rs"]
-+mod package_metadata_tests;
-+
- #[cfg(test)]
- #[path = "download_resume_tests.rs"]
- mod resume_tests;
-@@ -489,7 +493,17 @@ impl XvdFile {
-     {
-         let mut files = HashMap::new();
- 
--        let user_data_offset = self.layout.user_data.start.0 as u64;
-+        let user_data_offset = self.layout.user_data.start.to_bytes().0;
-+        let user_data_length = self.layout.user_data.len.0;
-+        let invalid = |message| Error::new(ErrorKind::InvalidData, message);
-+        if user_data_length == 0 {
-+            return Ok(files);
-+        }
-+        if user_data_length < XvdUserDataHeader::SIZE as u64 {
-+            return Err(invalid("Truncated XVD user-data header").into());
-+        }
-+        let user_data_end = user_data_offset.checked_add(user_data_length)
-+            .ok_or_else(|| invalid("XVD user-data range overflow"))?;
-         file.seek(SeekFrom::Start(user_data_offset)).await?;
-         let user_data_header = {
-             let mut buf = XvdUserDataHeader::buffer();
-@@ -497,14 +511,25 @@ impl XvdFile {
-             XvdUserDataHeader::from_array(&buf)
-         };
-         if user_data_header.t == 0 {
--            let off = user_data_offset + user_data_header.length as u64;
-+            let header_length = user_data_header.length as u64;
-+            if header_length < XvdUserDataHeader::SIZE as u64
-+                || header_length > user_data_length
-+                || user_data_length - header_length < XvdUserDataPackageFilesHeader::SIZE as u64
-+            {
-+                return Err(invalid("Invalid XVD package-file table range").into());
-+            }
-+            let mut off = user_data_offset + header_length;
-             file.seek(SeekFrom::Start(off)).await?;
-             let user_data_package_files_header = {
-                 let mut buf = XvdUserDataPackageFilesHeader::buffer();
-                 file.read_exact(&mut buf).await?;
-                 XvdUserDataPackageFilesHeader::from_array(&buf)
-             };
--
-+            off += XvdUserDataPackageFilesHeader::SIZE as u64;
-+            let count = user_data_package_files_header.file_count as u64;
-+            if count > (user_data_end - off) / XvdUserDataPackageFileEntry::SIZE as u64 {
-+                return Err(invalid("XVD package-file entries exceed user data").into());
-+            }
-             let mut buf = XvdUserDataPackageFileEntry::buffer();
-             for _ in 0..user_data_package_files_header.file_count {
-                 file.read_exact(&mut buf).await?;
-@@ -512,11 +537,15 @@ impl XvdFile {
-                 let o = user_data_package_file_entry.offset;
-                 let s: u32 = user_data_package_file_entry.size;
-                 let fullname = user_data_package_file_entry.file_path;
-+                let offset = user_data_offset + XvdUserDataHeader::SIZE as u64 + o as u64;
-+                if offset > user_data_end || s as u64 > user_data_end - offset {
-+                    return Err(invalid("XVD package-file payload exceeds user data").into());
-+                }
- 
-                 files.insert(
-                     fullname,
-                     UserPackageFile {
--                        offset: user_data_offset + XvdUserDataHeader::SIZE as u64 + o as u64,
-+                        offset,
-                         length: s as u64,
-                     },
-                 );
-diff --git a/crates/xodus-cli/src/commands/streaming.rs b/crates/xodus-cli/src/commands/streaming.rs
-index 978fafc..24ede3a 100644
---- a/crates/xodus-cli/src/commands/streaming.rs
-+++ b/crates/xodus-cli/src/commands/streaming.rs
-@@ -301,10 +301,16 @@ where
-     let mut rfiles: HashMap<String, SegmentFile> = HashMap::new();
-     let mut lfiles: HashMap<String, SegmentFile> = HashMap::new();
- 
--    let files = remote_xvd
-+    let files = match remote_xvd
-         .parse_user_package_files(&mut remote_file)
-         .await
--        .expect("ok");
-+    {
-+        Ok(files) => files,
-+        Err(error) => {
-+            eprintln!("Cannot read package-file metadata: {error}");
-+            return ExitCode::FAILURE;
-+        }
-+    };
-     for (k, v) in &files {
-         if k == "SegmentMetadata.bin" {
-             let sfiles = remote_xvd
-@@ -337,7 +343,13 @@ where
-     if let Some(mut file) = file {
-         let xvd = XvdFile::parse(&mut file).await.expect("no err");
- 
--        let files = xvd.parse_user_package_files(&mut file).await.expect("ok");
-+        let files = match xvd.parse_user_package_files(&mut file).await {
-+            Ok(files) => files,
-+            Err(error) => {
-+                eprintln!("Cannot read cached package-file metadata: {error}");
-+                return ExitCode::FAILURE;
-+            }
-+        };
-         for (k, v) in &files {
-             if k == "SegmentMetadata.bin" {
-                 let sfiles = xvd.parse_segment_metadata(&mut file, v).await.expect("ok");

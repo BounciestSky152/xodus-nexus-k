@@ -123,6 +123,7 @@ const api: LauncherApi = {
   confirmXboxParty: id => ipcRenderer.invoke('xbox-party-connected', id),
   leaveXboxParty: () => ipcRenderer.invoke('xbox-party-leave'),
   inviteXboxPartyFriend: xuid => ipcRenderer.invoke('xbox-party-invite', xuid),
+  setXboxPartyJoinability: joinability => ipcRenderer.invoke('xbox-party-joinability', joinability),
   xboxVoiceAllowed: xuid => ipcRenderer.invoke('xbox-party-voice-policy', xuid),
   allowXboxMicrophone: () => ipcRenderer.invoke('xbox-party-microphone'),
   onXboxPartyState: callback => { const listener = (_event: Electron.IpcRendererEvent, value: any) => callback(value); ipcRenderer.on('xbox-party-state', listener); return () => ipcRenderer.removeListener('xbox-party-state', listener); },

@@ -1,3 +1,27 @@
+diff --git a/crates/xodus-cli/src/main.rs b/crates/xodus-cli/src/main.rs
+index 05a24b0..a5c3e54 100644
+--- a/crates/xodus-cli/src/main.rs
++++ b/crates/xodus-cli/src/main.rs
+@@ -84,6 +84,8 @@ enum SubCommand {
+         exe: Option<String>,
+         #[arg(long, default_value_t = false)]
+         materialize_exe: bool,
++        #[arg(long, default_value_t = false)]
++        materialize_chain: bool,
+         #[arg(short, long)]
+         market: Option<String>,
+     },
+@@ -268,8 +270,9 @@ async fn main() -> ExitCode {
+             wine,
+             exe,
+             materialize_exe,
++            materialize_chain,
+             market,
+-        } => commands::run::run(&client, &tokens, source, wine, exe, materialize_exe, market).await,
++        } => commands::run::run(&client, &tokens, source, wine, exe, materialize_exe, materialize_chain, market).await,
+         SubCommand::Clep { action } => match action {
+             ClepAction::Generate {
+                 smbios,
 diff --git a/crates/xodus-cli/src/commands/run.rs b/crates/xodus-cli/src/commands/run.rs
 index 69ce917..bbbe5b6 100644
 --- a/crates/xodus-cli/src/commands/run.rs
@@ -256,27 +280,3 @@ index 69ce917..bbbe5b6 100644
 +        assert!(checked_relative_path("..\\outside.exe").is_err());
 +    }
 +}
-diff --git a/crates/xodus-cli/src/main.rs b/crates/xodus-cli/src/main.rs
-index 2806485..dcbcfa6 100644
---- a/crates/xodus-cli/src/main.rs
-+++ b/crates/xodus-cli/src/main.rs
-@@ -78,6 +78,8 @@ enum SubCommand {
-         exe: Option<String>,
-         #[arg(long, default_value_t = false)]
-         materialize_exe: bool,
-+        #[arg(long, default_value_t = false)]
-+        materialize_chain: bool,
-         #[arg(short, long)]
-         market: Option<String>,
-     },
-@@ -256,8 +258,9 @@ async fn main() -> ExitCode {
-             wine,
-             exe,
-             materialize_exe,
-+            materialize_chain,
-             market,
--        } => commands::run::run(&client, &tokens, source, wine, exe, materialize_exe, market).await,
-+        } => commands::run::run(&client, &tokens, source, wine, exe, materialize_exe, materialize_chain, market).await,
-         SubCommand::Clep { action } => match action {
-             ClepAction::Generate {
-                 smbios,

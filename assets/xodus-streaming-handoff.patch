@@ -1,8 +1,23 @@
+diff --git a/crates/msixvc/src/streaming.rs b/crates/msixvc/src/streaming.rs
+--- a/crates/msixvc/src/streaming.rs
++++ b/crates/msixvc/src/streaming.rs
+@@ -533,6 +533,12 @@
+                 Poll::Pending => return Poll::Pending,
+             }
+ 
++            // Flushing may already satisfy this read. Do not park an unnecessary
++            // upstream future that can retain the shared bandwidth limiter.
++            if self.cached_len >= target_end {
++                continue;
++            }
++
+             match self.as_mut().poll_fill_from_upstream(cx) {
+                 Poll::Ready(Ok(true)) => continue,
+                 Poll::Ready(Ok(false)) => {
 diff --git a/crates/msixvc/src/bandwidth.rs b/crates/msixvc/src/bandwidth.rs
-index dd54ab7..d9a06f5 100644
 --- a/crates/msixvc/src/bandwidth.rs
 +++ b/crates/msixvc/src/bandwidth.rs
-@@ -55,6 +55,84 @@ mod tests {
+@@ -55,6 +55,84 @@
      use super::*;
      #[tokio::test]
      #[ignore = "global limiter integration, run alone with --ignored --test-threads=1"]
@@ -87,20 +102,3 @@ index dd54ab7..d9a06f5 100644
      async fn streaming_bandwidth_limited_http_metadata_and_parallel_ranges_keep_bytes_and_do_not_timeout()
       {
          use tokio::io::{AsyncReadExt, AsyncWriteExt};
-diff --git a/crates/msixvc/src/streaming.rs b/crates/msixvc/src/streaming.rs
-index b25c031..b494841 100644
---- a/crates/msixvc/src/streaming.rs
-+++ b/crates/msixvc/src/streaming.rs
-@@ -533,6 +533,12 @@ where
-                 Poll::Pending => return Poll::Pending,
-             }
- 
-+            // Flushing may already satisfy this read. Do not park an unnecessary
-+            // upstream future that can retain the shared bandwidth limiter.
-+            if self.cached_len >= target_end {
-+                continue;
-+            }
-+
-             match self.as_mut().poll_fill_from_upstream(cx) {
-                 Poll::Ready(Ok(true)) => continue,
-                 Poll::Ready(Ok(false)) => {

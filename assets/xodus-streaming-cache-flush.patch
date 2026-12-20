@@ -1,16 +1,13 @@
 diff --git a/crates/msixvc/src/streaming.rs b/crates/msixvc/src/streaming.rs
-index 824f9c2..3418087 100644
 --- a/crates/msixvc/src/streaming.rs
 +++ b/crates/msixvc/src/streaming.rs
-@@ -210,6 +210,7 @@ enum CacheWriteState {
+@@ -210,4 +210,5 @@ enum CacheWriteState {
      Idle,
      Seeking { offset: u64 },
      Writing,
 +    Flushing,
  }
- 
- pub struct PrefixCacheFile<R> {
-@@ -399,12 +400,13 @@ where
+@@ -399,21 +400,35 @@ impl<R> PrefixCacheFile<R>
                          }
                          Poll::Ready(Ok(written)) => {
                              self.pending_chunk_offset += written;
@@ -28,7 +25,9 @@ index 824f9c2..3418087 100644
                              }
                              return Poll::Ready(Ok(()));
                          }
-@@ -414,6 +416,19 @@ where
+                         Poll::Ready(Err(err)) => {
+                             self.cache_write_state = CacheWriteState::Idle;
+                             return Poll::Ready(Err(err));
                          }
                      }
                  }

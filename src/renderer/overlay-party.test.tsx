@@ -44,3 +44,14 @@ it('lists friends who are in a party with a way to ask for an invite', () => {
   const html = panel({ phase: 'idle', members: [] });
   expect(html).toMatch(/Friends in a party.*Party Pal.*Ask to join/);
 });
+
+it('shows who can join to everyone but the visibility switch only to the party leader', () => {
+  const html = panel({ ...inParty, joinability: 'followedByMembers' });
+  expect(html).toContain('Friends can join');
+  expect(html).toMatch(/aria-pressed="true"[^>]*>.*Friends can join<\/button>.*Invite</);
+  const member = panel({ ...inParty, selfXuid: '2', members: [{ xuid: '1', role: 'owner' }, { xuid: '2', role: null }] });
+  expect(member).toContain('Invite only');
+  const end = (html: string) => html.split('social-party-buttons end')[1].split('</div>')[0];
+  expect(end(html).match(/<button/g)).toHaveLength(2);
+  expect(end(member).match(/<button/g)).toHaveLength(1);
+});

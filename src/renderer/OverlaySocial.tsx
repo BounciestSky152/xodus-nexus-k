@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, Headphones, LoaderCircle, MessageSquare, Mic, MicOff, PhoneOff, RefreshCw, Search, Send, UserPlus, Users } from 'lucide-react';
+import { ArrowLeft, Headphones, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, RefreshCw, Search, Send, UserCheck, UserPlus, Users } from 'lucide-react';
 import type { XboxConversation, XboxFriend, XboxInvite, XboxMessage, XboxPartyState, XboxPerson, XboxVoiceState } from '../shared/types';
 import { Paged } from './Paged';
 
@@ -343,6 +343,9 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
   const name = (xuid: string) => xuid === party.selfXuid ? 'You' : friends.find(friend => friend.xuid === xuid)?.gamertag ?? 'Player';
   const avatar = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.avatarUrl;
   const fail = (message: string) => { setError(message); join.fail(''); };
+  const leader = Boolean(party.selfXuid && (party.owner === party.selfXuid || party.members.some(member => member.xuid === party.selfXuid && member.role === 'owner')));
+  // Xodus creates parties invite-only, so an unreported value is treated as that.
+  const open = party.joinability === 'followedByMembers';
   if (inviting && partyActive) return <InvitePicker friends={friends} members={memberIds} ready={connected} back={() => setInviting(false)} />;
   return <div className="social-party">
     {party.phase === 'idle' || party.phase === 'error' && !party.id ? existing.length
@@ -354,13 +357,16 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
       : <div className="social-party-card"><p>Start a voice party, or join a friend's below.</p>
         <button className="party-primary" disabled={busy} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'start' }))}>{busy ? <LoaderCircle className="spin" /> : <Headphones />}Start a party</button></div>
       : <div className="social-party-card">
-        <p><strong>{connected ? 'In a party' : party.phase === 'connecting' ? 'Connecting…' : party.phase === 'leaving' ? 'Leaving…' : 'Party'}</strong>{connected ? ` · ${party.members.length} ${party.members.length === 1 ? 'person' : 'people'}` : ''}</p>
+        <p><strong>{connected ? 'In a party' : party.phase === 'connecting' ? 'Connecting…' : party.phase === 'leaving' ? 'Leaving…' : 'Party'}</strong>{connected ? ` · ${party.members.length} ${party.members.length === 1 ? 'person' : 'people'} · ${open ? 'Friends can join' : 'Invite only'}` : ''}</p>
         <div className="social-party-controls">
           <div className="social-party-buttons">
             <button disabled={busy || !voice.connected} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'setMuted', muted: !voice.muted }))}>{voice.muted ? <MicOff /> : <Mic />}{voice.muted ? 'Unmute' : 'Mute'}</button>
             <button disabled={party.phase === 'leaving'} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'leave' }))}><PhoneOff />Leave</button>
           </div>
           {partyActive ? <div className="social-party-buttons end">
+            {leader && connected ? <button disabled={busy} aria-pressed={open} onClick={() => void act(() => window.launcher.setXboxPartyJoinability(open ? 'inviteOnly' : 'followedByMembers'))}
+              title={open ? 'Friends of party members can join without an invite. Select to make it invite only.' : 'Only people you invite can join. Select to let friends of party members join.'}>
+              {open ? <UserCheck /> : <Lock />}{open ? 'Friends can join' : 'Invite only'}</button> : null}
             <button className="party-primary" onClick={() => setInviting(true)} title={connected ? 'Invite friends or any player' : 'Invites unlock once the party connects'}><UserPlus />Invite</button>
           </div> : null}
         </div>

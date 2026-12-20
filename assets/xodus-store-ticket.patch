@@ -1,8 +1,8 @@
 diff --git a/crates/xodus-cli/src/commands/subscription.rs b/crates/xodus-cli/src/commands/subscription.rs
-index 7645c22..9f4cdd5 100644
+index 2e95106..f13a5b2 100644
 --- a/crates/xodus-cli/src/commands/subscription.rs
 +++ b/crates/xodus-cli/src/commands/subscription.rs
-@@ -147,12 +147,17 @@ pub(super) async fn store_session(
+@@ -146,12 +146,17 @@ pub(super) async fn store_session(
      let Token::Compact(ticket) = token else {
          return Err("store-ticket-type");
      };
@@ -23,7 +23,7 @@ index 7645c22..9f4cdd5 100644
  async fn query(tokens: &TokenManager, account: &str) -> Result<(Value, i64), &'static str> {
      let (client, ticket) = store_session(tokens, account).await?;
      let cv = format!(
-@@ -223,6 +228,14 @@ mod tests {
+@@ -222,6 +227,14 @@ mod tests {
          json!({"entitlements":{"CFQ7TTC0KGQ8":{"status":"Active","endDate":chrono::DateTime::from_timestamp(NOW+3600,0).unwrap().to_rfc3339(),"autoRenew":true}}})
      }
      #[test]
@@ -39,19 +39,19 @@ index 7645c22..9f4cdd5 100644
          let (sub, until) = summary(&active(), NOW).unwrap();
          assert_eq!(sub["productIds"], json!(["CFQ7TTC0KGQ8"]));
 diff --git a/crates/xodus-cli/src/license.rs b/crates/xodus-cli/src/license.rs
-index e8762d3..8048c16 100644
+index 56d4780..d32f6ec 100644
 --- a/crates/xodus-cli/src/license.rs
 +++ b/crates/xodus-cli/src/license.rs
-@@ -95,6 +95,7 @@ pub async fn get_license(
-         Token::DelegatedCompact(t) => t, // intentionally no prefix, d= tokens are declined via http 400
-         Token::Legacy(_) => return Err("Unsupported token".to_string()),
+@@ -81,6 +81,7 @@ pub async fn get_license(
+     let Token::Compact(user_token) = user_token else {
+         return Err("Unsupported token".to_string());
      };
 +    let user_token = xodus::models::secrets::store_ticket(user_token);
  
      let (_content, game_license) = xodus::licensing::content::get_license_content(
          client,
 diff --git a/crates/xodus-service/src/store_license.rs b/crates/xodus-service/src/store_license.rs
-index 0bbf6a6..5bcfea7 100644
+index 1f465ee..481c698 100644
 --- a/crates/xodus-service/src/store_license.rs
 +++ b/crates/xodus-service/src/store_license.rs
 @@ -71,12 +71,13 @@ async fn issue(context: &SimpleContext, request: StoreLicenseTokenRequest) -> Re
@@ -95,10 +95,10 @@ index 0bbf6a6..5bcfea7 100644
          StoreLicenseTokenRequest { parent_product_id: "9N4PT8HGCDHQ".into(),
              product_ids: ids.iter().map(|s| s.to_string()).collect(), custom_developer_string: "nonce<&>".into() }
 diff --git a/crates/xodus/src/models/secrets.rs b/crates/xodus/src/models/secrets.rs
-index f322cc2..4a6c9ff 100644
+index 3a6268c..2c39793 100644
 --- a/crates/xodus/src/models/secrets.rs
 +++ b/crates/xodus/src/models/secrets.rs
-@@ -81,6 +81,16 @@ impl TryFrom<soap::RequestSecurityTokenResponse> for Token {
+@@ -71,6 +71,16 @@ impl From<soap::RequestSecurityTokenResponse> for Token {
      }
  }
  

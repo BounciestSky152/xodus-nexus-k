@@ -195,10 +195,10 @@ index bc62549..fab4b97 100644
  
      ExitCode::from(status.code().map(|c| c as u8).unwrap_or(0))
 diff --git a/crates/xodus-cli/src/main.rs b/crates/xodus-cli/src/main.rs
-index b01ecf8..b6cdd91 100644
+index cf0db1d..5722405 100644
 --- a/crates/xodus-cli/src/main.rs
 +++ b/crates/xodus-cli/src/main.rs
-@@ -71,6 +71,8 @@ enum SubCommand {
+@@ -77,6 +77,8 @@ enum SubCommand {
          wine: String,
          #[arg(short, long)]
          exe: Option<String>,
@@ -207,7 +207,7 @@ index b01ecf8..b6cdd91 100644
          #[arg(short, long)]
          market: Option<String>,
      },
-@@ -219,8 +221,9 @@ async fn main() -> ExitCode {
+@@ -231,8 +233,9 @@ async fn main() -> ExitCode {
              source,
              wine,
              exe,

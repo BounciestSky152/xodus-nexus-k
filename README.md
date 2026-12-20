@@ -147,9 +147,10 @@ must be enabled and unlocked. The first-run wizard can check it for you.
 | Nexus backend | A patched build of [Xodus](https://github.com/xodus-gaming/xodus) that handles sign-in, licenses, downloads and launch preparation. |
 | Nexus runtime | Built on [Xodus Proton](https://github.com/xodus-gaming/Proton) and [Xodus XGameRuntime](https://github.com/xodus-gaming/xgameruntime). Every game shares it. |
 
-The backend and runtime are currently downloaded from the original Xodus Nexus
-releases. [scripts/BACKEND.md](scripts/BACKEND.md) explains how to build the
-backend from this fork's patches.
+The backend is built and published from this repository (`backend-v*` releases):
+the original Xodus Nexus backend recipe plus Nexus K's own patches, such as party
+visibility. The runtime still comes from the original Xodus Nexus releases.
+[scripts/BACKEND.md](scripts/BACKEND.md) explains how to build the backend.
 
 ## Credits and license
 

@@ -1,8 +1,8 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 5f744d3..7b9d020 100644
+index ac47ad5..b01f3b2 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
-@@ -7341,6 +7341,7 @@ dependencies = [
+@@ -7204,6 +7204,7 @@ dependencies = [
  name = "xodus-service"
  version = "0.1.0"
  dependencies = [
@@ -11,13 +11,13 @@ index 5f744d3..7b9d020 100644
   "console-subscriber",
   "quick-xml 0.42.0",
 diff --git a/crates/xodus-service/Cargo.toml b/crates/xodus-service/Cargo.toml
-index cf49c22..bbd33ab 100644
+index 8546c78..3c001d7 100644
 --- a/crates/xodus-service/Cargo.toml
 +++ b/crates/xodus-service/Cargo.toml
 @@ -15,6 +15,7 @@ console-subscriber = { workspace = true, optional = true }
  quick-xml = { version = "0.42.0", features = ["serialize", "overlapped-lists"] }
- tokio-util = "0.7.20"
- serde_json = "1.0.154"
+ tokio-util = "0.7.19"
+ serde_json = "1.0.151"
 +base64 = { workspace = true }
  
  [features]

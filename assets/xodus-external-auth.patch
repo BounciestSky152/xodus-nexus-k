@@ -1,25 +1,61 @@
 diff --git a/crates/xodus-cli/Cargo.toml b/crates/xodus-cli/Cargo.toml
-index d69f8f5..82fad15 100644
+index 7b71cb7..5894ef9 100644
 --- a/crates/xodus-cli/Cargo.toml
 +++ b/crates/xodus-cli/Cargo.toml
 @@ -14,8 +14,8 @@ reqwest = { workspace = true }
  tracing = { workspace = true }
  tracing-subscriber = { workspace = true }
  console-subscriber = { workspace = true, optional = true }
--tao = "0.37.3"
--wry = "0.57.3"
-+tao = { version = "0.37.3", optional = true }
-+wry = { version = "0.57.3", optional = true }
+-tao = "0.37.0"
+-wry = "0.56.1"
++tao = { version = "0.37.0", optional = true }
++wry = { version = "0.56.1", optional = true }
  async-trait = "0.1.92"
- clap = { version = "4.6.9", features = ["derive"] }
- serde_json = "1.0.154"
-@@ -33,4 +33,6 @@ nix = "0.32.0"
- tempfile = "3.27.0"
+ clap = { version = "4.6.6", features = ["derive"] }
+ serde_json = "1.0.151"
+@@ -31,4 +31,6 @@ ctrlc = "3.5.2"
+ nix = "0.31.3"
  
  [features]
 +default = ["native-webview"]
 +native-webview = ["dep:tao", "dep:wry"]
  tokio_console = ["dep:console-subscriber"]
+diff --git a/crates/xodus-cli/src/main.rs b/crates/xodus-cli/src/main.rs
+index ff5417f..445ee9c 100644
+--- a/crates/xodus-cli/src/main.rs
++++ b/crates/xodus-cli/src/main.rs
+@@ -9,6 +9,10 @@ use xodus::tokens::TokenManager;
+ mod commands;
+ mod license;
+ mod package;
++#[cfg(feature = "native-webview")]
++mod webview;
++#[cfg(not(feature = "native-webview"))]
++#[path = "webview_stdio.rs"]
+ mod webview;
+ 
+ #[derive(Subcommand)]
+@@ -150,6 +154,9 @@ enum ClepAction {
+ #[derive(Parser)]
+ #[command(version, about, long_about = None)]
+ struct CliArgs {
++    #[cfg(not(feature = "native-webview"))]
++    #[arg(long, help = "Use Nexus external sign-in UI protocol version 1 on private stdio")]
++    external_webview_stdio: bool,
+     #[command(subcommand)]
+     command: SubCommand,
+ }
+@@ -181,6 +188,10 @@ async fn main() -> ExitCode {
+         .build()
+         .unwrap();
+     let args = CliArgs::parse();
++    #[cfg(not(feature = "native-webview"))]
++    if args.external_webview_stdio {
++        webview::enable_stdio();
++    }
+ 
+     xodus::secrets::init_secrets().expect("Unable to initialize credentials");
+     let tokens = TokenManager::with_keychain_and_memory();
 diff --git a/crates/xodus-cli/src/commands/login.rs b/crates/xodus-cli/src/commands/login.rs
 index a2269ac..738716a 100644
 --- a/crates/xodus-cli/src/commands/login.rs
@@ -35,43 +71,7 @@ index a2269ac..738716a 100644
      for token in issued_tokens {
          let address = token.applies_to.endpoint_reference.address.clone();
          let token = token.into();
-diff --git a/crates/xodus-cli/src/main.rs b/crates/xodus-cli/src/main.rs
-index 00c8057..eb27a1a 100644
---- a/crates/xodus-cli/src/main.rs
-+++ b/crates/xodus-cli/src/main.rs
-@@ -9,6 +9,10 @@ use xodus::tokens::TokenManager;
- mod commands;
- mod license;
- mod package;
-+#[cfg(feature = "native-webview")]
-+mod webview;
-+#[cfg(not(feature = "native-webview"))]
-+#[path = "webview_stdio.rs"]
- mod webview;
- 
- #[derive(Subcommand)]
-@@ -133,6 +137,9 @@ enum ClepAction {
- #[derive(Parser)]
- #[command(version, about, long_about = None)]
- struct CliArgs {
-+    #[cfg(not(feature = "native-webview"))]
-+    #[arg(long, help = "Use Nexus external sign-in UI protocol version 1 on private stdio")]
-+    external_webview_stdio: bool,
-     #[command(subcommand)]
-     command: SubCommand,
- }
-@@ -164,6 +171,10 @@ async fn main() -> ExitCode {
-         .build()
-         .unwrap();
-     let args = CliArgs::parse();
-+    #[cfg(not(feature = "native-webview"))]
-+    if args.external_webview_stdio {
-+        webview::enable_stdio();
-+    }
- 
-     xodus::secrets::init_secrets().expect("Unable to initialize credentials");
-     let tokens = TokenManager::with_keychain_and_memory();
-diff --git a/crates/xodus-cli/src/webview_stdio.rs b/crates/xodus-cli/src/webview_stdio.rs
+diff --git a/home/snek/Documents/Xodus-Nexus/diagnostics/current/electron-auth-20261016/source/crates/xodus-cli/src/webview_stdio.rs b/crates/xodus-cli/src/webview_stdio.rs
 new file mode 100644
 index 0000000..429ecec
 --- /dev/null

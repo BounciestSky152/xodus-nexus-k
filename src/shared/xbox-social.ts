@@ -45,6 +45,9 @@ export interface XboxPartyState {
   id?: string;
   selfXuid?: string;
   members: {xuid:string;role:string|null}[];
+  /** Who can join: 'inviteOnly' or 'followedByMembers'; null when the backend does not say. */
+  joinability?: string | null;
+  owner?: string | null;
   error?: string;
 }
 export interface XboxPartyAnswer { id:string;answer:{sdpType:'answer';sdp:string;iceCandidates:RTCIceCandidateInit[]} }
@@ -60,6 +63,7 @@ export interface XboxVoiceApi {
   confirmXboxParty(id:string): Promise<void>;
   leaveXboxParty(): Promise<void>;
   inviteXboxPartyFriend(xuid:string): Promise<void>;
+  setXboxPartyJoinability(joinability:'inviteOnly'|'followedByMembers'): Promise<void>;
   xboxVoiceAllowed(xuid:string): Promise<boolean>;
   allowXboxMicrophone(): Promise<void>;
   onXboxPartyState(callback:(state:XboxPartyState)=>void):()=>void;
