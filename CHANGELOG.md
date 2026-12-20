@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Party button always in the launcher.** The **Party** button now stays in the launcher's top bar whenever you're signed in to Xbox social, not only while you're in a party. When you're not in one, it shows how many party invites are waiting and opens a menu with each invite's **Join**, **Start a party** and **Overlay**.
 - **Clearer keyring errors in Social.** When the backend can't read your Xbox sign-in from the system keyring (for example, the KeePassXC database is locked), Friends, Messages and Party now say so and tell you to unlock it, instead of "Xbox social request failed… (Backend said: stage stored-account)".
 - **Expired invites disappear.** Party invites that have expired no longer show with a greyed-out **Expired** button; they're removed from the Party tab and the invite banner as soon as they expire, even while the overlay is open.
 - **Dismissed invites stay dismissed.** Nexus K now remembers the party invites you dismiss in a private file in your temp folder (`/tmp/xodus-nexus-k-<your user id>/`), so they stay hidden after you restart Nexus K. The file is cleared when your computer restarts, and each entry is dropped once its invite expires.

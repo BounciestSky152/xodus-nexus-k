@@ -23,3 +23,17 @@ it('shows joining, leaving and a held party that failed', () => {
   expect(renderToStaticMarkup(<PartyStatus initial={{ party: { phase: 'leaving', id: 'p', members } }} />)).toContain('Leaving party…');
   expect(renderToStaticMarkup(<PartyStatus initial={{ party: { phase: 'error', id: 'p', members: [], error: 'x' } }} />)).toContain('Party problem');
 });
+
+it('shows a Party button with Start a party when Xbox social is available but you are not in a party', () => {
+  const html = renderToStaticMarkup(<PartyStatus initial={{ party: { phase: 'idle', members: [] }, available: true }} />);
+  expect(html).toContain('party-pill idle');
+  expect(html).toContain('<strong>Party</strong>');
+  expect(html).not.toContain('party-badge');
+});
+
+it('counts pending party invites on the idle Party button, ignoring expired ones', () => {
+  const invite = (id: string, expiresAt: number) => ({ id, kind: 'party' as const, gamertag: 'Pal', sender: '2', expiresAt, sentAt: null, titleId: null, titleName: null });
+  const html = renderToStaticMarkup(<PartyStatus initial={{ party: { phase: 'idle', members: [] }, available: true, invites: [invite('a', Date.now() + 60_000), invite('b', Date.now() - 1)] }} />);
+  expect(html).toContain('<span class="party-badge">1</span>');
+  expect(html).toContain('Xbox party · 1 invite');
+});

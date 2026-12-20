@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Headphones, LoaderCircle, Mic, MicOff, PanelTop, PhoneOff } from 'lucide-react';
-import type { XboxFriend, XboxPartyState, XboxVoiceState } from '../shared/types';
+import type { XboxFriend, XboxInvite, XboxPartyState, XboxVoiceState } from '../shared/types';
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 /** A party worth showing: connecting, connected, leaving, or failed with a party still held. */
 export const partyShown = (party: XboxPartyState) => party.phase === 'connecting' || party.phase === 'connected' || party.phase === 'leaving' || (party.phase === 'error' && Boolean(party.id));
 
-/** Top-bar party indicator for the launcher window, with quick mute, leave and overlay controls. */
-export function PartyStatus({ initial }: { initial?: { party: XboxPartyState; voice?: XboxVoiceState } } = {}) {
+/**
+ * Top-bar party button for the launcher window. In a party it shows the party with quick mute, leave and
+ * overlay controls; otherwise (whenever Xbox social is available) it offers Start a party and pending invites.
+ */
+export function PartyStatus({ initial }: { initial?: { party: XboxPartyState; voice?: XboxVoiceState; available?: boolean; invites?: XboxInvite[] } } = {}) {
   const [party, setParty] = useState<XboxPartyState>(initial?.party ?? { phase: 'idle', members: [] });
   const [voice, setVoice] = useState<XboxVoiceState | undefined>(initial?.voice);
+  const [available, setAvailable] = useState(initial?.available ?? false);
+  const [invites, setInvites] = useState<XboxInvite[]>(initial?.invites ?? []);
   const [open, setOpen] = useState(false);
   const [friends, setFriends] = useState<XboxFriend[]>([]);
   const [busy, setBusy] = useState(false);
@@ -20,10 +25,17 @@ export function PartyStatus({ initial }: { initial?: { party: XboxPartyState; vo
     if (!api?.onXboxPartyState) return;
     void api.getXboxParty().then(setParty, () => undefined);
     void api.getXboxVoiceState().then(setVoice, () => undefined);
-    const offParty = api.onXboxPartyState(setParty), offVoice = api.onXboxVoiceState(setVoice);
-    return () => { offParty(); offVoice(); };
+    const offParty = api.onXboxPartyState(setParty), offVoice = api.onXboxVoiceState(setVoice), offInvites = api.onXboxInvitesChanged(setInvites);
+    // Social needs a sign-in and a backend with social support; check again whenever the window comes back.
+    const check = () => void api.getXboxSocialAccount().then(account => {
+      setAvailable(Boolean(account));
+      if (account) void api.getXboxInvites().then(setInvites, () => undefined);
+    }, () => setAvailable(false));
+    check(); window.addEventListener('focus', check);
+    return () => { offParty(); offVoice(); offInvites(); window.removeEventListener('focus', check); };
   }, []);
-  const shown = partyShown(party);
+  const inParty = partyShown(party);
+  const shown = inParty || available;
   useEffect(() => { if (!shown) setOpen(false); }, [shown]);
   useEffect(() => {
     if (!open) return;
@@ -40,6 +52,25 @@ export function PartyStatus({ initial }: { initial?: { party: XboxPartyState; vo
     setBusy(true); setError('');
     try { await run(); } catch (value) { setError(reason(value)); } finally { setBusy(false); }
   }
+  const pending = invites.filter(invite => invite.kind === 'party' && invite.expiresAt > Date.now());
+  if (!inParty) return <div className="party-status" ref={box}>
+    <button className="party-pill idle" aria-expanded={open} title={pending.length ? `Xbox party · ${pending.length} invite${pending.length === 1 ? '' : 's'}` : 'Xbox party'} onClick={() => setOpen(value => !value)}>
+      <Headphones /><strong>Party</strong>{pending.length ? <span className="party-badge">{pending.length}</span> : null}
+    </button>
+    {open ? <div className="party-popover" role="dialog" aria-label="Xbox party">
+      <p><strong>Not in a party</strong>{pending.length ? '' : ' · Start one, or join a friend from the overlay.'}</p>
+      {pending.length ? <ul>{pending.slice(0, 4).map(invite => <li key={invite.id}>
+        <span><strong>{invite.gamertag}</strong> invited you</span>
+        <button className="party-join" disabled={busy} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'accept', inviteId: invite.id }))}>Join</button>
+      </li>)}</ul> : null}
+      <div className="party-popover-buttons">
+        <button className="party-start" disabled={busy} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'start' }))}>{busy ? <LoaderCircle className="spin" /> : <Headphones />}Start a party</button>
+        <button onClick={() => { setOpen(false); void window.launcher.overlayShow(); }} title="Friends, invites and parties in the Nexus overlay"><PanelTop />Overlay</button>
+      </div>
+      {error || (party.phase === 'error' ? party.error : '') ? <p className="party-error">{error || party.error}</p> : null}
+    </div> : null}
+  </div>;
+
   const connected = party.phase === 'connected';
   const muted = voice?.muted ?? true;
   const count = party.members.length;

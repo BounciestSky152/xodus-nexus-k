@@ -726,3 +726,10 @@ button.primary:active:not(:disabled), button.secondary:active:not(:disabled), .q
 .catalog-pass-ribbon { position: absolute; top: 10px; right: 0; padding: 4px 8px 4px 9px; border-radius: 3px 0 0 3px; background: var(--accent-strong); color: var(--on-accent); font-size: 9px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 .featured-catalog .section-title .filter-pills { margin-left: auto; }
 @media (max-width: 900px) { .featured-rail { grid-template-columns: 1fr 1fr; grid-template-rows: none; } .featured-rail .spotlight-tile { grid-column: span 2; grid-row: auto; height: 260px; } .featured-rail .featured-tile:not(.spotlight-tile) { height: 170px; } }
+.top-status .party-pill.idle { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); }
+.top-status .party-pill.idle:hover { background: rgba(255, 255, 255, .12); }
+.party-badge { min-width: 16px; height: 16px; display: inline-grid; place-items: center; padding: 0 4px; border-radius: 8px; background: var(--accent-strong); color: var(--on-accent); font-size: 10px; font-weight: 700; }
+.top-status .party-popover li button.party-join { flex: none; height: 26px; margin-left: auto; padding: 0 10px; }
+.top-status .party-popover button.party-start, .top-status .party-popover li button.party-join { background: var(--accent-strong); color: var(--on-accent); }
+.top-status .party-popover button.party-start:hover:not(:disabled), .top-status .party-popover li button.party-join:hover:not(:disabled) { background: var(--accent-strong); filter: brightness(1.1); }
+:root[data-theme="light"] .top-status .party-pill.idle { background: rgba(15, 23, 42, .05); border-color: rgba(15, 23, 42, .14); }
