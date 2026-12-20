@@ -1,11 +1,11 @@
 {
   "schema": 1,
-  "version": "0.2.16",
+  "version": "0.2.17",
   "repository": "https://github.com/xodus-gaming/xodus.git",
   "commit": "53ea781dcd073e31d7ea68e894134e9c959bff04",
   "rust": "1.99.0",
   "cargoLockSha256": "2259b343e00dadc263018beb7664b12e9d58a0b73bff502ad566f5f8619ce28a",
-  "patchId": "linux-run-v75-k2",
+  "patchId": "linux-run-v75-k3",
   "compatibility": "linux-run-v25",
   "patches": [
     {
@@ -323,6 +323,10 @@
     {
       "file": "xodus-message-photos.patch",
       "sha256": "e039ed737ab47d5bea7b8ba854bb2b3b86583943064556cd2d5330f138cd44a5"
+    },
+    {
+      "file": "xodus-game-invites.patch",
+      "sha256": "e6730d293c7edb0c7d0d9d92b074750bad0ab6a2bc124932680442332fa177e1"
     }
   ]
 }

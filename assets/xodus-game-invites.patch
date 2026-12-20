@@ -1,0 +1,120 @@
+diff --git a/crates/xodus-cli/src/commands/native_social_party.rs b/crates/xodus-cli/src/commands/native_social_party.rs
+index 068f1bf..729e3c8 100644
+--- a/crates/xodus-cli/src/commands/native_social_party.rs
++++ b/crates/xodus-cli/src/commands/native_social_party.rs
+@@ -17,6 +17,25 @@ fn id(value:&Value)->Result<&str,&'static str>{
+ fn short(value:&Value,max:usize)->Result<&str,&'static str>{
+     value.as_str().filter(|s|!s.is_empty()&&s.len()<=max&&!s.chars().any(char::is_control)).ok_or("party-field")
+ }
++/// A decimal Xbox title ID, as the multiplayer activity service takes it.
++fn title(value:&Value)->Result<&str,&'static str>{
++    value.as_str().filter(|s|!s.is_empty()&&s.len()<=10&&s.bytes().all(|b|b.is_ascii_digit())&&s.parse::<u32>().is_ok_and(|n|n>0)).ok_or("game-title")
++}
++/// The signed-in user's multiplayer activities, without connection strings or activation details.
++fn activities(value:&Value)->Result<Value,&'static str>{
++    let users=value["userActivities"].as_array().filter(|a|a.len()<=16).ok_or("game-activity-shape")?;
++    let mut out=Vec::new();
++    for user in users{
++        let rows=match &user["activities"]{Value::Null=>continue,Value::Array(rows) if rows.len()<=32=>rows,_=>return Err("game-activity-shape")};
++        for row in rows{
++            let id=row["titleId"].as_u64().or_else(||row["titleId"].as_str().and_then(|s|s.parse().ok())).filter(|n|*n>0&&*n<=u64::from(u32::MAX)).ok_or("game-activity-title")?;
++            let restriction=row["joinRestriction"].as_str().filter(|s|s.len()<=32&&s.bytes().all(|b|b.is_ascii_alphabetic()));
++            let count=|key:&str|row[key].as_u64().filter(|n|*n<=100_000);
++            out.push(json!({"titleId":id.to_string(),"joinRestriction":restriction,"currentPlayers":count("currentPlayers"),"maxPlayers":count("maxPlayers")}));
++        }
++    }
++    Ok(json!({"activities":out}))
++}
+ fn user_id(value:&Value)->Option<String>{
+     value.as_str().filter(|s|super::native_social::xuid(s)).map(str::to_owned)
+         .or_else(||value.as_u64().filter(|n|*n>0).map(|n|n.to_string()))
+@@ -42,6 +61,13 @@ fn validate(input:&Value)->Result<&str,&'static str>{
+         // The party service accepts exactly these two values; it enforces who may change them.
+         "kick"=>{id(&input["partyId"])?;if !input["xuid"].as_str().is_some_and(super::native_social::xuid){return Err("party-kick-xuid");}},
+         "set-joinability"=>{id(&input["partyId"])?;if !matches!(input["joinability"].as_str(),Some("inviteOnly"|"followedByMembers")){return Err("party-joinability");}},
++        // Game invites go to the sender's current multiplayer activity in that title; Xbox checks it exists.
++        "game-activity"=>(),
++        "game-invite"=>{
++            title(&input["titleId"])?;
++            let users=input["xuids"].as_array().filter(|a|!a.is_empty()&&a.len()<=16).ok_or("game-invite-xuids")?;
++            if !users.iter().all(|u|u.as_str().is_some_and(super::native_social::xuid)){return Err("game-invite-xuids");}
++        },
+         _=>return Err("party-operation"),
+     }
+     Ok(op)
+@@ -84,7 +110,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+     let(client,authorization,account,self_xuid)=xbox_session_identity(tokens).await?;
+     if input["account"]!=account{return Err("account-changed");}
+     let self_xuid=self_xuid.filter(|s|super::native_social::xuid(s)).ok_or("xsts-user-id")?;
+-    let session=if matches!(operation,"active"|"create"|"voice-policy"|"accept-invite"){""}else{id(&input["partyId"])?};
++    let session=if matches!(operation,"active"|"create"|"voice-policy"|"accept-invite"|"game-activity"|"game-invite"){""}else{id(&input["partyId"])?};
+     let region=if matches!(operation,"create"|"join"|"accept-invite"){Some(relay_region(tokens,&account).await?)}else{None};
+     let connection=||json!({"isBroadcasting":false,"allowedInBroadcast":false,"textToSpeechEnabled":false,
+         "chat":{"connectionId":input["connectionId"],"serverNonce":input["serverNonce"]},
+@@ -107,14 +133,17 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+         "invite"=>client.post(format!("{root}/parties/{session}/invite")).json(&json!({"inviteeXuids":[input["xuid"]]})),
+         "kick"=>client.post(format!("{root}/parties/{session}/kick")).json(&json!({"kickXuids":[input["xuid"]]})),
+         "set-joinability"=>client.put(format!("{root}/parties/{session}/joinability")).json(&json!({"joinability":input["joinability"]})),
++        "game-activity"=>client.post("https://multiplayeractivity.xboxlive.com/activities/query/dashboard").header("x-xbl-contract-version","1").json(&json!({"users":[self_xuid]})),
++        "game-invite"=>client.post(format!("https://multiplayeractivity.xboxlive.com/titles/{}/invites/dashboard",title(&input["titleId"])?)).header("x-xbl-contract-version","1").json(&json!({"invitedUsers":input["xuids"]})),
+         "voice-policy"=>client.get(format!("https://privacy.xboxlive.com/users/xuid({self_xuid})/permission/validate?setting=CommunicateUsingVoice&target=xuid({})",input["xuid"].as_str().ok_or("voice-policy-xuid")?)).header("x-xbl-contract-version","2"),
+         _=>return Err("party-operation"),
+     };
+     let correlation=if let Some(offer)=input["offer"].as_str(){
+         serde_json::from_str::<Value>(offer).ok().and_then(|o|o["cv"].as_str().map(str::to_owned))
+     }else{None}.unwrap_or_else(||format!("{}.0",BASE64_STANDARD_NO_PAD.encode(uuid::Uuid::new_v4().as_bytes())));
+-    let response=json_headers(request).header("Authorization",&authorization).header("MS-CV",correlation)
+-        .header("X-WebRTCRelay-Alias","PartyWebRTC").send().await.map_err(|_|"party-request")?;
++    let request=json_headers(request).header("Authorization",&authorization).header("MS-CV",correlation);
++    let request=if operation.starts_with("game-"){request}else{request.header("X-WebRTCRelay-Alias","PartyWebRTC")};
++    let response=request.send().await.map_err(|_|"party-request")?;
+     let status=response.status().as_u16();
+     if status==401{super::profile::invalidate_social_session(tokens);}
+     if !(200..=299).contains(&status){
+@@ -148,7 +177,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+     match status{
+         200..=299=>(),401|403=>return Err("party-permission-denied"),429=>return Err("party-rate-limited"),_=>return Err("party-http-status"),
+     }
+-    let result=if matches!(operation,"leave"|"invite"){json!({"success":true})}else{
++    let result=if matches!(operation,"leave"|"invite"|"game-invite"){json!({"success":true})}else{
+         let bytes=bounded(response,1024*1024).await?;
+         let value:Value=serde_json::from_slice(&bytes).map_err(|_|"party-json")?;
+         match operation{
+@@ -157,6 +186,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+                 let sessions:Result<Vec<_>,_>=rows.iter().map(|v|id(&v["id"]).map(str::to_owned)).collect();json!({"ids":sessions?})
+             },
+             "voice-policy"=>json!({"isAllowed":value["isAllowed"].as_bool().ok_or("voice-policy-shape")?}),
++            "game-activity"=>activities(&value)?,
+             // The service answers with the updated party; the change stands even if that shape moves.
+             "set-joinability"|"kick"=>document(&value,&self_xuid).unwrap_or_else(|_|json!({"success":true})),
+             _=>document(&value,&self_xuid)?,
+@@ -168,6 +198,29 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+ 
+ #[cfg(test)]mod tests{
+     use super::*;
++    #[test]
++    fn game_activity_keeps_title_and_join_rules_but_never_the_connection_string(){
++        let value=json!({"userActivities":[{"xuid":"2535400000000001","activities":[
++            {"titleId":1234567890u64,"joinRestriction":"Followed","currentPlayers":2,"maxPlayers":4,"connectionString":"secret-session","activationInfo":{"win32":{"titleId":"x"}}},
++            {"titleId":"42","joinRestriction":"InviteOnly"}]},{"xuid":"2535400000000002"}]});
++        let result=activities(&value).unwrap();
++        assert_eq!(result,json!({"activities":[
++            {"titleId":"1234567890","joinRestriction":"Followed","currentPlayers":2,"maxPlayers":4},
++            {"titleId":"42","joinRestriction":"InviteOnly","currentPlayers":null,"maxPlayers":null}]}));
++        assert!(!result.to_string().contains("secret-session"));
++        assert!(activities(&json!({"userActivities":[{"activities":[{"titleId":0}]}]})).is_err());
++        assert!(activities(&json!({})).is_err());
++    }
++    #[test]
++    fn game_invites_need_a_decimal_title_and_one_to_sixteen_players(){
++        let base=|title:Value,xuids:Value|json!({"account":"a","operation":"game-invite","titleId":title,"xuids":xuids});
++        assert_eq!(validate(&base(json!("1234567890"),json!(["2535400000000001"]))).unwrap(),"game-invite");
++        for (title,xuids) in [(json!("0x49"),json!(["2535400000000001"])),(json!("99999999999"),json!(["2535400000000001"])),(json!(1234),json!(["2535400000000001"])),
++            (json!("1234"),json!([])),(json!("1234"),json!(["abc"])),(json!("1234"),json!(vec!["2535400000000001";17]))]{
++            assert!(validate(&base(title,xuids)).is_err());
++        }
++        assert_eq!(validate(&json!({"account":"a","operation":"game-activity"})).unwrap(),"game-activity");
++    }
+     #[test]fn only_fixed_operations_and_safe_party_ids_are_accepted(){
+         assert!(validate(&json!({"account":"account","operation":"active"})).is_ok());
+         for op in ["https://evil.test/","update-profile","../../me"]{assert!(validate(&json!({"account":"account","operation":op})).is_err());}
