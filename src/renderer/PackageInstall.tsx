@@ -27,7 +27,7 @@ export function PackageDialog({ plan, choose }: { plan: InstallPlan; choose: (id
 
 export function PackageInstallProvider({ children }: { children: ReactNode }) {
   const [plan, setPlan] = useState<InstallPlan>();
-  const pending = useRef<((id?: string) => void)>();
+  const pending = useRef<((id?: string) => void) | undefined>(undefined);
   const busy = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; pending.current?.(); }; }, []);

@@ -6,7 +6,7 @@ export const useConfirmation = () => useContext(Confirmation);
 
 export function ConfirmationProvider({ children }: { children: ReactNode }) {
   const [question, setQuestion] = useState<Question>();
-  const pending = useRef<((answer: boolean) => void)>();
+  const pending = useRef<((answer: boolean) => void) | undefined>(undefined);
   const mounted = useRef(true);
   const dialog = useRef<HTMLElement>(null);
   const choose = (answer: boolean) => { pending.current?.(answer); pending.current = undefined; setQuestion(undefined); };

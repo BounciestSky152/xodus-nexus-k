@@ -1,6 +1,6 @@
 {
   "name": "xodus-nexus-k",
-  "version": "0.0.48",
+  "version": "0.0.49",
   "description": "Xbox-inspired Microsoft Store game launcher for Linux",
   "license": "MIT",
   "author": "Xodus Nexus contributors",
@@ -19,17 +19,17 @@
     "pack": "npm run build && electron-builder --linux dir --publish never"
   },
   "dependencies": {
-    "lucide-react": "^0.577.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
-    "@types/react": "^18.3.33",
-    "@types/react-dom": "^18.3.7",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "concurrently": "^10.1.0",
-    "electron": "45.8.0",
+    "electron": "45.8.2",
     "electron-builder": "^26.18.0",
     "typescript": "^5.9.3",
     "vite": "^8.4.4",
