@@ -16,7 +16,8 @@ permissions:
   actions: read
 
 concurrency:
-  group: runtime-${{ inputs.channel || 'stable' }}-${{ github.event.pull_request.number || github.ref }}
+  # Manual runs get their own group so a later push can't cancel a release build.
+  group: runtime-${{ github.event_name }}-${{ inputs.channel || 'stable' }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
