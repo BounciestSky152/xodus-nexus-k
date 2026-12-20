@@ -19,7 +19,7 @@ function fakeWindow() {
   return window;
 }
 
-describe('Nexus overlay', () => {
+describe('Kilohertz overlay', () => {
   it('accepts only offered shortcuts', () => {
     expect(overlayShortcut('Shift+F1')).toBe('Shift+F1');
     expect(overlayShortcut('')).toBe('');

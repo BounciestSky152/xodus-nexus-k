@@ -302,11 +302,11 @@ export function OverlaySettings({ settings, saveSettings }: { settings: Settings
   }
   async function openSystem() {
     setStatus(undefined);
-    try { await window.launcher.openSystemShortcuts(); setStatus({ kind: 'ok', text: system?.desktop === 'kde' ? 'Opened Shortcuts. Find Xodus Nexus K (or add it with Add Application) and set the key for Toggle Nexus overlay.' : 'Opened keyboard settings. Add a custom shortcut that runs the command below.' }); }
+    try { await window.launcher.openSystemShortcuts(); setStatus({ kind: 'ok', text: system?.desktop === 'kde' ? 'Opened Shortcuts. Find Xodus Nexus K (or add it with Add Application) and set the key for Toggle Kilohertz overlay.' : 'Opened keyboard settings. Add a custom shortcut that runs the command below.' }); }
     catch (error) { setStatus({ kind: 'error', text: errorMessage(error) }); }
   }
   return <section className="settings-card compact appearance-card">
-    <div className="settings-heading"><div className="settings-icon"><Layers /></div><div><h2>Nexus overlay</h2>
+    <div className="settings-heading"><div className="settings-icon"><Layers /></div><div><h2>Kilohertz overlay</h2>
       <p>{shortcut ? <>While a game is running, press <kbd>{label}</kbd> to open the overlay on top of it: play time, achievements, friends, messages and party.</> : 'The overlay shortcut is off. You can still open the overlay with the button below or the command.'}</p></div></div>
     <h3 className="settings-subheading">Shortcut</h3>
     <FilterPills label="Overlay shortcut" value={shortcut} options={overlayShortcutOptions} change={overlayShortcut => saveSettings({ overlayShortcut })} />
@@ -1020,7 +1020,7 @@ export function Fsr4Fields({ value, change }: { value: Fsr4Settings; change: (va
         onChange={event => update({ renderScale: Math.min(100, Math.max(25, Math.round(Number(event.target.value) || 75))) })} /></label> : null}
       <label>FSR 4 model<select value={value.model} onChange={event => update({ model: event.target.value as Fsr4Model })}>{fsr4Models.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
       <label className="tool-checkbox"><input type="checkbox" checked={value.watermark} onChange={event => update({ watermark: event.target.checked })} /><span>Show AMD's FSR 4 watermark (to check that it works)</span></label>
-      <small>Internal resolution is what the game renders before FSR 4 upscales it, as a share of your output resolution. The game window, output resolution and Nexus overlay stay at your display's size. Preset picks the FSR 4 tuning; “Game's choice” follows the game's quality setting. Open OptiScaler's own menu in game with Insert.</small>
+      <small>Internal resolution is what the game renders before FSR 4 upscales it, as a share of your output resolution. The game window, output resolution and Kilohertz overlay stay at your display's size. Preset picks the FSR 4 tuning; “Game's choice” follows the game's quality setting. Open OptiScaler's own menu in game with Insert.</small>
     </div> : null}
   </>;
 }

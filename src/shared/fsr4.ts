@@ -1,7 +1,7 @@
 /**
  * FSR 4 through OptiScaler: which FSR 4 preset to use and how many pixels the game renders before
  * upscaling. The game's window and output resolution never change, so nothing else on screen
- * (the Nexus overlay included) changes size.
+ * (the Kilohertz overlay included) changes size.
  */
 export type Fsr4Preset = 'game' | 'native' | 'quality' | 'balanced' | 'performance' | 'ultra-performance';
 /** FP8 needs RDNA 4 (or RDNA 3 through emulation); INT8 runs on RDNA 3 and needs FSR 4.1.1 or newer. */

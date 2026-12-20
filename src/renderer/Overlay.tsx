@@ -13,7 +13,7 @@ export function elapsed(since: string, now: number): string {
 
 const activeStatuses = ['preparing', 'running', 'stopping'];
 
-/** The in-game Nexus overlay, shown in its own always-on-top window over a running game. */
+/** The in-game Kilohertz overlay, shown in its own always-on-top window over a running game. */
 export function NexusOverlayView() {
   const [data, setData] = useState<AppSnapshot>();
   const [now, setNow] = useState(Date.now());
@@ -91,7 +91,7 @@ export function NexusOverlayView() {
   const clock = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   return <div className="nexus-overlay" onClick={event => { if (event.target === event.currentTarget) void window.launcher.overlayHide(); }}>
-    <header className="nexus-overlay-top"><div className="brand-mark">K</div><strong>Nexus overlay</strong>
+    <header className="nexus-overlay-top"><div className="brand-mark">K</div>
       {data?.auth.stored ? <div className="overlay-account"><Avatar src={data.auth.avatarDataUrl} name={data.auth.gamertag ?? data.auth.username ?? 'Player'} size={38} />
         <span><b>{data.auth.gamertag ?? data.auth.username}</b><small>{data.auth.subscription?.status === 'active' ? 'Game Pass' : 'Xbox'}</small></span></div> : null}
       <span className="clock">{clock}</span></header>

@@ -52,7 +52,7 @@ export interface OverlayHost {
 }
 
 /**
- * The Nexus overlay: a frameless, transparent, always-on-top window that is
+ * The Kilohertz overlay: a frameless, transparent, always-on-top window that is
  * summoned over a running game with a global shortcut. It loads the normal
  * renderer with `#overlay` and reads the same snapshots as the launcher.
  */
@@ -165,9 +165,9 @@ export class NexusOverlay {
     if (!wanted) return;
     try {
       if (globalShortcut.register(wanted, () => this.toggle())) this.registered = wanted;
-      else console.error(`Nexus overlay: ${wanted} is taken by another app.`);
+      else console.error(`Kilohertz overlay: ${wanted} is taken by another app.`);
     } catch (error) {
-      console.error('Nexus overlay shortcut failed', error);
+      console.error('Kilohertz overlay shortcut failed', error);
     }
   }
 

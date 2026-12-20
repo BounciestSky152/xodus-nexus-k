@@ -65,7 +65,7 @@ export function PartyStatus({ initial }: { initial?: { party: XboxPartyState; vo
       </li>)}</ul> : null}
       <div className="party-popover-buttons">
         <button className="party-start" disabled={busy} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'start' }))}>{busy ? <LoaderCircle className="spin" /> : <Headphones />}Start a party</button>
-        <button onClick={() => { setOpen(false); void window.launcher.overlayShow(); }} title="Friends, invites and parties in the Nexus overlay"><PanelTop />Overlay</button>
+        <button onClick={() => { setOpen(false); void window.launcher.overlayShow(); }} title="Friends, invites and parties in the Kilohertz overlay"><PanelTop />Overlay</button>
       </div>
       {error || (party.phase === 'error' ? party.error : '') ? <p className="party-error">{error || party.error}</p> : null}
     </div> : null}
@@ -93,7 +93,7 @@ export function PartyStatus({ initial }: { initial?: { party: XboxPartyState; vo
       <div className="party-popover-buttons">
         <button disabled={busy || !voice?.connected} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'setMuted', muted: !muted }))}>{muted ? <MicOff /> : <Mic />}{muted ? 'Unmute' : 'Mute'}</button>
         <button disabled={busy || party.phase === 'leaving'} onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'leave' }))}><PhoneOff />Leave</button>
-        <button onClick={() => { setOpen(false); void window.launcher.overlayShow(); }} title="Invite people and see friends in the Nexus overlay"><PanelTop />Overlay</button>
+        <button onClick={() => { setOpen(false); void window.launcher.overlayShow(); }} title="Invite people and see friends in the Kilohertz overlay"><PanelTop />Overlay</button>
       </div>
       {voice?.audioBlocked ? <button className="party-audio" onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'resume' }))}>Enable party audio</button> : null}
       {error || party.error ? <p className="party-error">{error || party.error}</p> : null}

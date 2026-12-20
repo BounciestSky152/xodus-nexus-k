@@ -1712,7 +1712,7 @@ function createOverlayWindow(): BrowserWindow {
   const window = new BrowserWindow({
     show: false, frame: false, transparent: true, resizable: false, movable: false,
     skipTaskbar: true, alwaysOnTop: true, fullscreenable: false, hasShadow: false,
-    backgroundColor: '#00000000', title: 'Nexus overlay',
+    backgroundColor: '#00000000', title: 'Kilohertz overlay',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.cjs'),
       contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false,
