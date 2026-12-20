@@ -236,3 +236,4 @@
 :root[data-theme="light"] .store-detail-description { color: #2e3134; }
 :root[data-theme="light"] .store-detail-ids { color: #60666b; }
 :root[data-theme="light"] .store-hero-copy .overline { color: rgba(255,255,255,.88); }
+:root[data-theme="light"] .fsr4-options :is(select, input[type="number"]) { border-color: #afb4bb; background: #e6e8eb; color: #0a0a0a; }

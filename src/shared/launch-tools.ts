@@ -1,4 +1,5 @@
 import type { GameLaunchTools } from './types.js';
+import { normalizeFsr4 } from './fsr4.js';
 
 export const defaultLaunchTools: GameLaunchTools = { dualSenseCompatibility: false, mangoHud: false, gamescope: false, gamescopeArgs: '', launchOptions: '' };
 
@@ -48,7 +49,7 @@ export function normalizeLaunchTools(value: unknown): GameLaunchTools {
   if (typeof tools.mangoHud !== 'boolean' || typeof tools.gamescope !== 'boolean' || typeof tools.gamescopeArgs !== 'string' || typeof tools.launchOptions !== 'string') throw Error('Invalid game launch tools.');
   if (tools.dualSenseCompatibility !== undefined && typeof tools.dualSenseCompatibility !== 'boolean') throw Error('Invalid DualSense compatibility setting.');
   if (tools.experimentalUwp !== undefined && typeof tools.experimentalUwp !== 'boolean') throw Error('Invalid Experimental UWP Mode setting.');
-  const result = { dualSenseCompatibility: tools.dualSenseCompatibility ?? false, mangoHud: tools.mangoHud, gamescope: tools.gamescope, gamescopeArgs: tools.gamescopeArgs.trim(), launchOptions: tools.launchOptions.trim(), ...(tools.experimentalUwp === true ? { experimentalUwp: true } : {}) };
+  const result = { dualSenseCompatibility: tools.dualSenseCompatibility ?? false, mangoHud: tools.mangoHud, gamescope: tools.gamescope, gamescopeArgs: tools.gamescopeArgs.trim(), launchOptions: tools.launchOptions.trim(), ...(tools.experimentalUwp === true ? { experimentalUwp: true } : {}), ...(tools.fsr4 !== undefined ? { fsr4: normalizeFsr4(tools.fsr4) } : {}) };
   const args = commandWords(result.gamescopeArgs);
   if (args.includes('--') || args.some(arg => arg.includes('%command%'))) throw Error('Gamescope options must not include -- or %command%; Nexus adds the game command.');
   parseLaunchOptions(result.launchOptions);

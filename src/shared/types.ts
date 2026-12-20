@@ -1,6 +1,7 @@
 export * from './xbox-social.js';
 import type { XboxConversation, XboxFriend, XboxMessage, XboxMessageReceipt, XboxPeoplePage, XboxPlayerProfile, XboxRelationship, XboxRelationshipAction, XboxVoiceApi, XboxVoiceControlApi, XboxVoiceHostApi } from './xbox-social.js';
 import type { StoreCollectionRequest } from './store-collections.js';
+import type { Fsr4Settings } from './fsr4.js';
 export type Page = 'home' | 'store' | 'library' | 'downloads' | 'settings';
 
 export interface BackendCapabilities {
@@ -102,6 +103,8 @@ export interface GameLaunchTools {
   gamescope: boolean;
   gamescopeArgs: string;
   launchOptions: string;
+  /** FSR 4 through OptiScaler, with a preset and internal resolution. */
+  fsr4?: Fsr4Settings;
 }
 
 export interface Game {
