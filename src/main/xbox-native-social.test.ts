@@ -1,5 +1,5 @@
 import { describe,expect,it,vi } from 'vitest';
-import { XboxSocial, socialFailureDetails } from './xbox-native-social.js';
+import { XboxSocial, socialFailure, socialFailureDetails } from './xbox-native-social.js';
 
 const person = {xuid:'1',gamertag:'Example',online:true,presence:'Playing E-Day',favorite:false,inParty:false};
 const response = (account = 'account',kind = 'friends',items: unknown[] = [person]) => JSON.stringify({schema:1,account,kind,items});
@@ -109,4 +109,8 @@ describe('photos in messages',()=>{
     expect(JSON.parse(reader.mock.calls[1][2] as string)).toEqual({account:'account',xuid:'1',text:'look',image});
     await expect(api.sendPhoto('other','1','',image)).rejects.toThrow('account changed');
   });
+});
+
+it('explains a sign-in the keyring would not give up instead of a generic failure',()=>{
+  for(const stage of ['stored-account','session-user-unavailable'])expect(socialFailure(`Xbox social unavailable (${stage}).`).message).toContain('unlock the database');
 });

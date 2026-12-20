@@ -117,7 +117,8 @@ export function socialFailureDetails(diagnostic:string,stage?:string,status?:str
   return text?` (Backend said: ${text})`:'';
 }
 
-function socialFailure(diagnostic:string):Error{
+const KEYRING='Nexus K could not read your Xbox sign-in from the system keyring. If you use KeePassXC, unlock the database that holds the Xodus entries, then try again. If it keeps happening, sign in again in Settings.';
+export function socialFailure(diagnostic:string):Error{
       const stage=[...diagnostic.matchAll(/Xbox social unavailable \(([a-z-]{1,64})\)\./g)].at(-1)?.[1];
       const status=/NEXUS_SOCIAL_HTTP_DIAGNOSTIC_V1 (?:party|people(?:-read|-mutation)?) ([1-5][0-9]{2})/.exec(diagnostic)?.[1];
       let serviceMessage:string|undefined;
@@ -127,6 +128,9 @@ function socialFailure(diagnostic:string):Error{
       }catch{}
       const messages:Record<string,string>={
         'privacy-or-access-denied':'Xbox did not authorize this message. Check your Xbox communication and privacy permissions.',
+        'stored-account':KEYRING,
+        'stored-user':KEYRING,
+        'session-user-unavailable':KEYRING,
         'sign-in-required':'Sign in through Nexus Settings again before sending Xbox messages.',
         'rate-limited':'Xbox is limiting chat requests. Wait a moment before trying again.',
         'send-image-type':'Send a JPEG, PNG or GIF picture.',
