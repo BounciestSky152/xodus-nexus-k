@@ -183,7 +183,8 @@
 @media (max-height: 640px) { .overlay-actions { padding: 10px; gap: 6px; } .overlay-actions button { min-height: 42px; } .overlay-section { padding: 10px 16px; }
   .overlay-now .copy { padding: 0 18px 14px; } .overlay-now h1 { font-size: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 .overlay-tabs { border-bottom: 0; }
-.overlay-column > .overlay-card:not(.overlay-now):not(.overlay-achievements) { flex: none; }
+.overlay-column > .overlay-card:not(.overlay-now):not(.overlay-achievements):not(.overlay-game-invites) { flex: none; }
+.overlay-column > .overlay-game-invites { flex: 1 1 0; height: auto; min-height: 0; }
 .paged { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .paged-items { display: grid; align-content: start; gap: 2px; min-height: 0; margin: 0; padding: 0; list-style: none; }
 .paged-pager { flex: none; height: 38px; padding-top: 6px; margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 12px; color: #9aa1a9; font-size: 12px; font-variant-numeric: tabular-nums; }

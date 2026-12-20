@@ -5,7 +5,7 @@ import type { XboxConversation, XboxFriend, XboxInvite, XboxMessage, XboxPartySt
 import type { XboxGameSession } from '../shared/xbox-social';
 import { Paged } from './Paged';
 
-type Tab = 'friends' | 'messages' | 'party' | 'game';
+type Tab = 'friends' | 'messages' | 'party';
 /**
  * Whether the backend keeps one social process running. Without it each refresh starts a backend
  * process that reads the system keyring, so automatic refreshes slow right down.
@@ -32,7 +32,7 @@ export function Avatar({ src, name, size = 36 }: { src?: string | null; name: st
 }
 
 /** Friends, messages and Xbox voice party for the in-game overlay. */
-export function OverlaySocial({ visibleKey, game }: { visibleKey: number; game?: { id: string; title: string } }) {
+export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
   const [tab, setTab] = useState<Tab>('friends');
   const [account, setAccount] = useState<string>();
   const [checked, setChecked] = useState(false);
@@ -46,19 +46,15 @@ export function OverlaySocial({ visibleKey, game }: { visibleKey: number; game?:
   const [party, setParty] = useState<XboxPartyState>({ phase: 'idle', members: [] });
   const [voice, setVoice] = useState<XboxVoiceState>({ connected: false, muted: true, audioBlocked: false, mutedMembers: [] });
   const [allInvites, setInvites] = useState<XboxInvite[]>([]);
-  const [allGameInvites, setGameInvites] = useState<XboxInvite[]>([]);
   // Re-check when the next invite expires, so an expired one disappears while the overlay is open.
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const next = Math.min(...[...allInvites, ...allGameInvites].map(invite => invite.expiresAt).filter(time => time > Date.now()));
+    const next = Math.min(...allInvites.map(invite => invite.expiresAt).filter(time => time > Date.now()));
     if (!Number.isFinite(next)) return;
     const timer = setTimeout(() => setNow(Date.now()), Math.min(next - Date.now() + 100, 2 ** 31 - 1));
     return () => clearTimeout(timer);
-  }, [allInvites, allGameInvites, now]);
+  }, [allInvites, now]);
   const invites = currentInvites(allInvites, party, now);
-  const gameInvites = allGameInvites.filter(invite => invite.expiresAt > now);
-  // The Game tab exists only while a game runs.
-  useEffect(() => { if (!game && tab === 'game') setTab('friends'); }, [game, tab]);
   const [asked, setAsked] = useState<string[]>([]);
 
   async function load(refresh = false) {
@@ -88,12 +84,10 @@ export function OverlaySocial({ visibleKey, game }: { visibleKey: number; game?:
     void window.launcher.getXboxParty().then(setParty, () => undefined);
     void window.launcher.getXboxVoiceState().then(setVoice, () => undefined);
     void window.launcher.getXboxInvites().then(setInvites, () => undefined);
-    void window.launcher.getXboxGameInvites().then(setGameInvites, () => undefined);
-    const offGames = window.launcher.onXboxGameInvitesChanged(setGameInvites);
     const offParty = window.launcher.onXboxPartyState(setParty);
     const offVoice = window.launcher.onXboxVoiceState(setVoice);
     const offInvites = window.launcher.onXboxInvitesChanged(setInvites);
-    return () => { offParty(); offVoice(); offInvites(); offGames(); };
+    return () => { offParty(); offVoice(); offInvites(); };
   }, []);
 
   // Creating, joining or leaving a party changes who is "in a party"; refresh friends right away.
@@ -122,7 +116,6 @@ export function OverlaySocial({ visibleKey, game }: { visibleKey: number; game?:
       <button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'active' : ''} onClick={() => { setTab('friends'); setChat(undefined); setAdding(false); }}><Users />Friends{online ? <b>{online}</b> : null}</button>
       <button role="tab" aria-selected={tab === 'messages'} className={tab === 'messages' ? 'active' : ''} onClick={() => { setTab('messages'); setChat(undefined); }}><MessageSquare />Messages{unread ? <b className="alert">{unread}</b> : null}</button>
       <button role="tab" aria-selected={tab === 'party'} className={tab === 'party' ? 'active' : ''} onClick={() => { setTab('party'); setChat(undefined); void load(); }}><Headphones />Party{partyActive ? <b>{party.members.length || '…'}</b> : invites.length ? <b className="alert">{invites.length}</b> : null}</button>
-      {game ? <button role="tab" aria-selected={tab === 'game'} className={tab === 'game' ? 'active' : ''} onClick={() => { setTab('game'); setChat(undefined); }}><Gamepad2 />Game invites{gameInvites.length ? <b className="alert">{gameInvites.length}</b> : null}</button> : null}
       <button className="social-refresh" title="Refresh" aria-label="Refresh" disabled={loading} onClick={() => void load(true)}>{loading ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
     </nav>
     {error ? <p className="social-error">{error}</p> : null}
@@ -133,7 +126,6 @@ export function OverlaySocial({ visibleKey, game }: { visibleKey: number; game?:
         {invites.length > 1 ? <button className="social-banner-more" onClick={() => setTab('party')}>View all</button> : null}
         <DismissInvite invite={invites[0]} fail={setError} />
       </div> : null}
-      {!chat && tab === 'game' && game ? <GamePanel game={game} friends={friends} invites={gameInvites} fail={setError} /> : null}
       {chat ? <Conversation account={account!} peer={chat} back={() => setChat(undefined)} /> : null}
       {!chat && tab === 'friends' && adding ? <AddFriendPicker account={account} friends={friends} back={() => setAdding(false)} /> : null}
       {!chat && tab === 'friends' && !adding ? <>
@@ -200,6 +192,24 @@ export function gameSessionStatus(session: XboxGameSession | undefined, title: s
   const { joinRestriction, currentPlayers, maxPlayers } = session.activity;
   const players = currentPlayers !== undefined && maxPlayers ? ` · ${currentPlayers}/${maxPlayers} players` : '';
   return { ready: true, text: `In an online session${joinRestriction ? ` · ${joinRules[joinRestriction]}` : ''}${players}` };
+}
+
+/** Overlay tab beside Achievements: the running game's invites, in its own card. */
+export function GameInvitesCard({ game, invites, visibleKey }: { game: { id: string; title: string }; invites: XboxInvite[]; visibleKey: number }) {
+  const [friends, setFriends] = useState<XboxFriend[]>([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    void window.launcher.getXboxSocialAccount().then(account => {
+      if (!account) { if (current) setError('Sign in with your Microsoft account in Nexus K to invite friends.'); return; }
+      return window.launcher.getXboxFriends().then(people => { if (current) setFriends(people); });
+    }).catch(value => { if (current) setError(reason(value)); });
+    return () => { current = false; };
+  }, [visibleKey]);
+  return <section className="overlay-card overlay-social overlay-game-invites">
+    {error ? <p className="social-error">{error}</p> : null}
+    <div className="social-body"><GamePanel game={game} friends={friends} invites={invites} fail={setError} /></div>
+  </section>;
 }
 
 /** The running game: invite online friends to it, and see the game invites you got. */

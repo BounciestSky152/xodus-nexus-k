@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, Clock3, Gamepad2, LayoutGrid, Play, Power, Trophy } from 'lucide-react';
+import { ArrowDownToLine, Clock3, Gamepad2, LayoutGrid, Play, Power, Send, Trophy } from 'lucide-react';
 import type { AppSnapshot, GameAchievements } from '../shared/types';
-import { Avatar, OverlaySocial } from './OverlaySocial';
+import type { XboxInvite } from '../shared/xbox-social';
+import { Avatar, GameInvitesCard, OverlaySocial } from './OverlaySocial';
 import { AchievementCard, achievementList, type AchievementFilter } from './Achievements';
 import { Paged } from './Paged';
 
@@ -23,7 +24,8 @@ export function NexusOverlayView() {
   const [achievements, setAchievements] = useState<GameAchievements>();
   const [shown, setShown] = useState(0);
   const [filter, setFilter] = useState<AchievementFilter>('all');
-  const [tab, setTab] = useState<'game' | 'achievements'>('game');
+  const [tab, setTab] = useState<'game' | 'achievements' | 'invites'>('game');
+  const [allGameInvites, setGameInvites] = useState<XboxInvite[]>([]);
   const actions = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -32,6 +34,10 @@ export function NexusOverlayView() {
     void window.launcher.overlayShortcut().then(setShortcut);
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => { off(); clearInterval(timer); };
+  }, []);
+  useEffect(() => {
+    void window.launcher.getXboxGameInvites().then(setGameInvites, () => undefined);
+    return window.launcher.onXboxGameInvitesChanged(setGameInvites);
   }, []);
 
   const operation = data?.gameOperation && activeStatuses.includes(data.gameOperation.status) ? data.gameOperation : undefined;
@@ -87,6 +93,7 @@ export function NexusOverlayView() {
   const total = achievements?.items?.length ?? 0;
   const score = unlocked.reduce((sum, item) => sum + (item.gamerscore ?? 0), 0);
   const listed = achievementList(achievements?.items ?? [], filter);
+  const gameInvites = allGameInvites.filter(invite => invite.expiresAt > now);
   const download = data?.downloads.find(task => task.status === 'running' || task.status === 'paused');
   const clock = new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -99,6 +106,7 @@ export function NexusOverlayView() {
       <div className="overlay-card"><div className="social-tabs overlay-tabs" role="tablist" aria-label="Game overlay">
         <button role="tab" aria-selected={tab === 'game'} className={tab === 'game' ? 'active' : ''} onClick={() => setTab('game')}><Gamepad2 />Game</button>
         <button role="tab" aria-selected={tab === 'achievements'} className={tab === 'achievements' ? 'active' : ''} onClick={() => setTab('achievements')}><Trophy />Achievements{total ? <b>{unlocked.length}/{total}</b> : null}</button>
+        {game ? <button role="tab" aria-selected={tab === 'invites'} className={tab === 'invites' ? 'active' : ''} onClick={() => setTab('invites')}><Send />Game invites{gameInvites.length ? <b className="alert">{gameInvites.length}</b> : null}</button> : null}
       </div></div>
       {tab === 'game' ? <>
       <section className="overlay-card overlay-now">
@@ -122,7 +130,8 @@ export function NexusOverlayView() {
           {download.progress !== null ? <div className="bar"><i style={{ width: `${download.progress}%` }} /></div> : null}
         </div> : null}
       </section>
-      </> : <section className="overlay-card overlay-achievements">
+      </> : tab === 'invites' && game ? <GameInvitesCard game={{ id: game.id, title: game.title }} invites={gameInvites} visibleKey={shown} />
+      : <section className="overlay-card overlay-achievements">
         {!achievements ? <p className="overlay-note">Loading achievements…</p> : achievements.status === 'available' && total ? <>
           <div className="bar"><i style={{ width: `${Math.round(unlocked.length / Math.max(1, total) * 100)}%` }} /></div>
           <header><div className="overlay-pills" role="group" aria-label="Show achievements">{([['all', 'All'], ['unlocked', 'Unlocked'], ['locked', 'Locked']] as const).map(([value, label]) =>
@@ -134,7 +143,7 @@ export function NexusOverlayView() {
           : achievements.status === 'available' ? 'This game has no achievements.' : 'Achievements aren\u2019t available for this game right now.'}</p>}
       </section>}
     </> : <div className="overlay-card nexus-overlay-empty"><strong>No game is running.</strong><button className="primary" onClick={() => void window.launcher.overlayHide()}>Close</button></div>}</div>
-    <OverlaySocial visibleKey={shown} game={game ? { id: game.id, title: game.title } : undefined} /></div>
+    <OverlaySocial visibleKey={shown} /></div>
     <footer className="nexus-overlay-hints"><span><kbd>Esc</kbd>Resume</span>{shortcut ? <span><kbd>{shortcut}</kbd>Toggle overlay</span> : null}<span><kbd>B</kbd>Back on controller</span></footer>
   </div>;
 }
