@@ -124,6 +124,7 @@ export class SocialServices {
     handle('xbox-social-inbox', event => { this.surface(event); return this.social.inbox(); });
     handle('xbox-social-conversation', (event, xuid: string) => { this.surface(event); return this.social.conversation(xuid); });
     handle('xbox-social-send', (event, account: string, xuid: string, text: string) => { this.surface(event); return this.social.send(account, xuid, text); });
+    handle('xbox-people-search', (event, query: string) => { this.surface(event); return this.social.people('search', query); });
     handle('xbox-player-profile', (event, xuid: string) => { this.surface(event); return this.social.profile(xuid); });
     handle('xbox-party-state', event => { if (!this.voice.owns(event)) this.surface(event); return this.party.current; });
     handle('xbox-party-start', (event, offer: string, partyId?: string) => { this.media(event); return this.party.start(offer, partyId); });

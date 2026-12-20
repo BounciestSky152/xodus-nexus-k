@@ -106,6 +106,7 @@ const api: LauncherApi = {
   getXboxInbox: () => ipcRenderer.invoke('xbox-social-inbox'),
   getXboxConversation: xuid => ipcRenderer.invoke('xbox-social-conversation', xuid),
   sendXboxMessage: (account, xuid, text) => ipcRenderer.invoke('xbox-social-send', account, xuid, text),
+  searchXboxPeople: query => ipcRenderer.invoke('xbox-people-search', query),
   getXboxPlayerProfile: xuid => ipcRenderer.invoke('xbox-player-profile', xuid),
   getXboxSocialAccount: () => ipcRenderer.invoke('xbox-social-account'),
   getXboxVoiceState: () => ipcRenderer.invoke('xbox-voice-state'),

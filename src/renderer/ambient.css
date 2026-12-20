@@ -201,6 +201,21 @@
 :root[data-theme="light"] .overlay-pills button { border-color: rgba(15, 23, 42, .18); color: #2c3138; }
 :root[data-theme="light"] .overlay-pills button.active { color: var(--on-accent, #fff); }
 .social-party .social-party-card button.party-primary, .social-party .social-row button.party-join { background: var(--accent-strong); color: var(--on-accent); }
+.social-party-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.social-party-buttons.end { margin-left: auto; }
+.social-invite { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.social-invite header { display: flex; align-items: center; gap: 10px; }
+.social-invite header button.party-primary { margin-left: auto; }
+.social-note .spin { width: 14px; height: 14px; vertical-align: -2px; }
+.social-invite-banner { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; background: rgba(var(--accent-rgb), .16); border: 1px solid rgba(var(--accent-rgb), .45); font-size: 13px; }
+.social-invite-banner > svg { flex: none; width: 18px; height: 18px; }
+.social-invite-banner > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.social-invite header, .social-invite-banner, .social-body .social-row) button:is(.party-primary, .party-join, .party-ask, .social-banner-more) { flex: none; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid transparent; border-radius: 6px; background: rgba(255, 255, 255, .08); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+:is(.social-invite header, .social-invite-banner, .social-body .social-row) button:is(.party-primary, .party-join) { background: var(--accent-strong); color: var(--on-accent); }
+:is(.social-invite header, .social-invite-banner, .social-body .social-row) button svg { width: 16px; height: 16px; }
+:is(.social-invite header, .social-invite-banner, .social-body .social-row) button:not(:disabled):is(:hover, :focus-visible) { outline: none; border-color: rgba(var(--accent-rgb), .8); }
+:is(.social-invite header, .social-invite-banner, .social-body .social-row) button:disabled { opacity: .45; cursor: default; }
+:root[data-theme="light"] :is(.social-body .social-row button.party-ask, .social-invite-banner button.social-banner-more) { background: rgba(15, 23, 42, .07); }
 
 .settings-subheading { margin: 4px 0 -4px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .settings-heading kbd { padding: 1px 6px; border-radius: 4px; background: var(--surface-hover); color: inherit; font: inherit; font-weight: 700; }

@@ -128,7 +128,7 @@ export class XboxParty extends EventEmitter {
   }
   async invite(xuid:string):Promise<void>{
     if(this.state.phase!=='connected'||!this.state.id)throw Error('Connect to an Xbox party before inviting a friend.');
-    if(!/^[1-9][0-9]{0,19}$/.test(xuid)||BigInt(xuid)>18446744073709551615n)throw Error('Select an Xbox friend to invite.');
+    if(!/^[1-9][0-9]{0,19}$/.test(xuid)||BigInt(xuid)>18446744073709551615n)throw Error('Select a player to invite.');
     await this.rpc('invite',{partyId:this.state.id,xuid});
   }
   async leave():Promise<void>{
