@@ -1,6 +1,13 @@
 import type { XboxVoiceApi } from '../shared/types';
 
-export type VoiceState={connected:boolean;muted:boolean;audioBlocked:boolean;error?:string};
+export type VoiceState={connected:boolean;muted:boolean;audioBlocked:boolean;error?:string;levels?:Record<string,number>};
+
+/** RMS of an analyser's current window mapped to 0 (silent) .. 4 (loud). */
+export function meterLevel(samples:Float32Array):number{
+  let sum=0;for(const value of samples)sum+=value*value;
+  const rms=Math.sqrt(sum/Math.max(1,samples.length));
+  return rms<0.012?0:rms<0.03?1:rms<0.06?2:rms<0.11?3:4;
+}
 type Peer={mid:string;allowed:boolean;muted:boolean;privacyVersion:number};
 const validXuid=(v:unknown):v is string=>typeof v==='string'&&/^[1-9][0-9]{0,19}$/.test(v)&&BigInt(v)<=18446744073709551615n;
 
@@ -17,6 +24,11 @@ export class XboxVoice {
   private readonly playing=new Set<AudioBufferSourceNode>();
   private microphone?:MediaStream;
   private readonly audio=new Map<string,HTMLAudioElement>();
+  /** Level meters for each remote track (by transceiver mid) and your microphone. */
+  private readonly meters=new Map<string,AnalyserNode>();
+  private micMeter?:{source:MediaStreamAudioSourceNode;analyser:AnalyserNode};
+  private meterTimer?:ReturnType<typeof setInterval>;
+  private lastLevels='{}';
   private readonly peers=new Map<string,Peer>();
   private readonly mutedPeers=new Set<string>();
   private timer?:ReturnType<typeof setTimeout>;
@@ -97,6 +109,7 @@ export class XboxVoice {
         if(generation!==this.generation){event.track.stop();return;}
         const audio=document.createElement('audio');audio.autoplay=true;audio.srcObject=new MediaStream([event.track]);
         this.audio.set(event.transceiver.mid??event.track.id,audio);
+        try{if(this.context){const analyser=this.context.createAnalyser();analyser.fftSize=512;this.context.createMediaStreamSource(new MediaStream([event.track])).connect(analyser);this.meters.set(event.transceiver.mid??event.track.id,analyser);this.startMeters();}}catch{/* Level meters are cosmetic. */}
         void audio.play().catch(()=>{if(generation===this.generation)this.update({audioBlocked:true});});
         for(const xuid of this.peers.keys())this.applyPeer(xuid);
       };
@@ -121,7 +134,7 @@ export class XboxVoice {
   }
   async setMuted(muted:boolean):Promise<void>{
     const version=++this.microphoneVersion;
-    if(muted){this.microphone?.getTracks().forEach(t=>t.stop());this.microphone=undefined;this.micSource?.disconnect();this.micSource=undefined;
+    if(muted){this.stopMicMeter();this.microphone?.getTracks().forEach(t=>t.stop());this.microphone=undefined;this.micSource?.disconnect();this.micSource=undefined;
       await this.sender?.replaceTrack(this.silence?.getAudioTracks()[0]??null);if(version===this.microphoneVersion)this.update({muted:true});return;}
     if(!this.state.connected||!this.sender)throw Error('Connect a party before enabling the microphone.');
     const generation=this.generation;await this.api.allowXboxMicrophone();
@@ -132,6 +145,7 @@ export class XboxVoice {
       await this.sender.replaceTrack(microphone.getAudioTracks()[0]);
       if(generation!==this.generation||version!==this.microphoneVersion)throw Error('The party disconnected while enabling the microphone.');
       this.microphone?.getTracks().forEach(t=>t.stop());this.microphone=microphone;this.update({muted:false});
+      this.stopMicMeter();try{if(this.context){const analyser=this.context.createAnalyser();analyser.fftSize=512;const source=this.context.createMediaStreamSource(microphone);source.connect(analyser);this.micMeter={source,analyser};this.startMeters();}}catch{/* Level meters are cosmetic. */}
       if(this.playing.size)await this.route();
     }catch(error){microphone.getTracks().forEach(t=>t.stop());throw error;}
   }
@@ -163,6 +177,19 @@ export class XboxVoice {
       await this.sender?.replaceTrack(track??this.silence?.getAudioTracks()[0]??null);
     }
   }
+  private stopMicMeter():void{this.micMeter?.source.disconnect();this.micMeter=undefined;}
+  private startMeters():void{
+    if(this.meterTimer)return;
+    const buffer=new Float32Array(512);
+    const read=(analyser:AnalyserNode)=>{analyser.getFloatTimeDomainData(buffer);return meterLevel(buffer);};
+    this.meterTimer=setInterval(()=>{
+      const levels:Record<string,number>={};
+      for(const [xuid,peer] of this.peers){const analyser=this.meters.get(peer.mid);if(analyser&&peer.allowed&&!peer.muted){const level=read(analyser);if(level)levels[xuid]=level;}}
+      if(this.micMeter&&!this.state.muted){const level=read(this.micMeter.analyser);if(level)levels.self=level;}
+      const key=JSON.stringify(levels);if(key===this.lastLevels)return;
+      this.lastLevels=key;this.update({levels:Object.keys(levels).length?levels:undefined});
+    },120);
+  }
   async resumeAudio():Promise<void>{
     await this.context?.resume();await Promise.all([...this.audio.values()].map(audio=>audio.play()));this.update({audioBlocked:false});
   }
@@ -173,6 +200,7 @@ export class XboxVoice {
   closeMedia():void{
     this.state={...this.state,connected:false,muted:true};
     this.generation++;this.microphoneVersion++;clearTimeout(this.timer);clearInterval(this.privacyTimer);
+    clearInterval(this.meterTimer);this.meterTimer=undefined;this.meters.clear();this.stopMicMeter();this.lastLevels='{}';delete this.state.levels;
     this.microphone?.getTracks().forEach(t=>t.stop());this.microphone=undefined;
     for(const source of this.playing){source.onended=null;try{source.stop();}catch{}}this.playing.clear();
     this.micSource?.disconnect();this.micSource=undefined;this.mixer=undefined;

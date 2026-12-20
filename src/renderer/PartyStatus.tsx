@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Headphones, LoaderCircle, Mic, MicOff, PanelTop, PhoneOff } from 'lucide-react';
 import type { XboxFriend, XboxInvite, XboxPartyState, XboxVoiceState } from '../shared/types';
+import { usePartyProfiles, VoiceAvatar } from './OverlaySocial';
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 /** A party worth showing: connecting, connected, leaving, or failed with a party still held. */
@@ -75,7 +76,9 @@ export function PartyStatus({ initial }: { initial?: { party: XboxPartyState; vo
   const muted = voice?.muted ?? true;
   const count = party.members.length;
   const label = connected ? `Party · ${count}` : party.phase === 'connecting' ? 'Joining party…' : party.phase === 'leaving' ? 'Leaving party…' : 'Party problem';
-  const name = (xuid: string) => xuid === party.selfXuid ? 'You' : friends.find(friend => friend.xuid === xuid)?.gamertag ?? 'Player';
+  const profiles = usePartyProfiles(open ? party.members.map(member => member.xuid) : [], friends);
+  const name = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.gamertag ?? profiles[xuid]?.gamertag ?? (xuid === party.selfXuid ? 'You' : 'Player');
+  const avatar = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.avatarUrl ?? profiles[xuid]?.avatarUrl;
   const title = connected ? `In an Xbox party with ${count} ${count === 1 ? 'person' : 'people'}${voice?.connected ? muted ? ', your mic is muted' : ', your mic is on' : ''}` : label;
 
   return <div className="party-status" ref={box}>
@@ -87,6 +90,7 @@ export function PartyStatus({ initial }: { initial?: { party: XboxPartyState; vo
     {open ? <div className="party-popover" role="dialog" aria-label="Xbox party">
       <p><strong>{connected ? 'In a party' : label}</strong>{connected ? ` · ${party.joinability === 'followedByMembers' ? 'Friends can join' : 'Invite only'}` : ''}</p>
       {count ? <ul>{party.members.map(member => <li key={member.xuid}>
+        <VoiceAvatar src={avatar(member.xuid)} name={name(member.xuid)} size={26} level={voice?.levels?.[member.xuid === party.selfXuid ? 'self' : member.xuid] ?? 0} />
         <span>{name(member.xuid)}</span>{member.role === 'owner' ? <small>Leader</small> : null}
         {voice?.mutedMembers.includes(member.xuid) ? <MicOff aria-label="Muted" /> : null}
       </li>)}</ul> : null}

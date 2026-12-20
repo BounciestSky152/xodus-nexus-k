@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, AudioLines, Check, Gamepad2, Volume1, Volume2, VolumeX, Ellipsis, Headphones, ImagePlus, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, Plus, RefreshCw, Search, Send, Trash2, UserCheck, UserPlus, UserX, Users, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { ArrowLeft, AudioLines, Check, ListChecks, Gamepad2, Volume1, Volume2, VolumeX, Ellipsis, Headphones, ImagePlus, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, Plus, RefreshCw, Search, Send, Trash2, UserCheck, UserPlus, UserX, Users, X } from 'lucide-react';
 import { BUILTIN_SOUNDS } from './soundboard-sounds';
 import type { XboxConversation, XboxFriend, XboxInvite, XboxMessage, XboxPartyState, XboxPerson, XboxPhoto, XboxVoiceState } from '../shared/types';
-import type { XboxGameSession } from '../shared/xbox-social';
+import type { XboxGameSession, XboxPlayerProfile } from '../shared/xbox-social';
 import { Paged } from './Paged';
 
 type Tab = 'friends' | 'messages' | 'party';
@@ -22,6 +22,28 @@ const byPresence = (a: XboxFriend, b: XboxFriend) => Number(b.online) - Number(a
 async function joinInvite(id: string, inParty: boolean) {
   if (inParty) await window.launcher.controlXboxVoice({ type: 'leave' });
   await window.launcher.controlXboxVoice({ type: 'accept', inviteId: id });
+}
+
+const profileCache = new Map<string, Promise<XboxPlayerProfile | undefined>>();
+/** Gamertags and pictures for party members who aren't in your friends list, you included. */
+export function usePartyProfiles(xuids: string[], friends: XboxFriend[]): Record<string, XboxPlayerProfile> {
+  const [profiles, setProfiles] = useState<Record<string, XboxPlayerProfile>>({});
+  const wanted = xuids.filter(xuid => !friends.some(friend => friend.xuid === xuid)).sort().join(',');
+  useEffect(() => {
+    let current = true;
+    for (const xuid of wanted ? wanted.split(',') : []) {
+      if (!profileCache.has(xuid)) profileCache.set(xuid, window.launcher.getXboxPlayerProfile(xuid).catch(() => { profileCache.delete(xuid); return undefined; }));
+      void profileCache.get(xuid)!.then(profile => { if (current && profile) setProfiles(all => all[xuid] ? all : { ...all, [xuid]: profile }); });
+    }
+    return () => { current = false; };
+  }, [wanted]);
+  return profiles;
+}
+
+/** A party member's picture with a ring that swells while they talk, like the Xbox app's. */
+export function VoiceAvatar({ src, name, level = 0, size = 36 }: { src?: string | null; name: string; level?: number; size?: number }) {
+  return <span className={`voice-ring${level ? ' speaking' : ''}`} style={{ ['--voice-level' as string]: level }} aria-label={level ? `${name} is talking` : undefined}>
+    <Avatar src={src} name={name} size={size} /><i aria-hidden="true" /></span>;
 }
 
 export function Avatar({ src, name, size = 36 }: { src?: string | null; name: string; size?: number }) {
@@ -522,6 +544,33 @@ function Photo({ photo, open }: { photo: XboxPhoto; open: (src: string) => void 
     {src ? <img src={src} alt="" /> : <LoaderCircle className="spin" />}</button>;
 }
 
+/** "3:04 PM" today, "Yesterday 3:04 PM", "Tue 3:04 PM" this week, then "Mar 3, 3:04 PM" (with the year once it differs). */
+export function messageTime(timestamp: string, now = new Date()): string {
+  const when = new Date(timestamp);
+  if (Number.isNaN(when.getTime())) return '';
+  const time = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const day = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const days = Math.round((day(now) - day(when)) / 86_400_000);
+  if (days <= 0) return time;
+  if (days === 1) return `Yesterday ${time}`;
+  if (days < 7) return `${when.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  return `${when.toLocaleDateString([], { month: 'short', day: 'numeric', ...(when.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })}, ${time}`;
+}
+
+/** Messages deleted in Nexus K. Xbox has no delete for them, so they are hidden on this computer only. */
+const deletedKey = (account: string) => `xodus-nexus.deleted-messages.${account}`;
+export function deletedMessages(account: string): Set<string> {
+  try { const value = JSON.parse(localStorage.getItem(deletedKey(account)) ?? '[]'); return new Set(Array.isArray(value) ? value.filter(id => typeof id === 'string') : []); }
+  catch { return new Set(); }
+}
+export function deleteMessages(account: string, ids: Iterable<string>): Set<string> {
+  const all = deletedMessages(account);
+  for (const id of ids) { all.delete(id); all.add(id); }
+  const kept = [...all].slice(-5000);
+  try { localStorage.setItem(deletedKey(account), JSON.stringify(kept)); } catch { /* Still hidden for this session. */ }
+  return new Set(kept);
+}
+
 function Conversation({ account, peer, back }: { account: string; peer: { xuid: string; name: string; avatar?: string | null }; back: () => void }) {
   const [messages, setMessages] = useState<XboxMessage[]>();
   const [draft, setDraft] = useState('');
@@ -530,6 +579,12 @@ function Conversation({ account, peer, back }: { account: string; peer: { xuid: 
   const [photo, setPhoto] = useState<{ token: string; preview: string }>();
   const [photos, setPhotos] = useState(false);
   const [viewing, setViewing] = useState<string>();
+  const [deleted, setDeleted] = useState(() => deletedMessages(account));
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggle = (id: string) => setSelected(current => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; });
+  const stopSelecting = () => { setSelecting(false); setSelected(new Set()); };
+  function removeSelected() { setDeleted(deleteMessages(account, selected)); setEnd(undefined); stopSelecting(); }
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { void window.launcher.canSendXboxPhotos().then(setPhotos, () => setPhotos(false)); }, []);
@@ -571,7 +626,7 @@ function Conversation({ account, peer, back }: { account: string; peer: { xuid: 
     finally { setSending(false); input.current?.focus(); }
   }
 
-  const ordered = [...(messages ?? [])].sort((a, b) => Date.parse(a.timestamp ?? '') - Date.parse(b.timestamp ?? ''));
+  const ordered = [...(messages ?? [])].filter(message => !deleted.has(message.id)).sort((a, b) => Date.parse(a.timestamp ?? '') - Date.parse(b.timestamp ?? ''));
   const last = Math.min(end ?? ordered.length, ordered.length), shown = ordered.slice(0, last);
   useLayoutEffect(() => {
     const box = list.current;
@@ -588,19 +643,24 @@ function Conversation({ account, peer, back }: { account: string; peer: { xuid: 
     const observer = new ResizeObserver(measure);
     observer.observe(box);
     return () => observer.disconnect();
-  }, [last, messages]);
+  }, [last, messages, deleted]);
   const older = first > 0, newer = last < ordered.length;
   return <div className="social-chat">
-    <header><button className="social-icon" onClick={back} aria-label="Back"><ArrowLeft /></button><Avatar src={peer.avatar} name={peer.name} size={30} /><strong>{peer.name}</strong>
-      {older || newer ? <span className="overlay-pills social-chat-pages">
+    <header><button className="social-icon" onClick={selecting ? stopSelecting : back} aria-label={selecting ? 'Cancel selection' : 'Back'}>{selecting ? <X /> : <ArrowLeft />}</button>
+      {selecting ? <strong>{selected.size ? `${selected.size} selected` : 'Select messages'}</strong> : <><Avatar src={peer.avatar} name={peer.name} size={30} /><strong>{peer.name}</strong></>}
+      {selecting ? <button type="button" className="social-icon chat-delete" disabled={!selected.size} onClick={removeSelected} aria-label={`Delete ${selected.size} selected ${selected.size === 1 ? 'message' : 'messages'}`}
+        title="Delete from Nexus K on this computer. Xbox keeps its copy, and the other person still sees them."><Trash2 /></button>
+        : <button type="button" className="social-icon" disabled={!ordered.length} onClick={() => setSelecting(true)} aria-label="Select messages" title="Select messages to delete"><ListChecks /></button>}
+      {!selecting && (older || newer) ? <span className="overlay-pills social-chat-pages">
         <button type="button" disabled={!older} onClick={() => setEnd(first)}>Older</button>
         <button type="button" disabled={!newer} onClick={() => setEnd(current => { const next = (current ?? ordered.length) + Math.max(1, last - first); return next >= ordered.length ? undefined : next; })}>Newer</button>
       </span> : null}</header>
     <div className="social-messages" ref={list}>
       {!messages ? <LoaderCircle className="spin" /> : null}
-      {shown.map(message => <p key={message.id} data-message className={message.mine ? 'mine' : ''}>
+      {shown.map(message => <p key={message.id} data-message className={`${message.mine ? 'mine' : ''}${selecting ? ' selectable' : ''}${selected.has(message.id) ? ' selected' : ''}`}
+        {...(selecting ? { role: 'checkbox', 'aria-checked': selected.has(message.id), tabIndex: 0, onClick: () => toggle(message.id), onKeyDown: (event: ReactKeyboardEvent) => { if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); toggle(message.id); } } } : {})}>
         <span>{message.hidden ? <em>Message hidden by Xbox</em> : <>{message.images?.map((image, index) => <Photo key={index} photo={image} open={setViewing} />)}{message.text}</>}</span>
-        {message.timestamp ? <small>{new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small> : null}
+        {message.timestamp ? <small title={new Date(message.timestamp).toLocaleString()}>{messageTime(message.timestamp)}</small> : null}
       </p>)}
       {messages && !messages.length ? <p className="social-note">Say hi to {peer.name}.</p> : null}
     </div>
@@ -641,8 +701,10 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
   }, [menu]);
   const memberIds = new Set(party.members.map(member => member.xuid));
   const partying = friends.filter(friend => friend.inParty && !inviteFrom(invites, friend)).sort(byPresence);
-  const name = (xuid: string) => xuid === party.selfXuid ? 'You' : friends.find(friend => friend.xuid === xuid)?.gamertag ?? 'Player';
-  const avatar = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.avatarUrl;
+  const profiles = usePartyProfiles(party.members.map(member => member.xuid), friends);
+  const name = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.gamertag ?? profiles[xuid]?.gamertag ?? (xuid === party.selfXuid ? 'You' : 'Player');
+  const avatar = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.avatarUrl ?? profiles[xuid]?.avatarUrl;
+  const level = (xuid: string) => voice.levels?.[xuid === party.selfXuid ? 'self' : xuid] ?? 0;
   const fail = (message: string) => { setError(message); join.fail(''); };
   const leader = Boolean(party.selfXuid && (party.owner === party.selfXuid || party.members.some(member => member.xuid === party.selfXuid && member.role === 'owner')));
   // Xodus creates parties invite-only, so an unreported value is treated as that.
@@ -682,7 +744,7 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
     {party.members.length ? <><h3>In this party</h3><Paged className="social-list" label="party members" style={{ flexGrow: party.members.length }} items={party.members} keyOf={member => member.xuid} render={member => {
       const self = member.xuid === party.selfXuid, muted = voice.mutedMembers.includes(member.xuid);
       return <div className="social-row">
-        <span className="social-person static"><Avatar src={avatar(member.xuid)} name={name(member.xuid)} /><span className="social-name"><strong>{name(member.xuid)}</strong>{member.role === 'owner' ? <small>Party leader</small> : null}</span></span>
+        <span className="social-person static"><VoiceAvatar src={avatar(member.xuid)} name={name(member.xuid)} level={level(member.xuid)} /><span className="social-name"><strong>{name(member.xuid)}</strong>{self || member.role === 'owner' ? <small>{[self ? 'You' : '', member.role === 'owner' ? 'Party leader' : ''].filter(Boolean).join(' · ')}</small> : null}</span></span>
         {self ? <span className="social-icon passive">{voice.muted ? <MicOff /> : <Mic />}</span>
           : <button className="social-icon" disabled={busy} aria-pressed={muted} aria-label={muted ? `Unmute ${name(member.xuid)}` : `Mute ${name(member.xuid)}`}
             onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'mute', xuid: member.xuid, muted: !muted }))}>{muted ? <MicOff /> : <Mic />}</button>}

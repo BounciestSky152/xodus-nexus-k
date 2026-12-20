@@ -27,11 +27,14 @@ export function voiceCommand(value:unknown):XboxVoiceCommand{
 }
 
 function voiceState(value:unknown):XboxVoiceState{
-  if(!object(value)||Object.keys(value).some(key=>!['connected','muted','audioBlocked','mutedMembers','error'].includes(key))
+  if(!object(value)||Object.keys(value).some(key=>!['connected','muted','audioBlocked','mutedMembers','error','levels'].includes(key))
     ||typeof value.connected!=='boolean'||typeof value.muted!=='boolean'||typeof value.audioBlocked!=='boolean'
     ||!Array.isArray(value.mutedMembers)||value.mutedMembers.length>128||!value.mutedMembers.every(xuid)
-    ||(value.error!==undefined&&!text(value.error,1024)))throw Error('Invalid Xbox voice state.');
-  return {connected:value.connected,muted:value.muted,audioBlocked:value.audioBlocked,mutedMembers:[...new Set(value.mutedMembers)],...(value.error?{error:value.error as string}:{})};
+    ||(value.error!==undefined&&!text(value.error,1024))
+    ||(value.levels!==undefined&&(!object(value.levels)||Object.keys(value.levels).length>129
+      ||!Object.entries(value.levels).every(([key,level])=>(key==='self'||xuid(key))&&Number.isInteger(level)&&(level as number)>=1&&(level as number)<=4))))throw Error('Invalid Xbox voice state.');
+  const levels=value.levels as Record<string,number>|undefined;
+  return {connected:value.connected,muted:value.muted,audioBlocked:value.audioBlocked,mutedMembers:[...new Set(value.mutedMembers)],...(value.error?{error:value.error as string}:{}),...(levels&&Object.keys(levels).length?{levels:{...levels}}:{})};
 }
 
 /** A single hidden local renderer owns party media; guides expose only remote controls. */

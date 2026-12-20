@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Party members by name, with pictures and a talking ring.** The party list in the overlay and the Party popover show your gamertag instead of "You" (with "You" underneath), and everyone's profile picture, including people who aren't your friends. A ring around each picture lights up and swells with that person's voice while they talk, like in the Xbox app; yours follows your microphone while you're unmuted.
+- **Select and delete messages.** In an overlay chat, the select button lets you tap messages and delete them. Xbox has no way to delete messages, so they are removed from Nexus K on this computer only; the other person still has them.
+- **Dated message times.** Chat messages show the time for today, then "Yesterday", the weekday for this week, and the date for anything older (with the year once it's a different year). Hover a time for the full date.
+- **Search on the filter row.** The Library and Store search bars sit on the same row as the filters, and no longer show a square box inside them with a dynamic background. The light-mode Sort menu shows one arrow again.
 - Fixed the Library search showing a square box inside it in light mode.
 - **Search sits with the filters.** The Library and Store search bars moved down from the page header into the filter row, in line with the filter pills and menus.
 - **New search bars.** The search bar across the top of every page is gone. **My Library** and the **Store** each have their own search, in the page header beside the title, shaped and colored like the filter pills and Category menu (rounded, with a clear button; Esc clears). Library search filters as you type; Store search runs when you press Enter.

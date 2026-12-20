@@ -99,6 +99,8 @@ export interface XboxVoiceApi {
 
 export interface XboxVoiceState {
   connected:boolean;muted:boolean;audioBlocked:boolean;mutedMembers:string[];error?:string;
+  /** Who is audible right now, 1 (quiet) to 4 (loud), by xuid; "self" is your microphone. */
+  levels?:Record<string,number>;
 }
 export type XboxVoiceCommand =
   | {type:'start';partyId?:string}

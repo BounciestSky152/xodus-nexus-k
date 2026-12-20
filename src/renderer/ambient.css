@@ -416,3 +416,15 @@
   .store-nav .filter-search { min-width: 44px; }
 }
 @media (min-width: 1100px) and (max-width: 1399px) { .store-nav .pill-select > span { display: none; } .store-nav .pill-select { padding-left: 3px; } }
+/* Party speaking ring: a soft accent ring that swells and glows with each person's voice level (1..4). */
+.voice-ring { --voice-level: 0; position: relative; flex: none; display: inline-grid; place-items: center; border-radius: 50%; }
+.voice-ring > i { position: absolute; inset: -4px; border-radius: 50%; pointer-events: none; border: 2px solid var(--accent-strong, #107c10); opacity: 0; transform: scale(.9); transition: opacity .14s ease, transform .14s ease, box-shadow .14s ease; }
+.voice-ring.speaking > i { opacity: calc(.55 + var(--voice-level) * .11); transform: scale(calc(1 + var(--voice-level) * .04)); box-shadow: 0 0 calc(var(--voice-level) * 4px) rgba(var(--accent-rgb, 16, 124, 16), .75), inset 0 0 calc(var(--voice-level) * 2px) rgba(var(--accent-rgb, 16, 124, 16), .5); }
+.party-popover li .voice-ring { margin-right: 4px; }
+@media (prefers-reduced-motion: reduce) { .voice-ring > i { transition: none; } }
+/* Selecting chat messages to delete. */
+.social-messages p.selectable { cursor: pointer; border-radius: 10px; outline: 2px solid transparent; outline-offset: 2px; }
+.social-messages p.selectable:hover span, .social-messages p.selectable:focus-visible span { filter: brightness(1.15); }
+.social-messages p.selectable:focus-visible { outline-color: rgba(var(--accent-rgb, 16, 124, 16), .6); }
+.social-messages p.selected span { box-shadow: 0 0 0 2px var(--accent-strong, #107c10); }
+.social-chat header .chat-delete:not(:disabled) { color: #ff8a8d; }
