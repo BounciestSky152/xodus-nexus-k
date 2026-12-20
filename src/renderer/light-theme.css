@@ -224,3 +224,15 @@
 :root[data-theme="light"] .achievements-dialog > header p { color: #373e46; }
 :root[data-theme="light"] .achievements-filter { color: #31373e; }
 :root[data-theme="light"] .achievements-filter select { border: 1px solid #aeb7bf; background: #f2f3f5; color: #44617e; }
+:root[data-theme="light"] .store-rail-nav button { border-color: rgba(15,23,42,.14); background: rgba(15,23,42,.05); color: #1d2126; }
+:root[data-theme="light"] .store-rail-nav button:hover:not(:disabled) { background: rgba(15,23,42,.1); }
+:root[data-theme="light"] .store-card-skeleton { background: linear-gradient(100deg, rgba(15,23,42,.05) 30%, rgba(15,23,42,.1) 50%, rgba(15,23,42,.05) 70%) 0 0 / 300% 100%; }
+:root[data-theme="light"] .store-rail-error { border-color: #c3c7cb; }
+:root[data-theme="light"] .store-hero-carousel.loading { background: #e9eaed; border-color: rgba(15,23,42,.1); }
+:root[data-theme="light"] .store-detail { border-color: rgba(15,23,42,.12); background: rgba(255,255,255,.97); box-shadow: 0 14px 34px rgba(15,23,42,.14); }
+:root[data-theme="light"] .store-detail-art { background: #e3e5e8; }
+:root[data-theme="light"] .store-detail-publisher, :root[data-theme="light"] .store-detail-support { color: #4f5459; }
+:root[data-theme="light"] .store-detail-support.unsupported { color: #a96819; }
+:root[data-theme="light"] .store-detail-description { color: #2e3134; }
+:root[data-theme="light"] .store-detail-ids { color: #60666b; }
+:root[data-theme="light"] .store-hero-copy .overline { color: rgba(255,255,255,.88); }

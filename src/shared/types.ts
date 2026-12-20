@@ -1,5 +1,6 @@
 export * from './xbox-social.js';
 import type { XboxConversation, XboxFriend, XboxMessage, XboxMessageReceipt, XboxPeoplePage, XboxPlayerProfile, XboxRelationship, XboxRelationshipAction, XboxVoiceApi, XboxVoiceControlApi, XboxVoiceHostApi } from './xbox-social.js';
+import type { StoreCollectionRequest } from './store-collections.js';
 export type Page = 'home' | 'store' | 'library' | 'downloads' | 'settings';
 
 export interface BackendCapabilities {
@@ -401,6 +402,7 @@ export interface LauncherApi {
   logout(): Promise<void>;
   searchCatalog(query: string, cursor?: string): Promise<CatalogSearchResult>;
   getFeaturedCatalog(): Promise<CatalogSearchResult>;
+  getCatalogCollection(request: StoreCollectionRequest): Promise<CatalogSearchResult>;
   getAccountLibrary(kind: AccountLibraryPage['kind'], cursor?: string, refresh?: boolean): Promise<AccountLibraryPage>;
   startInstall(request: InstallRequest): Promise<string>;
   getInstallPlan(productId: string): Promise<InstallPlan>;

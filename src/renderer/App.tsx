@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PartyStatus } from './PartyStatus';
+import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
+import { chartTakesGenre, storeChartLabel, storeCharts, storeGenres, type StoreChart, type StoreCollectionRequest, type StoreGenre } from '../shared/store-collections';
 import {
   ArrowDownToLine, Check, ChevronRight, CircleAlert, CircleUserRound,
   Clock3, Cog, Download, FolderOpen, Gamepad2, Github, HardDrive, Home, Library,
   LoaderCircle, LogIn, MoreHorizontal, PackageCheck, Pause, Play, Plus, RefreshCw, RotateCcw, FlaskConical, ImageIcon, ArrowLeft, TriangleAlert, Rocket, Search, Settings2,
-  Store, Sun, Moon, Palette, Tag, Sparkles, Terminal, Trash2, X, Film, Layers,
+  Store, Sun, Moon, Palette, Tag, Sparkles, Star, Terminal, Trash2, X, Film, Layers,
 } from 'lucide-react';
 import type { AccountLibraryPage, AppSnapshot, CatalogProduct, CatalogSearchResult, DiagnosticLog, Game, GameContentPlan, GameLaunchOptions, Page, Settings } from '../shared/types';
 import { estimateTimeRemaining } from '../shared/utils';
@@ -513,7 +515,7 @@ export function PillSelect<T extends string>({ label, value, options, change, gr
   </select></label>;
 }
 
-export function StoreFilterBar({ products, filters, change, sort, onSortChange, myTier }: { products: CatalogProduct[]; filters: StoreFilters; change: (filters: StoreFilters) => void; sort: StoreSort; onSortChange: (sort: StoreSort) => void; myTier?: GamePassTier }) {
+export function StoreFilterBar({ products, filters, change, sort, onSortChange, myTier, genres: showGenres = true }: { products: CatalogProduct[]; filters: StoreFilters; change: (filters: StoreFilters) => void; sort: StoreSort; onSortChange: (sort: StoreSort) => void; myTier?: GamePassTier; genres?: boolean }) {
   const genres = [...new Set(products.flatMap(product => product.categories))].sort((a, b) => a.localeCompare(b)).slice(0, 40);
   const update = (patch: Partial<StoreFilters>) => change({ ...filters, ...patch });
   const tiers: [StoreFilters['tier'], string][] = [['any', 'Any plan'], ...(myTier ? [['mine', `My plan (${gamePassTierLabels[myTier]})`] as [StoreFilters['tier'], string]] : []), ...gamePassTiers.map(tier => [tier, gamePassTierLabels[tier]] as [StoreFilters['tier'], string])];
@@ -521,7 +523,7 @@ export function StoreFilterBar({ products, filters, change, sort, onSortChange, 
   return <div className="store-filters" data-gamepad-filters>
     <FilterPills label="Show" value={filters.shelf} change={shelf => update({ shelf })} options={storeShelves} />
     <PillSelect label="Game Pass" value={filters.tier === 'mine' && !myTier ? 'any' : filters.tier} options={tiers} change={tier => update({ tier })} />
-    <PillSelect label="Genre" value={genres.includes(filters.genre) ? filters.genre : ''} options={[['', 'All genres'], ...genres.map(genre => [genre, genre] as [string, string])]} change={genre => update({ genre })} />
+    {showGenres ? <PillSelect label="Genre" value={genres.includes(filters.genre) ? filters.genre : ''} options={[['', 'All genres'], ...genres.map(genre => [genre, genre] as [string, string])]} change={genre => update({ genre })} /> : null}
     <PillSelect label="Rating" value={String(filters.rating) as '0' | '3' | '4'} options={[['0', 'Any'], ['3', '3★ and up'], ['4', '4★ and up']]} change={rating => update({ rating: Number(rating) as StoreFilters['rating'] })} />
     <PillSelect label="Sort" value={sort} options={storeSorts} change={onSortChange} />
     {active ? <button type="button" className="store-filters-clear" onClick={() => change(defaultStoreFilters)}>Clear filters</button> : null}
@@ -554,14 +556,15 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
   data: AppSnapshot; toast: (value: Toast) => void; go: (page: Page) => void; initialQuery: string; sort: StoreSort; onSortChange: (sort: StoreSort) => void; onClearSearch?: () => void;
 }) {
   const startPackageInstall = usePackageInstall();
+  const mainRef = useRef<HTMLElement>(null);
   const [catalog, setCatalog] = useState<CatalogSearchResult>();
-  const [featured, setFeatured] = useState<CatalogSearchResult>();
-  const [featuredLoading, setFeaturedLoading] = useState(true);
-  const [featuredError, setFeaturedError] = useState<string>();
+  // Every Store chart is a shelf on the Store home: the list, or the error that kept it from loading.
+  const [shelves, setShelves] = useState<Partial<Record<StoreChart, CatalogSearchResult | string>>>({});
+  const [collection, setCollection] = useState<{ request: StoreCollectionRequest; result?: CatalogSearchResult; error?: string }>();
   const [filters, setFilters] = useState<StoreFilters>(defaultStoreFilters);
   const myTier = data.auth.stored === true ? currentGamePassTier(data.auth.subscription) : undefined;
   const view = (products: CatalogProduct[]) => sortCatalogProducts(filterCatalogProducts(products, filters, myTier), sort);
-  function storeHome() { setCatalog(undefined); setSelected(undefined); onClearSearch?.(); }
+  function storeHome() { setCatalog(undefined); setCollection(undefined); setSelected(undefined); setFilters(defaultStoreFilters); onClearSearch?.(); }
   const [selected, setSelected] = useState<CatalogProduct>();
   const [loadingMore, setLoadingMore] = useState(false);
   const [manualProductId, setManualProductId] = useState('');
@@ -573,18 +576,19 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
     if (initialQuery.trim().length < 2) return;
     let cancelled = false;
     window.launcher.searchCatalog(initialQuery).then((result) => {
-      if (!cancelled) { setCatalog(result); setSelected(undefined); }
+      if (!cancelled) { setCatalog(result); setCollection(undefined); setSelected(undefined); }
     }).catch((error) => { if (!cancelled) toast({ kind: 'error', message: errorMessage(error) }); });
     return () => { cancelled = true; };
   }, [initialQuery]);
   useEffect(() => {
     let cancelled = false;
-    window.launcher.getFeaturedCatalog()
-      .then((result) => { if (!cancelled) setFeatured(result); })
-      .catch((error) => { if (!cancelled) setFeaturedError(errorMessage(error)); })
-      .finally(() => { if (!cancelled) setFeaturedLoading(false); });
+    for (const { id } of storeCharts) window.launcher.getCatalogCollection({ chart: id })
+      .then(result => { if (!cancelled) setShelves(current => ({ ...current, [id]: result })); })
+      .catch(error => { if (!cancelled) setShelves(current => ({ ...current, [id]: errorMessage(error) })); });
     return () => { cancelled = true; };
   }, []);
+  const viewKey = catalog ? `search\u0000${catalog.query}` : collection ? `${collection.request.chart}\u0000${collection.request.genre ?? ''}` : 'home';
+  useEffect(() => { mainRef.current?.closest('.page-scroll')?.scrollTo?.({ top: 0 }); }, [viewKey]);
 
   function installDestination(product: CatalogProduct): string {
     const folder = product.title.normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 80) || product.productId;
@@ -596,12 +600,39 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
     setDestination(installDestination(product));
   }
 
+  async function openCollection(chart: StoreChart, genre?: StoreGenre) {
+    const request: StoreCollectionRequest = genre && chartTakesGenre(chart) ? { chart, genre } : { chart };
+    setCatalog(undefined); onClearSearch?.(); setFilters(defaultStoreFilters);
+    setCollection({ request });
+    try {
+      const result = await window.launcher.getCatalogCollection(request);
+      setCollection(current => current?.request === request ? { request, result } : current);
+    } catch (error) {
+      setCollection(current => current?.request === request ? { request, error: errorMessage(error) } : current);
+    }
+  }
+
   async function loadMore() {
     if (!catalog?.cursor) return;
     setLoadingMore(true);
     try {
       const next = await window.launcher.searchCatalog(catalog.query, catalog.cursor);
       setCatalog({ ...next, products: [...catalog.products, ...next.products] });
+    } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
+    finally { setLoadingMore(false); }
+  }
+
+  async function loadMoreCollection() {
+    const shown = collection;
+    if (!shown?.result?.cursor) return;
+    setLoadingMore(true);
+    try {
+      const next = await window.launcher.getCatalogCollection({ ...shown.request, page: Number(shown.result.cursor) });
+      setCollection(current => {
+        if (current?.request !== shown.request || !current.result) return current;
+        const known = new Set(current.result.products.map(product => product.productId));
+        return { ...current, result: { ...next, products: [...current.result.products, ...next.products.filter(product => !known.has(product.productId))] } };
+      });
     } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
     finally { setLoadingMore(false); }
   }
@@ -648,28 +679,79 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
   const isInstalled = (product: CatalogProduct) => installedIds.has(product.productId) || Boolean(product.installProductId && installedIds.has(product.installProductId));
   const queuedIds = new Set(data.downloads.filter(task => ['running', 'queued', 'paused'].includes(task.status)).map(task => task.productId.toUpperCase()));
   const isQueued = (product: CatalogProduct) => queuedIds.has(product.productId) || Boolean(product.installProductId && queuedIds.has(product.installProductId));
-  const productGrid = (products: CatalogProduct[]) => <div className="catalog-grid" data-gamepad-grid>{products.map((product) => {
+  const productCard = (product: CatalogProduct) => {
     const installed = isInstalled(product);
     return <StoreProductCard key={product.productId} product={product} selected={selected?.productId === product.productId}
       disabled={uwpInstall(product) ? Boolean(busy) || installed : product.installability !== 'supported' || Boolean(busy) || !data.backend.capabilities.streaming || installed || isQueued(product)}
       label={installed ? 'Installed' : isQueued(product) ? 'In Install Queue' : busy === product.productId ? 'Preparing…' : uwpInstall(product) ? 'Install (UWP Mode)…' : 'Install'}
       select={selectProduct} install={install} />;
-  })}</div>;
-  return <main className="page store-page">
+  };
+  const productGrid = (products: CatalogProduct[]) => <div className="catalog-grid" data-gamepad-grid>{products.map(productCard)}</div>;
+  const noMatches = (total: number) => <div className="empty-state compact"><div><Tag /></div><h2>Nothing matches these filters</h2><p>Clear a filter to see all {total} games.</p></div>;
+
+  const trending = shelves.TopTrending;
+  const storeDown = storeCharts.every(({ id }) => typeof shelves[id] === 'string');
+  const home = storeDown ? <div className="catalog-empty"><Store /><h2>The Store lists are temporarily unavailable</h2><p>{String(shelves.TopTrending)} Search still works with live Microsoft Store data.</p></div> : <>
+    {typeof trending === 'object' ? <StoreHero products={trending.products} price={product => <StorePrice product={product} />} open={selectProduct} />
+      : trending === undefined ? <div className="store-hero-carousel loading"><LoaderCircle className="spin" /><span>Loading the Microsoft Store…</span></div> : null}
+    {storeCharts.map(({ id, label }) => {
+      const shelf = shelves[id];
+      const products = typeof shelf === 'object' ? (id === 'TopTrending' ? shelf.products.slice(5) : shelf.products) : [];
+      if (typeof shelf === 'object' && products.length === 0) return null;
+      return <StoreRail key={id} title={label} products={products} card={productCard} loading={shelf === undefined} error={typeof shelf === 'string' ? shelf : undefined} onSeeAll={() => openCollection(id)} />;
+    })}
+    <SectionTitle title="Browse by category" />
+    <StoreGenreTiles open={genre => openCollection('TopTrending', genre)} />
+  </>;
+
+  const request = collection?.request;
+  const collectionTitle = request ? request.genre ? `${genreLabel(request.genre)} · ${storeChartLabel(request.chart)}` : storeChartLabel(request.chart) : '';
+  const list = collection?.result;
+  const collectionView = collection ? <>
+    <SectionTitle title={collectionTitle}><button type="button" className="secondary store-home" onClick={storeHome}><ArrowLeft />Store home</button></SectionTitle>
+    {list ? <>
+      <StoreFilterBar products={list.products} filters={filters} change={setFilters} sort={sort} onSortChange={onSortChange} myTier={myTier} genres={false} />
+      {productGrid(view(list.products))}
+      {list.products.length > 0 && view(list.products).length === 0 ? noMatches(list.products.length) : null}
+      {list.products.length === 0 ? <div className="empty-state compact"><div><Store /></div><h2>No games in this list right now</h2><p>Try another chart or category.</p></div> : null}
+      {list.hasMore ? <div className="load-more"><button className="secondary" disabled={loadingMore} onClick={loadMoreCollection}>{loadingMore ? <LoaderCircle className="spin" /> : <Plus />}Load more games</button></div> : null}
+    </> : collection.error ? <div className="catalog-empty"><Store /><h2>This list is temporarily unavailable</h2><p>{collection.error}</p></div>
+      : <div className="catalog-loading"><LoaderCircle className="spin" /><span>Loading {collectionTitle}…</span></div>}
+  </> : null;
+
+  const searchView = catalog ? <><SectionTitle title={`Results for “${catalog.query}”`}><button type="button" className="secondary store-home" onClick={storeHome}><ArrowLeft />Store home</button></SectionTitle><StoreFilterBar products={catalog.products} filters={filters} change={setFilters} sort={sort} onSortChange={onSortChange} myTier={myTier} />{productGrid(view(catalog.products))}{catalog.products.length > 0 && view(catalog.products).length === 0 ? noMatches(catalog.products.length) : null}{catalog.products.length === 0 ? <div className="empty-state compact"><div><Search /></div><h2>No games found</h2><p>Try a different title or a Microsoft Store Product ID.</p></div> : null}{catalog.hasMore ? <div className="load-more"><button className="secondary" disabled={loadingMore} onClick={loadMore}>{loadingMore ? <LoaderCircle className="spin" /> : <Plus />}Load more results</button></div> : null}</> : null;
+
+  const installDisabled = (product: CatalogProduct) => uwpInstall(product) ? Boolean(busy) || isInstalled(product) : product.installability !== 'supported' || Boolean(busy) || !data.backend.capabilities.streaming || isInstalled(product) || isQueued(product);
+  const art = selected?.heroUrl ?? selected?.posterUrl;
+  const detail = selected ? <aside className="store-detail" aria-label={`${selected.title} details`}>
+    <div className="store-detail-art">{art ? <img src={art} alt="" /> : <Gamepad2 />}<button type="button" className="store-detail-close" aria-label="Close details" onClick={() => setSelected(undefined)}><X /></button></div>
+    <div className="store-detail-body">
+      <span className="overline">{selected.categories.slice(0, 2).join(' · ') || 'Game'}</span>
+      <h2>{selected.title}</h2>
+      <small className="store-detail-publisher">{selected.publisher ?? 'Publisher unavailable'}{selected.averageRating ? <><span aria-hidden="true">·</span><Star />{selected.averageRating.toFixed(1)}</> : null}</small>
+      <div className="store-detail-price"><StorePrice product={selected} /><span className={`store-detail-support ${selected.installability}`}>{selected.installability === 'supported' ? 'PC MSIXVC verified' : selected.installability === 'unknown' ? 'Not checked' : 'Unsupported'}</span></div>
+      <div className="catalog-install-box"><p className={selected.installability === 'supported' ? 'supported' : 'unsupported'}>{selected.supportNote}</p>{uwpInstall(selected) ? <p className="uwp-install-note"><FlaskConical />Experimental UWP Mode: if your account owns this game, Install downloads its UWP package from the Microsoft Store and runs it with wine-pogue. Encrypted packages can't be used. Untested; online play could get the account banned.</p> : null}{uwpPhase && busy === selected.productId ? <p className="uwp-install-note" role="status"><LoaderCircle className="spin" />{uwpPhase}</p> : null}<label>Install location<div className="input-action"><input value={destination} onChange={(event) => setDestination(event.target.value)} /><button type="button" onClick={chooseDestination} title="Choose folder"><FolderOpen /></button></div></label><div className="button-row"><button className="primary" disabled={installDisabled(selected)} onClick={() => install(selected, destination)}>{busy === selected.productId ? <LoaderCircle className="spin" /> : isInstalled(selected) ? <Check /> : <ArrowDownToLine />}{isInstalled(selected) ? 'Installed' : isQueued(selected) ? 'In Install Queue' : uwpInstall(selected) ? 'Install with UWP Mode…' : 'Install with Xodus'}</button>{selected.storeUrl ? <button className="secondary" onClick={() => window.open(selected.storeUrl, '_blank')}>Store page</button> : null}</div></div>
+      {selected.description ? <p className="store-detail-description">{selected.description}</p> : null}
+      <small className="store-detail-ids">Store ID {selected.productId}{selected.installProductId ? ` · Package ID ${selected.installProductId}` : ''}</small>
+    </div>
+  </aside> : null;
+
+  const section = catalog ? 'search' : request?.chart ?? 'home';
+  return <main className="page store-page" ref={mainRef}>
     <header className="page-header"><div><h1>Store</h1></div><span className="catalog-source"><StatusDot />Microsoft Store</span></header>
-    {!catalog ? <section className="featured-catalog">{featuredLoading ? <div className="catalog-loading"><LoaderCircle className="spin" /><span>Loading live Store collection…</span></div> : featured?.products.length ? <>
-      <div className="featured-rail">{featured.products.slice(0, 5).map((product, index) => <button className={`featured-tile ${index === 0 ? 'spotlight-tile' : ''}`} key={product.productId} onClick={() => selectProduct(product)}>{product.heroUrl || product.posterUrl ? <img src={product.heroUrl ?? product.posterUrl} alt="" /> : <div className="featured-tile-placeholder"><Gamepad2 /></div>}<span className="featured-tile-copy">{index === 0 ? <span className="overline"><Sparkles />Spotlight</span> : null}<GameTitle title={product.title} /><small>{product.publisher ?? 'Microsoft Store'}</small><span className="price-row"><StorePrice product={product} />{index === 0 ? <span className="store-cta">View game</span> : null}</span></span></button>)}</div>
-      <SectionTitle title="Trending PC games" /><StoreFilterBar products={featured.products.slice(5)} filters={filters} change={setFilters} sort={sort} onSortChange={onSortChange} myTier={myTier} />{productGrid(view(featured.products.slice(5)))}{view(featured.products.slice(5)).length === 0 ? <div className="empty-state compact"><div><Tag /></div><h2>Nothing matches these filters</h2><p>Clear a filter or search the Store.</p></div> : null}</> : <div className="catalog-empty"><Store /><h2>Featured games are temporarily unavailable</h2><p>{featuredError ?? 'Search still works with live Microsoft Store data.'}</p></div>}</section> : null}
-
-    {selected ? <section className={`catalog-selection ${selected.heroUrl ? 'has-art' : ''}`} style={selected.heroUrl ? { '--catalog-hero': `url(${selected.heroUrl})` } as React.CSSProperties : undefined}>
-      <div className="catalog-selection-copy"><span className="overline">SELECTED PRODUCT</span><h2>{selected.title}</h2><div className="catalog-badges">{selected.purchasePrice ? <span>{selected.purchasePrice}</span> : null}{passName(selected) ? <span className="pass">Available with {passName(selected)}</span> : null}<span className={selected.installability}>{selected.installability === 'supported' ? 'PC MSIXVC verified' : selected.installability}</span></div><p>{selected.description}</p><small>{selected.publisher ?? 'Publisher unavailable'} · Store ID {selected.productId}{selected.installProductId ? ` · Package ID ${selected.installProductId}` : ''}</small></div>
-      <div className="catalog-install-box"><p className={selected.installability === 'supported' ? 'supported' : 'unsupported'}>{selected.supportNote}</p>{uwpInstall(selected) ? <p className="uwp-install-note"><FlaskConical />Experimental UWP Mode: if your account owns this game, Install downloads its UWP package from the Microsoft Store and runs it with wine-pogue. Encrypted packages can't be used. Untested; online play could get the account banned.</p> : null}{uwpPhase && busy === selected.productId ? <p className="uwp-install-note" role="status"><LoaderCircle className="spin" />{uwpPhase}</p> : null}<label>Install location<div className="input-action"><input value={destination} onChange={(event) => setDestination(event.target.value)} /><button type="button" onClick={chooseDestination} title="Choose folder"><FolderOpen /></button></div></label><div className="button-row"><button className="primary" disabled={uwpInstall(selected) ? Boolean(busy) || isInstalled(selected) : selected.installability !== 'supported' || Boolean(busy) || !data.backend.capabilities.streaming || isInstalled(selected) || isQueued(selected)} onClick={() => install(selected, destination)}>{busy === selected.productId ? <LoaderCircle className="spin" /> : isInstalled(selected) ? <Check /> : <ArrowDownToLine />}{isInstalled(selected) ? 'Installed' : isQueued(selected) ? 'In Install Queue' : uwpInstall(selected) ? 'Install with UWP Mode…' : 'Install with Xodus'}</button>{selected.storeUrl ? <button className="secondary" onClick={() => window.open(selected.storeUrl, '_blank')}>Store page</button> : null}</div></div>
-    </section> : null}
-
-    {catalog ? <><SectionTitle title={`Results for “${catalog.query}”`}><button type="button" className="secondary store-home" onClick={storeHome}><ArrowLeft />Store home</button></SectionTitle><StoreFilterBar products={catalog.products} filters={filters} change={setFilters} sort={sort} onSortChange={onSortChange} myTier={myTier} />{productGrid(view(catalog.products))}{catalog.products.length > 0 && view(catalog.products).length === 0 ? <div className="empty-state compact"><div><Tag /></div><h2>Nothing matches these filters</h2><p>Clear a filter to see all {catalog.products.length} results.</p></div> : null}{catalog.products.length === 0 ? <div className="empty-state compact"><div><Search /></div><h2>No games found</h2><p>Try a different title or a Microsoft Store Product ID.</p></div> : null}{catalog.hasMore ? <div className="load-more"><button className="secondary" disabled={loadingMore} onClick={loadMore}>{loadingMore ? <LoaderCircle className="spin" /> : <Plus />}Load more results</button></div> : null}</> : null}
-
-    <SectionTitle title="Install by Product ID" />
-    <form className="manual-install" onSubmit={manualInstall}><label>Product ID<input value={manualProductId} onChange={(event) => setManualProductId(event.target.value)} placeholder="For example: 9N4PT8HGCDHQ" required /></label><label>Queue name <em>Optional</em><input value={manualTitle} onChange={(event) => setManualTitle(event.target.value)} /></label><label>Install location<div className="input-action"><input value={destination} onChange={(event) => setDestination(event.target.value)} required /><button type="button" onClick={chooseDestination}><FolderOpen /></button></div></label><button className="secondary" disabled={Boolean(busy) || !data.backend.capabilities.streaming}>{busy === 'manual' ? <LoaderCircle className="spin" /> : <Terminal />}Install unlisted ID</button></form>
+    <nav className="store-nav" aria-label="Store lists">
+      <FilterPills label="Store lists" value={section} options={[['home', 'Home'], ...storeCharts.map(({ id, label }) => [id, label] as [string, string])]} change={value => value === 'home' ? storeHome() : openCollection(value as StoreChart, request?.genre)} />
+      <PillSelect label="Category" value={request?.genre ?? ''} options={[['', 'All categories'], ...storeGenres.map(genre => [genre, genreLabel(genre)] as [string, string])]}
+        change={genre => { if (genre) openCollection(request && chartTakesGenre(request.chart) ? request.chart : 'TopTrending', genre as StoreGenre); else if (request) openCollection(request.chart); }} />
+    </nav>
+    <div className={`store-layout ${selected ? 'has-detail' : ''}`}>
+      <div className="store-main">
+        {catalog ? searchView : collection ? collectionView : home}
+        <SectionTitle title="Install by Product ID" />
+        <form className="manual-install" onSubmit={manualInstall}><label>Product ID<input value={manualProductId} onChange={(event) => setManualProductId(event.target.value)} placeholder="For example: 9N4PT8HGCDHQ" required /></label><label>Queue name <em>Optional</em><input value={manualTitle} onChange={(event) => setManualTitle(event.target.value)} /></label><label>Install location<div className="input-action"><input value={destination} onChange={(event) => setDestination(event.target.value)} required /><button type="button" onClick={chooseDestination}><FolderOpen /></button></div></label><button className="secondary" disabled={Boolean(busy) || !data.backend.capabilities.streaming}>{busy === 'manual' ? <LoaderCircle className="spin" /> : <Terminal />}Install unlisted ID</button></form>
+      </div>
+      {detail}
+    </div>
   </main>;
 }
 

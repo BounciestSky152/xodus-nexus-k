@@ -155,7 +155,7 @@ describe('CatalogService', () => {
       });
     }) as typeof fetch;
     const result = await new CatalogService(fetcher).featured('CZ');
-    expect(result.query).toBe('Trending games');
+    expect(result.query).toBe('Trending');
     expect(result.market).toBe('CZ');
     expect(result.hasMore).toBe(false);
     expect(urls[0]).toContain('GetComputedProductsList');

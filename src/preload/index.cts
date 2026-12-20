@@ -33,6 +33,7 @@ const api: LauncherApi = {
   logout: () => ipcRenderer.invoke('logout'),
   searchCatalog: (query: string, cursor?: string) => ipcRenderer.invoke('catalog-search', query, cursor),
   getFeaturedCatalog: () => ipcRenderer.invoke('catalog-featured'),
+  getCatalogCollection: (request: unknown) => ipcRenderer.invoke('catalog-collection', request),
   getAccountLibrary: (kind, cursor, refresh) => ipcRenderer.invoke('account-library', kind, cursor, refresh),
   startInstall: (request: InstallRequest) => ipcRenderer.invoke('start-install', request),
   getInstallPlan: (productId: string) => ipcRenderer.invoke('install-plan', productId),

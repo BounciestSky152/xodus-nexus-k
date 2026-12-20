@@ -1,5 +1,6 @@
 import type { CatalogProduct, CatalogSearchResult, GamePassTier, GameStoreDetails } from '../shared/types.js';
 import { lowestGamePassTier } from '../shared/subscription.js';
+import { chartTakesGenre, isStoreChart, isStoreGenre, storeChartLabel, type StoreCollectionRequest } from '../shared/store-collections.js';
 
 type Fetcher = typeof fetch;
 
@@ -57,6 +58,7 @@ interface BundleReference {
 const IMAGE_HOSTS = new Set(['store-images.s-microsoft.com', 'store-images.microsoft.com']);
 const STORE_HOSTS = new Set(['www.xbox.com', 'xbox.com', 'apps.microsoft.com']);
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const COLLECTION_PAGE_SIZE = 24;
 // Box art is square and carries the game's title branding, matching the
 // square library tiles; promotional square art is the textless fallback.
 const POSTER_PURPOSES = ['BoxArt', 'TitledPoster', 'Poster', 'FeaturePromotionalSquareArt'];
@@ -465,20 +467,32 @@ export class CatalogService {
     return structuredClone(value);
   }
 
-  async featured(rawMarket: string): Promise<CatalogSearchResult> {
+  featured(rawMarket: string): Promise<CatalogSearchResult> {
+    return this.collection({ chart: 'TopTrending' }, rawMarket);
+  }
+
+  /** One page of a Store chart, optionally narrowed to one game category. */
+  async collection(request: StoreCollectionRequest, rawMarket: string): Promise<CatalogSearchResult> {
+    if (!request || !isStoreChart(request.chart)) throw new Error('Unknown Store chart.');
+    if (request.genre !== undefined && (!isStoreGenre(request.genre) || !chartTakesGenre(request.chart))) throw new Error('Unknown Store category.');
+    const page = request.page ?? 1;
+    if (!Number.isInteger(page) || page < 1 || page > 20) throw new Error('The Store page number is invalid.');
     const market = normalizeMarket(rawMarket);
-    const cacheKey = `${market}\u0000featured`;
+    const cacheKey = `${market}\u0000collection\u0000${request.chart}\u0000${request.genre ?? ''}\u0000${page}`;
     const cached = this.cache.get(cacheKey);
     if (cached && cached.expires > Date.now()) return structuredClone(cached.value);
     const url = new URL('https://apps.microsoft.com/api/Reco/GetComputedProductsList');
     for (const [key, value] of Object.entries({
-      listName: 'TopTrending', pgNo: '1', noItems: '12', filteredCategories: 'AllProducts',
+      listName: request.chart, pgNo: String(page), noItems: String(COLLECTION_PAGE_SIZE), filteredCategories: request.genre ?? 'AllProducts',
       mediaType: 'Games', gl: market, hl: 'en-us', exp: '0',
     })) url.searchParams.set(key, value);
     const response = await this.fetcher(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) });
-    if (!response.ok) throw new Error(`Microsoft Store featured collection returned HTTP ${response.status}.`);
-    const search = await response.json() as StoreSearchResponse & { title?: unknown };
-    const value = await this.result(search, string(search.title) ?? 'Trending games', market, false);
+    if (!response.ok) throw new Error(`Microsoft Store ${storeChartLabel(request.chart).toLowerCase()} list returned HTTP ${response.status}.`);
+    const list = await response.json() as StoreSearchResponse & { nextPageNumber?: unknown };
+    const value = await this.result(list, request.genre ? `${storeChartLabel(request.chart)} · ${request.genre}` : storeChartLabel(request.chart), market, false);
+    // Unknown lists fall back to a tiny default list, so trust paging only from the list's own answer.
+    const next = typeof list.nextPageNumber === 'number' && list.nextPageNumber > page && list.nextPageNumber <= 20 ? list.nextPageNumber : undefined;
+    if (list.hasMorePages === true && next && value.products.length > 0) { value.hasMore = true; value.cursor = String(next); }
     this.cache.set(cacheKey, { expires: Date.now() + CACHE_TTL_MS, value });
     return structuredClone(value);
   }
