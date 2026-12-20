@@ -1,5 +1,5 @@
 export * from './xbox-social.js';
-import type { XboxConversation, XboxFriend, XboxMessage, XboxMessageReceipt, XboxPeoplePage, XboxPlayerProfile, XboxVoiceApi, XboxVoiceControlApi, XboxVoiceHostApi } from './xbox-social.js';
+import type { XboxConversation, XboxFriend, XboxMessage, XboxMessageReceipt, XboxPeoplePage, XboxPlayerProfile, XboxRelationship, XboxRelationshipAction, XboxVoiceApi, XboxVoiceControlApi, XboxVoiceHostApi } from './xbox-social.js';
 export type Page = 'home' | 'store' | 'library' | 'downloads' | 'settings';
 
 export interface BackendCapabilities {
@@ -480,6 +480,9 @@ export interface LauncherApi {
   getXboxPlayerProfile(xuid: string): Promise<XboxPlayerProfile>;
   /** Xbox players matching a gamertag, friends or not. */
   searchXboxPeople(query: string): Promise<XboxPeoplePage>;
+  getXboxRelationship(xuid: string): Promise<XboxRelationship>;
+  /** Friend requests and other relationship changes; Xbox enforces who may do what. */
+  changeXboxRelationship(account: string, xuid: string, action: XboxRelationshipAction): Promise<void>;
   /** The account Xbox social requests are bound to, or undefined when social is unavailable. */
   getXboxSocialAccount(): Promise<string | undefined>;
 }

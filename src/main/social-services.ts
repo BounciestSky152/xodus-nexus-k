@@ -4,7 +4,7 @@ import { BrowserWindow, dialog, ipcMain, nativeImage, net } from 'electron';
 import { Soundboard } from './soundboard.js';
 import { DismissedInvites } from './dismissed-invites.js';
 import { downloadPhoto, photoMime, preparePhoto, type OutgoingPhoto } from './xbox-photos.js';
-import type { XboxInvite } from '../shared/types.js';
+import type { XboxInvite, XboxRelationshipAction } from '../shared/types.js';
 import { XboxSocial } from './xbox-native-social.js';
 import { resetSocialTransport } from './xbox-social-transport.js';
 import { XboxParty } from './xbox-party.js';
@@ -205,6 +205,8 @@ export class SocialServices {
     });
     handle('xbox-soundboard-remove', (event, id: string) => { this.surface(event); if (typeof id !== 'string') throw Error('Choose a sound.'); return this.soundboard?.remove(id); });
     handle('xbox-people-search', (event, query: string) => { this.surface(event); return this.social.people('search', query); });
+    handle('xbox-people-relationship', (event, xuid: string) => { this.surface(event); return this.social.relationship(xuid); });
+    handle('xbox-people-action', (event, account: string, xuid: string, action: XboxRelationshipAction) => { this.surface(event); return this.social.changeRelationship(account, xuid, action); });
     handle('xbox-player-profile', (event, xuid: string) => { this.surface(event); return this.social.profile(xuid); });
     handle('xbox-party-state', event => { if (!this.voice.owns(event)) this.surface(event); return this.party.current; });
     handle('xbox-party-start', (event, offer: string, partyId?: string) => { this.media(event); return this.party.start(offer, partyId); });

@@ -40,6 +40,7 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [adding, setAdding] = useState(false);
   const [chat, setChat] = useState<{ xuid: string; name: string; avatar?: string | null }>();
   const [party, setParty] = useState<XboxPartyState>({ phase: 'idle', members: [] });
   const [voice, setVoice] = useState<XboxVoiceState>({ connected: false, muted: true, audioBlocked: false, mutedMembers: [] });
@@ -111,7 +112,7 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
 
   return <section className="overlay-card overlay-social">
     <nav className="social-tabs" role="tablist">
-      <button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'active' : ''} onClick={() => { setTab('friends'); setChat(undefined); }}><Users />Friends{online ? <b>{online}</b> : null}</button>
+      <button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'active' : ''} onClick={() => { setTab('friends'); setChat(undefined); setAdding(false); }}><Users />Friends{online ? <b>{online}</b> : null}</button>
       <button role="tab" aria-selected={tab === 'messages'} className={tab === 'messages' ? 'active' : ''} onClick={() => { setTab('messages'); setChat(undefined); }}><MessageSquare />Messages{unread ? <b className="alert">{unread}</b> : null}</button>
       <button role="tab" aria-selected={tab === 'party'} className={tab === 'party' ? 'active' : ''} onClick={() => { setTab('party'); setChat(undefined); void load(); }}><Headphones />Party{partyActive ? <b>{party.members.length || '…'}</b> : invites.length ? <b className="alert">{invites.length}</b> : null}</button>
       <button className="social-refresh" title="Refresh" aria-label="Refresh" disabled={loading} onClick={() => void load(true)}>{loading ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
@@ -125,8 +126,12 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
         <DismissInvite invite={invites[0]} fail={setError} />
       </div> : null}
       {chat ? <Conversation account={account!} peer={chat} back={() => setChat(undefined)} /> : null}
-      {!chat && tab === 'friends' ? <>
-        <label className="social-search"><Search /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Find a friend" aria-label="Find a friend" /></label>
+      {!chat && tab === 'friends' && adding ? <AddFriendPicker account={account} friends={friends} back={() => setAdding(false)} /> : null}
+      {!chat && tab === 'friends' && !adding ? <>
+        <div className="social-search-row">
+          <label className="social-search"><Search /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Find a friend" aria-label="Find a friend" /></label>
+          <button className="social-add-friend" onClick={() => setAdding(true)} title="Search any gamertag and send a friend request"><UserPlus />Add friend</button>
+        </div>
         {sorted.length ? <Paged key={query} className="social-list" label="friends" items={sorted} keyOf={friend => friend.xuid} render={friend => <div className="social-row">
           <button className="social-person" onClick={() => setChat({ xuid: friend.xuid, name: friend.gamertag, avatar: friend.avatarUrl })}>
             <span className="social-avatar-wrap"><Avatar src={friend.avatarUrl} name={friend.gamertag} /><i className={friend.online ? 'online' : ''} /></span>
@@ -277,6 +282,62 @@ export function PartyMenu({ connected, leader, open, others, busy, invite, kick,
       <button role="menuitemcheckbox" aria-checked={open} disabled={busy} onClick={toggle}>
         {open ? <UserCheck /> : <Lock />}<span>{open ? 'Friends can join' : 'Invite only'}<small>{open ? 'Select to make it invite only' : 'Select to let friends of members join'}</small></span></button>
     </> : null}
+  </div>;
+}
+
+type FriendRequest = 'busy' | 'sent' | 'accepted' | 'friend' | 'failed';
+/** Search all of Xbox by gamertag and send friend requests (or accept one they already sent you). */
+export function AddFriendPicker({ account, friends, back }: { account?: string; friends: XboxFriend[]; back: () => void }) {
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<XboxPerson[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [status, setStatus] = useState<Record<string, FriendRequest>>({});
+  const [error, setError] = useState('');
+  const term = query.trim();
+  useEffect(() => {
+    setFound([]); setSearching(false);
+    if (term.length < 2) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      setSearching(true); setError('');
+      void window.launcher.searchXboxPeople(term).then(page => { if (current) setFound(page.items); }, value => { if (current) setError(reason(value)); })
+        .finally(() => { if (current) setSearching(false); });
+    }, 450);
+    return () => { current = false; clearTimeout(timer); };
+  }, [term]);
+  const mark = (xuid: string, state: FriendRequest) => setStatus(current => ({ ...current, [xuid]: state }));
+  async function add(person: XboxPerson) {
+    if (!account) return;
+    mark(person.xuid, 'busy'); setError('');
+    try {
+      // Read the relationship first: a request they already sent you is accepted instead.
+      const relation = await window.launcher.getXboxRelationship(person.xuid);
+      if (relation.isFriend) return mark(person.xuid, 'friend');
+      if (relation.blocked) throw Error(`You have blocked ${person.gamertag}. Unblock them on Xbox before adding them.`);
+      if (relation.requestState === 'outgoing') return mark(person.xuid, 'sent');
+      if (relation.requestState === 'incoming') { await window.launcher.changeXboxRelationship(account, person.xuid, 'accept-request'); return mark(person.xuid, 'accepted'); }
+      await window.launcher.changeXboxRelationship(account, person.xuid, 'send-request');
+      mark(person.xuid, 'sent');
+    } catch (value) { mark(person.xuid, 'failed'); setError(reason(value)); }
+  }
+  const friendIds = new Set(friends.map(friend => friend.xuid));
+  return <div className="social-invite">
+    <header><button className="social-icon" onClick={back} aria-label="Back to friends"><ArrowLeft /></button><strong>Add a friend</strong></header>
+    <label className="social-search"><Search /><input autoFocus value={query} onChange={event => setQuery(event.target.value)} placeholder="Search any gamertag" aria-label="Search any gamertag"
+      onKeyDown={event => { if (event.key === 'Escape' && query) { event.stopPropagation(); setQuery(''); } }} /></label>
+    {found.length ? <Paged key={term} className="social-list" label="players" items={found} keyOf={person => person.xuid} render={person => {
+      const state = friendIds.has(person.xuid) ? 'friend' : status[person.xuid];
+      return <div className="social-row">
+        <span className="social-person static"><Avatar src={person.avatarUrl} name={person.gamertag} />
+          <span className="social-name"><strong>{person.gamertag}</strong><small>{state === 'friend' ? 'Already your friend' : person.presence || (person.online ? 'Online' : 'Offline')}</small></span></span>
+        <button className={`party-ask ${state === 'sent' || state === 'accepted' || state === 'friend' ? '' : 'party-join'}`} disabled={!account || state === 'busy' || state === 'sent' || state === 'accepted' || state === 'friend'} onClick={() => void add(person)}>
+          {state === 'busy' ? <LoaderCircle className="spin" /> : state === 'sent' || state === 'accepted' || state === 'friend' ? <UserCheck /> : <UserPlus />}
+          {state === 'sent' ? 'Request sent' : state === 'accepted' ? 'Friends now' : state === 'friend' ? 'Friend' : state === 'failed' ? 'Try again' : 'Add friend'}</button>
+      </div>;
+    }} /> : null}
+    {searching ? <p className="social-note"><LoaderCircle className="spin" /> Searching Xbox for “{term}”…</p>
+      : !found.length ? <p className="social-note">{term.length >= 2 ? 'No players match that gamertag.' : 'Type a gamertag (at least two characters) to search all of Xbox.'}</p> : null}
+    {error ? <p className="social-error">{error}</p> : null}
   </div>;
 }
 

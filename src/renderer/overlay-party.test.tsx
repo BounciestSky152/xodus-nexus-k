@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { XboxFriend, XboxInvite, XboxPartyState, XboxVoiceState } from '../shared/types';
-import { currentInvites, InvitePicker, inviteRows, KickPicker, PartyMenu, PartyPanel, photoBox, SoundboardPanel } from './OverlaySocial';
+import { AddFriendPicker, currentInvites, InvitePicker, inviteRows, KickPicker, PartyMenu, PartyPanel, photoBox, SoundboardPanel } from './OverlaySocial';
 
 const friend = (xuid: string, gamertag: string, patch: Partial<XboxFriend> = {}) => ({ xuid, gamertag, online: false, favorite: false, inParty: false, presence: '', ...patch }) as XboxFriend;
 const friends = [friend('11', 'Online Pal', { online: true }), friend('12', 'Offline Pal'), friend('13', 'Party Pal', { online: true, inParty: true })];
@@ -104,4 +104,11 @@ it('hides expired invites', () => {
   const expired = { ...invite, id: 'invite-old', expiresAt: Date.now() - 1000 };
   expect(currentInvites([invite, expired], { phase: 'idle', members: [] })).toEqual([invite]);
   expect(currentInvites([invite], { phase: 'idle', members: [] }, invite.expiresAt + 1)).toEqual([]);
+});
+
+it('searches all of Xbox to add a friend', () => {
+  const html = renderToStaticMarkup(<AddFriendPicker account="account" friends={friends} back={() => {}} />);
+  expect(html).toContain('<strong>Add a friend</strong>');
+  expect(html).toContain('placeholder="Search any gamertag"');
+  expect(html).toContain('Type a gamertag');
 });
