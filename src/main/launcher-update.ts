@@ -22,7 +22,7 @@ function assetUrl(url: string, tag: string, name: string): boolean {
   return url === `https://github.com/${REPO}/releases/download/${tag}/${name}`;
 }
 export function launcherCandidate(releases: Release[], current: string): LauncherCandidate | undefined {
-  const stable = releases.filter(r => !r.draft && !r.prerelease && /^v\d+\.\d+\.\d+$/.test(r.tag_name));
+  const stable = releases.filter(r => !r.draft && !r.prerelease && /^v\d+\.\d+\.\d+(?:\.\d+)?$/.test(r.tag_name));
   stable.sort((a, b) => isNewerVersion(a.tag_name, b.tag_name) ? -1 : isNewerVersion(b.tag_name, a.tag_name) ? 1 : 0);
   for (const r of stable) {
     if (!isNewerVersion(r.tag_name, current)) continue;
@@ -73,7 +73,7 @@ export class LauncherUpdater {
     this.state.canInstall = this.enabled && process.platform === 'linux';
     try {
       const j = JSON.parse(await fs.readFile(this.journalFile, 'utf8')) as Journal;
-      if (j.previous && /^versions\/\d+\.\d+\.\d+$/.test(j.previous) && (await fs.lstat(path.join(this.installRoot, j.previous))).isDirectory()) {
+      if (j.previous && /^versions\/\d+\.\d+\.\d+(?:\.\d+)?$/.test(j.previous) && (await fs.lstat(path.join(this.installRoot, j.previous))).isDirectory()) {
         this.journal = j; this.state.canRollback = true;
       }
     } catch { /* No previous in-app update. */ }

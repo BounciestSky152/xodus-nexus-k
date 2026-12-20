@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { AppSnapshot, AuthStatus, DownloadTask, Game, GameLaunchOptions, GameOperation, GameUpdate, InstallRequest, Settings, GameAchievements, NexusToast } from '../shared/types.js';
 import type { StoreCollectionRequest } from '../shared/store-collections.js';
-import { downloadFailure, safeProductId } from '../shared/utils.js';
+import { downloadFailure, releaseVersion, safeProductId } from '../shared/utils.js';
 import { downloadLimitArgs, downloadLimitKiB } from '../shared/download-bandwidth.js';
 import { DownloadBandwidthControls, isBandwidthOnlyPatch } from './download-bandwidth.js';
 import { demoAccountLibrary, demoAccountProducts, demoDownloads, demoGames, demoLaunchOptions, demoLocales, demoSnapshot, type DemoArtwork } from '../shared/demo-data.js';
@@ -269,7 +269,7 @@ function receiveLaunchRequest(id?: string): void {
 }
 
 function snapshot(): AppSnapshot {
-  if (demoMode) return demoSnapshot({ launcher: app.getVersion(), backend: backendLock.version,
+  if (demoMode) return demoSnapshot({ launcher: releaseVersion(app.getVersion()), backend: backendLock.version,
     backendCommit: backendLock.commit, backendCompatibility: backendLock.compatibility }, demoArtwork);
   return {
     backend: backend.current,
@@ -1858,7 +1858,7 @@ app.whenReady().then(async () => {
   if (startupError) { dialog.showErrorBox('Invalid Nexus shortcut', startupError.message); app.quit(); return; }
   if (!demoMode) {
     backendDiagnostics = new BackendDiagnostics(app.getPath('userData'), () => ({
-      launcher: app.getVersion(), backend: backend?.current.version, source: backend?.current.source,
+      launcher: releaseVersion(app.getVersion()), backend: backend?.current.version, source: backend?.current.source,
     }));
     setBackendDiagnostics(backendDiagnostics);
     // Before any backend command runs: Xodus processes reach the keyring through one connection.
@@ -1989,7 +1989,7 @@ app.whenReady().then(async () => {
       const game = store.games.find(entry => entry.id === operation.gameId);
       return game ? { title: game.title, titleId: await installedTitleId(game.path).catch(() => undefined) } : undefined;
     } });
-  launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
+  launcherUpdater = new LauncherUpdater(releaseVersion(app.getVersion()), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
   await launcherUpdater.initialize();
   const dataHome = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)
     ? process.env.XDG_DATA_HOME : path.join(os.homedir(), '.local', 'share');

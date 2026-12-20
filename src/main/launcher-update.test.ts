@@ -49,6 +49,8 @@ describe('.sh launcher updater', () => {
   it('ignores backend/runtime tags, prereleases, AppImage-only and foreign assets', () => {
     expect(launcherCandidate([{ ...release('9.0.0'), tag_name: 'backend-v9.0.0' }, { ...release('8.0.0'), prerelease: true }, release('0.2.3'), release('0.2.4')], '0.2.2')?.version).toBe('0.2.4');
     expect(launcherCandidate([release()], '0.2.3')).toBeUndefined();
+    expect(launcherCandidate([release('0.0.49.1'), release('0.0.48')], '0.0.49')?.version).toBe('0.0.49.1');
+    expect(launcherCandidate([release('0.0.49.1')], '0.0.49.1')).toBeUndefined();
     const unsafe = release(); unsafe.assets[0].browser_download_url = 'https://evil.example/update';
     expect(launcherCandidate([unsafe], '0.2.2')).toBeUndefined();
     const appImageOnly = release(); appImageOnly.assets = appImageOnly.assets.map(a => ({ ...a, name: a.name.replace('.sh', '.AppImage') }));

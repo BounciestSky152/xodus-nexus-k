@@ -6,8 +6,10 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { version } = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
-if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error(`Unexpected version ${version}`);
+const { version: packageVersion } = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
+// package.json holds semver, so release 0.0.49.1 is stored there as "0.0.49-1".
+const version = packageVersion.replace(/^(\d+\.\d+\.\d+)-(\d+)$/, '$1.$2');
+if (!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(version)) throw Error(`Unexpected version ${packageVersion}`);
 const release = path.join(root, 'release');
 await fs.access(path.join(release, 'linux-unpacked', 'xodus-nexus'));
 const name = `Xodus-Nexus-K-${version}-x86_64.sh`;

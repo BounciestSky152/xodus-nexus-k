@@ -4,6 +4,12 @@ import { transferFailure } from './transfer-failure.js';
 
 const COMMAND_LINE = /^[ \t]{2}([a-z][a-z0-9-]+)[ \t]{2,}/gm;
 
+/** package.json must hold semver, so a four-part release such as 0.0.49.1 is
+ * stored there as "0.0.49-1". Tags, installers and the app show 0.0.49.1. */
+export function releaseVersion(version: string): string {
+  return version.trim().replace(/^(\d+\.\d+\.\d+)-(\d+)$/, '$1.$2');
+}
+
 // Loose semver comparison ("v1.2.3-rc" style tags included): true when the
 // candidate version is strictly newer than the current one.
 export function isNewerVersion(candidate: string | undefined, current: string): boolean {

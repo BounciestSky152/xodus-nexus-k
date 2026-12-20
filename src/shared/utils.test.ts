@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { downloadFailure, estimateTimeRemaining, isNewerVersion, parseBackendHelp, progressBytesFromLine, progressFromLine, safeProductId, stripAnsi } from './utils.js';
+import { downloadFailure, estimateTimeRemaining, isNewerVersion, releaseVersion, parseBackendHelp, progressBytesFromLine, progressFromLine, safeProductId, stripAnsi } from './utils.js';
 
 describe('parseBackendHelp', () => {
   it('negotiates the dedicated sign-in UI only when advertised', () => {
@@ -28,6 +28,11 @@ describe('progress parser', () => {
 describe('version comparison', () => {
   it('detects newer published releases only', () => {
     expect(isNewerVersion('v0.5.25', '0.5.24')).toBe(true);
+    expect(isNewerVersion('v0.0.49.1', '0.0.49')).toBe(true);
+    expect(isNewerVersion('v0.0.50', '0.0.49.1')).toBe(true);
+    expect(isNewerVersion('v0.0.49.1', '0.0.49.1')).toBe(false);
+    expect(releaseVersion('0.0.49-1')).toBe('0.0.49.1');
+    expect(releaseVersion('0.0.49')).toBe('0.0.49');
     expect(isNewerVersion('0.6.0', '0.5.24')).toBe(true);
     expect(isNewerVersion('1.0.0-rc.1', '0.5.24')).toBe(true);
     expect(isNewerVersion('v0.5.24', '0.5.24')).toBe(false);
