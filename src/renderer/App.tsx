@@ -114,13 +114,29 @@ function useBackground(): BackgroundPreference {
   return background;
 }
 
+/** Whether a video background should be heard: its sound is on, the window is showing and no game is running. */
+export const backgroundSound = (background: BackgroundPreference, hidden: boolean, gameRunning: boolean) =>
+  background.kind === 'video' && Boolean(background.video) && background.audio && background.motion && background.volume > 0 && !hidden && !gameRunning;
+
 /** The dynamic or video background drawn behind the launcher (Settings > Appearance). */
-export function AppBackground() {
+export function AppBackground({ gameRunning = false }: { gameRunning?: boolean }) {
   const background = useBackground();
+  const video = useRef<HTMLVideoElement>(null);
+  const [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
+  useEffect(() => { const sync = () => setHidden(document.hidden); document.addEventListener('visibilitychange', sync); return () => document.removeEventListener('visibilitychange', sync); }, []);
+  const sound = backgroundSound(background, hidden, gameRunning);
+  // React only sets `muted` when the element is created, so sound is switched on the element itself.
+  useEffect(() => {
+    const element = video.current;
+    if (!element) return;
+    element.volume = background.volume / 100;
+    element.muted = !sound;
+    if (sound && element.paused) void element.play().catch(() => { element.muted = true; });
+  }, [sound, background.volume, background.video]);
   if (background.kind === 'none') return null;
   return <div className="app-background" aria-hidden="true">
     {background.kind === 'video' && background.video
-      ? <video key={background.video} src={background.video} autoPlay={background.motion} loop muted playsInline />
+      ? <video ref={video} key={background.video} src={background.video} autoPlay={background.motion} loop muted playsInline />
       : background.kind === 'image' && background.image ? <img className="background-image" src={background.image} alt="" />
       : reactiveBackgrounds.includes(background.kind) ? <ReactiveBackground kind={background.kind} motion={background.motion} />
       : <div className={`ambient ambient-${background.kind}`} />}
@@ -184,6 +200,8 @@ export function AppearanceSettings() {
       {mainChoice === 'video' ? <div className="background-row">
         <button className="secondary" disabled={importing} onClick={() => void importMedia('video')}>{importing ? <LoaderCircle className="spin" /> : <Film />}{background.video ? 'Replace video' : 'Import video'}</button>
         {background.video ? <button className="secondary" onClick={() => void removeMedia('video')}><Trash2 />Remove video</button> : null}
+        {background.video ? <label title="Plays the video's own sound while the launcher is showing (with Motion on). It goes quiet while a game is running or the window is hidden."><input type="checkbox" checked={background.audio} onChange={event => setBackground({ audio: event.target.checked })} />Play sound</label> : null}
+        {background.video && background.audio ? <label>Volume<input type="range" min={0} max={100} step={5} value={background.volume} aria-valuetext={`${background.volume}%`} onChange={event => setBackground({ volume: Number(event.target.value) })} /><output>{background.volume}%</output></label> : null}
       </div> : null}
       {mainChoice === 'live' || liveOpen ? <details className="live-backgrounds" open={liveOpen} onToggle={event => setLiveOpen((event.target as HTMLDetailsElement).open)}>
         <summary>Live backgrounds</summary>
@@ -1415,7 +1433,7 @@ export default function App() {
   function action(fn: () => Promise<unknown>, success?: string) { void fn().then(() => success && setToast({ kind: 'success', message: success })).catch((error) => setToast({ kind: 'error', message: errorMessage(error) })); }
 
   if (loading) return <div className="boot"><div className="brand-mark">K</div><LoaderCircle className="spin" /><span>Loading Xodus Nexus K</span></div>;
-  return <ConfirmationProvider><PackageInstallProvider><AppBackground /><div className="app-shell">
+  return <ConfirmationProvider><PackageInstallProvider><AppBackground gameRunning={Boolean(data.gameOperation && ['preparing', 'running', 'stopping'].includes(data.gameOperation.status))} /><div className="app-shell">
     {!data.settings.firstRunCompleted ? <FirstRunWizard data={data} toast={(value) => setToast(value)} /> : null}
     <Sidebar data={data} page={page} go={setPage} openGame={openLibraryGame} />
 

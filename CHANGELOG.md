@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Video background sound.** A video background can now play its own sound: tick **Play sound** next to the video in **Settings → Appearance**, and set its **Volume**. It needs **Motion** on, and goes quiet while a game is running or the launcher window is hidden or minimized.
 - **Add friends from the overlay.** The Friends tab has an **Add friend** button to the right of the search bar. It searches all of Xbox by gamertag; **Add friend** sends a friend request, or accepts one if that player already sent you a request. People who are already your friends show as **Friend**.
 - **Party button always in the launcher.** The **Party** button now stays in the launcher's top bar whenever you're signed in to Xbox social, not only while you're in a party. When you're not in one, it shows how many party invites are waiting and opens a menu with each invite's **Join**, **Start a party** and **Overlay**.
 - **Clearer keyring errors in Social.** When the backend can't read your Xbox sign-in from the system keyring (for example, the KeePassXC database is locked), Friends, Messages and Party now say so and tell you to unlock it, instead of "Xbox social request failed… (Backend said: stage stored-account)".

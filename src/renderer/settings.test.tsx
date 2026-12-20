@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { demoSnapshot } from '../shared/demo-data';
-import { SettingsPage } from './App';
+import { backgroundSound, SettingsPage } from './App';
 
 describe('Settings diagnostics', () => {
   it('does not call an unpublished development build the latest published release', () => {
@@ -63,4 +63,15 @@ describe('Settings diagnostics', () => {
     expect(main).toContain(data.runtime.error);
     expect(main).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?Sign in again<\/button>/);
   });
+});
+
+it('plays a video background sound only when it is on and nothing should silence it', () => {
+  const video = { kind: 'video' as const, video: 'nexus-media://background/video-a.mp4', dim: 55, motion: true, panels: 80, audio: true, volume: 60 };
+  expect(backgroundSound(video, false, false)).toBe(true);
+  expect(backgroundSound({ ...video, audio: false }, false, false)).toBe(false);
+  expect(backgroundSound(video, true, false)).toBe(false);
+  expect(backgroundSound(video, false, true)).toBe(false);
+  expect(backgroundSound({ ...video, motion: false }, false, false)).toBe(false);
+  expect(backgroundSound({ ...video, volume: 0 }, false, false)).toBe(false);
+  expect(backgroundSound({ ...video, kind: 'aurora' }, false, false)).toBe(false);
 });

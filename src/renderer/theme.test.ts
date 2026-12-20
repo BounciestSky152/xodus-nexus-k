@@ -28,8 +28,15 @@ describe('background preference', () => {
     expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"image"}' })).kind).toBe('none');
     expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"image","image":"nexus-media://background/image-a.png"}' })).image).toBe('nexus-media://background/image-a.png');
     expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"seriesous"}' })).kind).toBe('seriesous');
-    expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"aurora","dim":400}' }))).toEqual({ kind: 'aurora', dim: 90, motion: true, panels: 80 });
+    expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"aurora","dim":400}' }))).toEqual({ kind: 'aurora', dim: 90, motion: true, panels: 80, audio: false, volume: 60 });
     expect(readBackground(memory({ 'xodus-nexus.background': '{"kind":"waves","panels":5}' })).panels).toBe(20);
     expect(readBackground(memory({ 'xodus-nexus.background': 'nope' })).kind).toBe('none');
+  });
+
+  it('keeps the video sound setting and clamps its volume', () => {
+    const video = (extra: string) => readBackground(memory({ 'xodus-nexus.background': `{"kind":"video","video":"nexus-media://background/video-a.mp4"${extra}}` }));
+    expect(video('')).toMatchObject({ audio: false, volume: 60 });
+    expect(video(',"audio":true,"volume":250')).toMatchObject({ audio: true, volume: 100 });
+    expect(video(',"audio":"yes","volume":-5')).toMatchObject({ audio: false, volume: 0 });
   });
 });

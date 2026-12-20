@@ -4,7 +4,11 @@ export type BackgroundKind = 'none' | 'image' | 'video' | 'aurora' | 'waves' | '
   | 'fusion' | 'metal' | 'era' | 'failure' | 'the-end' | 'seriesous';
 export interface ThemePreference { mode: ThemeMode; accent: ThemeAccent; customAccent?: string }
 /** `panels` is panel opacity in percent while a background is on (100 = solid). */
-export interface BackgroundPreference { kind: BackgroundKind; video?: string; image?: string; dim: number; motion: boolean; panels: number }
+export interface BackgroundPreference {
+  kind: BackgroundKind; video?: string; image?: string; dim: number; motion: boolean; panels: number;
+  /** Play the video background's own sound, at this volume (0–100). */
+  audio: boolean; volume: number;
+}
 
 export const themeModes: [ThemeMode, string][] = [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']];
 export const themeAccents: [Exclude<ThemeAccent, 'custom'>, string, string][] = [
@@ -31,7 +35,7 @@ const accentKey = 'xodus-nexus.accent';
 const customKey = 'xodus-nexus.accent-custom';
 const backgroundKey = 'xodus-nexus.background';
 export const defaultTheme: ThemePreference = { mode: 'dark', accent: 'green' };
-export const defaultBackground: BackgroundPreference = { kind: 'none', dim: 55, motion: true, panels: 80 };
+export const defaultBackground: BackgroundPreference = { kind: 'none', dim: 55, motion: true, panels: 80, audio: false, volume: 60 };
 const hexPattern = /^#[0-9a-f]{6}$/i;
 
 const storageOf = (storage?: Storage) => storage ?? window.localStorage;
@@ -61,7 +65,8 @@ export function readBackground(storage?: Storage): BackgroundPreference {
     if (kind === 'video' && !video || kind === 'image' && !image) kind = 'none';
     const dim = typeof parsed.dim === 'number' && Number.isFinite(parsed.dim) ? Math.max(0, Math.min(90, Math.round(parsed.dim))) : defaultBackground.dim;
     const panels = typeof parsed.panels === 'number' && Number.isFinite(parsed.panels) ? Math.max(20, Math.min(100, Math.round(parsed.panels))) : defaultBackground.panels;
-    return { kind, dim, motion: parsed.motion !== false, panels, ...(video ? { video } : {}), ...(image ? { image } : {}) };
+    const volume = typeof parsed.volume === 'number' && Number.isFinite(parsed.volume) ? Math.max(0, Math.min(100, Math.round(parsed.volume))) : defaultBackground.volume;
+    return { kind, dim, motion: parsed.motion !== false, panels, audio: parsed.audio === true, volume, ...(video ? { video } : {}), ...(image ? { image } : {}) };
   } catch { return defaultBackground; }
 }
 
