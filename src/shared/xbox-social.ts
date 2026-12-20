@@ -57,6 +57,17 @@ export interface XboxInvite {
   id:string;kind:'party'|'game';gamertag:string;sender:string;
   expiresAt:number;sentAt:number|null;titleId:string|null;titleName:string|null;
 }
+/** Your multiplayer activity in a game: friends can only be invited to, and join, a game that published one. */
+export interface XboxGameActivity { titleId:string; joinRestriction?:'Public'|'Followed'|'InviteOnly'; currentPlayers?:number; maxPlayers?:number }
+/** The game running under Nexus K, as Xbox sees it for invites. */
+export interface XboxGameSession {
+  game?:{ title:string; titleId?:string };
+  /** Whether the installed backend can send game invites. */
+  supported:boolean;
+  /** Null when Xbox has no multiplayer activity for you in this game. */
+  activity?:XboxGameActivity|null;
+  activityError?:string;
+}
 export interface XboxVoiceApi {
   getXboxParty(): Promise<XboxPartyState>;
   startXboxParty(offer:string,partyId?:string): Promise<XboxPartyAnswer>;
@@ -77,6 +88,12 @@ export interface XboxVoiceApi {
   isXboxSocialLive(): Promise<boolean>;
   acceptXboxPartyInvite(offer:string,id:string):Promise<XboxPartyAnswer>;
   onXboxInvitesChanged(callback:(invites:XboxInvite[])=>void):()=>void;
+  getXboxGameSession():Promise<XboxGameSession>;
+  /** Invites friends to your multiplayer activity in the running game. */
+  inviteToXboxGame(xuids:string[]):Promise<void>;
+  /** Game invites you received: unexpired and not dismissed. */
+  getXboxGameInvites():Promise<XboxInvite[]>;
+  onXboxGameInvitesChanged(callback:(invites:XboxInvite[])=>void):()=>void;
 }
 
 export interface XboxVoiceState {

@@ -108,7 +108,7 @@ function socialConnection() {
   const status = backend?.current;
   const account = authState.stored === true ? authState.username : undefined;
   return !demoMode && !authState.running && account && status?.available && status.binaryPath && status.capabilities.nativeSocial
-    ? { account, binary: status.binaryPath, photos: Boolean(status.version && compareVersions(status.version, '0.2.16') >= 0) } : undefined;
+    ? { account, binary: status.binaryPath, photos: Boolean(status.version && compareVersions(status.version, '0.2.16') >= 0), games: Boolean(status.version && compareVersions(status.version, '0.2.17') >= 0) } : undefined;
 }
 // Lets the overlay shortcut work on Wayland desktops through the portal.
 app.commandLine.appendSwitch('enable-features', 'GlobalShortcutsPortal');
@@ -1971,7 +1971,13 @@ app.whenReady().then(async () => {
   social = new SocialServices({ directory: __dirname, connection: socialConnection, soundboard: path.join(app.getPath('userData'), 'soundboard'),
     dismissedInvites: path.join(app.getPath('temp'), `xodus-nexus-k-${process.getuid?.() ?? 'user'}`, 'dismissed-invites.json'), pickFile,
     surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents, toasts?.webContents],
-    newInvites: invites => { for (const invite of invites) notify(inviteToast(invite)); } });
+    newInvites: invites => { for (const invite of invites) notify(inviteToast(invite)); },
+    runningGame: async () => {
+      const operation = gameOperation;
+      if (operation?.kind !== 'launch' || !['preparing', 'running', 'stopping'].includes(operation.status)) return undefined;
+      const game = store.games.find(entry => entry.id === operation.gameId);
+      return game ? { title: game.title, titleId: await installedTitleId(game.path).catch(() => undefined) } : undefined;
+    } });
   launcherUpdater = new LauncherUpdater(app.getVersion(), app.isPackaged, app.getPath('userData'), scheduleSnapshot);
   await launcherUpdater.initialize();
   const dataHome = process.env.XDG_DATA_HOME && path.isAbsolute(process.env.XDG_DATA_HOME)

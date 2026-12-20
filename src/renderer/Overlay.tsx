@@ -134,7 +134,7 @@ export function NexusOverlayView() {
           : achievements.status === 'available' ? 'This game has no achievements.' : 'Achievements aren\u2019t available for this game right now.'}</p>}
       </section>}
     </> : <div className="overlay-card nexus-overlay-empty"><strong>No game is running.</strong><button className="primary" onClick={() => void window.launcher.overlayHide()}>Close</button></div>}</div>
-    <OverlaySocial visibleKey={shown} /></div>
+    <OverlaySocial visibleKey={shown} game={game ? { id: game.id, title: game.title } : undefined} /></div>
     <footer className="nexus-overlay-hints"><span><kbd>Esc</kbd>Resume</span>{shortcut ? <span><kbd>{shortcut}</kbd>Toggle overlay</span> : null}<span><kbd>B</kbd>Back on controller</span></footer>
   </div>;
 }

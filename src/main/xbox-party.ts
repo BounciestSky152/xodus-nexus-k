@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { XboxChatSocket } from './xbox-chat-socket.js';
 import { readXboxSocial } from './xbox-native-social.js';
 import type { XboxPartyState } from '../shared/types.js';
+import type { XboxGameActivity } from '../shared/xbox-social.js';
 
 type Connection={binary:string;account:string};
 export type PartyMember={xuid:string;role:string|null};
@@ -26,6 +27,8 @@ function leads(state:PartyState):boolean{
 }
 
 /** Owns only parties explicitly started or joined in this Nexus session. */
+const gameTitle=(value:unknown):value is string=>typeof value==='string'&&/^[1-9][0-9]{0,9}$/.test(value)&&Number(value)<=0xffffffff;
+
 export class XboxParty extends EventEmitter {
   private state:PartyState={phase:'idle',members:[]};
   private generation=0;
@@ -120,6 +123,31 @@ export class XboxParty extends EventEmitter {
   async voiceAllowed(xuid:string):Promise<boolean>{
     if(!/^[1-9][0-9]{0,19}$/.test(xuid)||BigInt(xuid)>18446744073709551615n)throw Error('Invalid Xbox party member.');
     const result=await this.rpc('voice-policy',{xuid});return result?.isAllowed===true;
+  }
+  /** Your multiplayer activity in a title, if the game published one: invites and joins go to it. */
+  async gameActivity(titleId:string):Promise<XboxGameActivity|undefined>{
+    if(!gameTitle(titleId))throw Error('This game has no Xbox title ID.');
+    const result=await this.rpc('game-activity');
+    if(!Array.isArray(result?.activities)||result.activities.length>512)throw Error('Invalid Xbox game activity response.');
+    const row=result.activities.find((entry:any)=>entry?.titleId===titleId);
+    if(!row)return undefined;
+    const count=(value:unknown)=>typeof value==='number'&&Number.isInteger(value)&&value>=0&&value<=100_000?value:undefined;
+    return {titleId,joinRestriction:['Public','Followed','InviteOnly'].includes(row.joinRestriction)?row.joinRestriction:undefined,currentPlayers:count(row.currentPlayers),maxPlayers:count(row.maxPlayers)};
+  }
+  /** Invites friends to your multiplayer activity in a title; Xbox refuses when there is none. */
+  async gameInvite(titleId:string,xuids:string[]):Promise<void>{
+    if(!gameTitle(titleId))throw Error('This game has no Xbox title ID.');
+    const users=[...new Set(xuids)];
+    if(!users.length||users.length>16||!users.every(user=>typeof user==='string'&&/^[1-9][0-9]{0,19}$/.test(user)&&BigInt(user)<=18446744073709551615n))throw Error('Choose up to 16 friends to invite.');
+    let result:any;
+    try{result=await this.rpc('game-invite',{titleId,xuids:users});}
+    catch(error){
+      const cause=(error as {cause?:{stage?:string;status?:number}}).cause;
+      if(cause?.stage==='party-http-status'&&[400,404,409].includes(cause.status??0))
+        throw Error('Xbox has no joinable session of this game for you, so it can\'t send the invite. Host or join an online session in the game, then try again.',{cause});
+      throw error;
+    }
+    if(result?.success!==true)throw Error('Xbox did not confirm the game invite.');
   }
   async activeParties():Promise<string[]>{
     const result=await this.rpc('active');

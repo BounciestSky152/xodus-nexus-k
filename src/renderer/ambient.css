@@ -363,3 +363,19 @@
 .social-add-friend svg { width: 16px; height: 16px; }
 .social-add-friend:is(:hover, :focus-visible) { outline: none; border-color: rgba(var(--accent-rgb), .8); }
 :root[data-theme="light"] .social-add-friend { background: rgba(15, 23, 42, .07); }
+
+/* Game tab: the running game's Xbox session, game invites you got, and online friends to invite. */
+.game-session { display: flex; align-items: center; gap: 11px; padding: 10px 12px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 8px; background: rgba(255, 255, 255, .05); }
+.game-session > svg { width: 22px; height: 22px; flex: none; color: var(--accent-text); }
+.game-session > span { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.game-session strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.game-session small { color: #aab0b7; font-size: 11px; line-height: 1.4; }
+.game-panel .social-note { padding: 2px 8px 4px; font-size: 11px; text-align: left; }
+.game-invite-row { padding: 2px 8px; }
+.game-friend { cursor: default; }
+.social-body .social-row button.game-invite svg { width: 15px; height: 15px; }
+.social-body .social-row button.game-invite:disabled { opacity: .55; cursor: default; }
+:root[data-theme="light"] .game-session { border-color: rgba(15, 23, 42, .12); background: rgba(15, 23, 42, .04); }
+:root[data-theme="light"] .game-session small { color: #545b64; }
+.social-tabs button { flex: 1 1 auto; white-space: nowrap; }
+.game-invite-row .social-name { flex: 1; min-width: 0; }

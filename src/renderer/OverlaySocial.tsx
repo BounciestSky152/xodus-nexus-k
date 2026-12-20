@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, AudioLines, Volume1, Volume2, VolumeX, Ellipsis, Headphones, ImagePlus, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, Plus, RefreshCw, Search, Send, Trash2, UserCheck, UserPlus, UserX, Users, X } from 'lucide-react';
+import { ArrowLeft, AudioLines, Check, Gamepad2, Volume1, Volume2, VolumeX, Ellipsis, Headphones, ImagePlus, LoaderCircle, Lock, MessageSquare, Mic, MicOff, PhoneOff, Plus, RefreshCw, Search, Send, Trash2, UserCheck, UserPlus, UserX, Users, X } from 'lucide-react';
 import { BUILTIN_SOUNDS } from './soundboard-sounds';
 import type { XboxConversation, XboxFriend, XboxInvite, XboxMessage, XboxPartyState, XboxPerson, XboxPhoto, XboxVoiceState } from '../shared/types';
+import type { XboxGameSession } from '../shared/xbox-social';
 import { Paged } from './Paged';
 
-type Tab = 'friends' | 'messages' | 'party';
+type Tab = 'friends' | 'messages' | 'party' | 'game';
 /**
  * Whether the backend keeps one social process running. Without it each refresh starts a backend
  * process that reads the system keyring, so automatic refreshes slow right down.
@@ -31,7 +32,7 @@ export function Avatar({ src, name, size = 36 }: { src?: string | null; name: st
 }
 
 /** Friends, messages and Xbox voice party for the in-game overlay. */
-export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
+export function OverlaySocial({ visibleKey, game }: { visibleKey: number; game?: { id: string; title: string } }) {
   const [tab, setTab] = useState<Tab>('friends');
   const [account, setAccount] = useState<string>();
   const [checked, setChecked] = useState(false);
@@ -45,15 +46,19 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
   const [party, setParty] = useState<XboxPartyState>({ phase: 'idle', members: [] });
   const [voice, setVoice] = useState<XboxVoiceState>({ connected: false, muted: true, audioBlocked: false, mutedMembers: [] });
   const [allInvites, setInvites] = useState<XboxInvite[]>([]);
+  const [allGameInvites, setGameInvites] = useState<XboxInvite[]>([]);
   // Re-check when the next invite expires, so an expired one disappears while the overlay is open.
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const next = Math.min(...allInvites.map(invite => invite.expiresAt).filter(time => time > Date.now()));
+    const next = Math.min(...[...allInvites, ...allGameInvites].map(invite => invite.expiresAt).filter(time => time > Date.now()));
     if (!Number.isFinite(next)) return;
     const timer = setTimeout(() => setNow(Date.now()), Math.min(next - Date.now() + 100, 2 ** 31 - 1));
     return () => clearTimeout(timer);
-  }, [allInvites, now]);
+  }, [allInvites, allGameInvites, now]);
   const invites = currentInvites(allInvites, party, now);
+  const gameInvites = allGameInvites.filter(invite => invite.expiresAt > now);
+  // The Game tab exists only while a game runs.
+  useEffect(() => { if (!game && tab === 'game') setTab('friends'); }, [game, tab]);
   const [asked, setAsked] = useState<string[]>([]);
 
   async function load(refresh = false) {
@@ -83,10 +88,12 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
     void window.launcher.getXboxParty().then(setParty, () => undefined);
     void window.launcher.getXboxVoiceState().then(setVoice, () => undefined);
     void window.launcher.getXboxInvites().then(setInvites, () => undefined);
+    void window.launcher.getXboxGameInvites().then(setGameInvites, () => undefined);
+    const offGames = window.launcher.onXboxGameInvitesChanged(setGameInvites);
     const offParty = window.launcher.onXboxPartyState(setParty);
     const offVoice = window.launcher.onXboxVoiceState(setVoice);
     const offInvites = window.launcher.onXboxInvitesChanged(setInvites);
-    return () => { offParty(); offVoice(); offInvites(); };
+    return () => { offParty(); offVoice(); offInvites(); offGames(); };
   }, []);
 
   // Creating, joining or leaving a party changes who is "in a party"; refresh friends right away.
@@ -115,6 +122,7 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
       <button role="tab" aria-selected={tab === 'friends'} className={tab === 'friends' ? 'active' : ''} onClick={() => { setTab('friends'); setChat(undefined); setAdding(false); }}><Users />Friends{online ? <b>{online}</b> : null}</button>
       <button role="tab" aria-selected={tab === 'messages'} className={tab === 'messages' ? 'active' : ''} onClick={() => { setTab('messages'); setChat(undefined); }}><MessageSquare />Messages{unread ? <b className="alert">{unread}</b> : null}</button>
       <button role="tab" aria-selected={tab === 'party'} className={tab === 'party' ? 'active' : ''} onClick={() => { setTab('party'); setChat(undefined); void load(); }}><Headphones />Party{partyActive ? <b>{party.members.length || '…'}</b> : invites.length ? <b className="alert">{invites.length}</b> : null}</button>
+      {game ? <button role="tab" aria-selected={tab === 'game'} className={tab === 'game' ? 'active' : ''} onClick={() => { setTab('game'); setChat(undefined); }}><Gamepad2 />Game invites{gameInvites.length ? <b className="alert">{gameInvites.length}</b> : null}</button> : null}
       <button className="social-refresh" title="Refresh" aria-label="Refresh" disabled={loading} onClick={() => void load(true)}>{loading ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
     </nav>
     {error ? <p className="social-error">{error}</p> : null}
@@ -125,6 +133,7 @@ export function OverlaySocial({ visibleKey }: { visibleKey: number }) {
         {invites.length > 1 ? <button className="social-banner-more" onClick={() => setTab('party')}>View all</button> : null}
         <DismissInvite invite={invites[0]} fail={setError} />
       </div> : null}
+      {!chat && tab === 'game' && game ? <GamePanel game={game} friends={friends} invites={gameInvites} fail={setError} /> : null}
       {chat ? <Conversation account={account!} peer={chat} back={() => setChat(undefined)} /> : null}
       {!chat && tab === 'friends' && adding ? <AddFriendPicker account={account} friends={friends} back={() => setAdding(false)} /> : null}
       {!chat && tab === 'friends' && !adding ? <>
@@ -178,6 +187,65 @@ function JoinButton({ invite, inParty, fail }: { invite: XboxInvite; inParty: bo
     onClick={() => { setBusy(true); fail(''); void joinInvite(invite.id, inParty).catch(value => fail(reason(value))).finally(() => setBusy(false)); }}>
     {busy ? <LoaderCircle className="spin" /> : <Headphones />}{expired ? 'Expired' : inParty ? 'Leave & join' : 'Join'}
   </button>;
+}
+
+const joinRules: Record<string, string> = { Public: 'anyone can join', Followed: 'friends can join', InviteOnly: 'invite only' };
+/** What Xbox knows about you in the running game, and whether invites can be sent for it. */
+export function gameSessionStatus(session: XboxGameSession | undefined, title: string): { ready: boolean; text: string } {
+  if (!session) return { ready: false, text: 'Checking your Xbox session…' };
+  if (!session.supported) return { ready: false, text: 'Game invites need Nexus K backend 0.2.17 or newer. Update it in Settings → Xodus backend.' };
+  if (!session.game?.titleId) return { ready: false, text: `${title} has no Xbox title ID, so Xbox can't send invites for it.` };
+  if (session.activityError) return { ready: true, text: session.activityError };
+  if (!session.activity) return { ready: true, text: 'Xbox doesn’t see an online session from you in this game yet. Host or join one in the game, then invite friends.' };
+  const { joinRestriction, currentPlayers, maxPlayers } = session.activity;
+  const players = currentPlayers !== undefined && maxPlayers ? ` · ${currentPlayers}/${maxPlayers} players` : '';
+  return { ready: true, text: `In an online session${joinRestriction ? ` · ${joinRules[joinRestriction]}` : ''}${players}` };
+}
+
+/** The running game: invite online friends to it, and see the game invites you got. */
+export function GamePanel({ game, friends, invites, fail }: { game: { id: string; title: string }; friends: XboxFriend[]; invites: XboxInvite[]; fail: (message: string) => void }) {
+  const [session, setSession] = useState<XboxGameSession>();
+  const [checking, setChecking] = useState(false);
+  const [sent, setSent] = useState<Record<string, InviteState>>({});
+  async function check() {
+    setChecking(true);
+    try { setSession(await window.launcher.getXboxGameSession()); }
+    catch (error) { fail(reason(error)); }
+    finally { setChecking(false); }
+  }
+  useEffect(() => { setSession(undefined); setSent({}); void check(); }, [game.id]);
+  function invite(xuid: string) {
+    setSent(state => ({ ...state, [xuid]: 'busy' })); fail('');
+    void window.launcher.inviteToXboxGame([xuid]).then(() => setSent(state => ({ ...state, [xuid]: 'sent' })),
+      error => { setSent(state => ({ ...state, [xuid]: 'failed' })); fail(reason(error)); });
+  }
+  const status = gameSessionStatus(session, game.title);
+  const online = friends.filter(friend => friend.online);
+  return <div className="social-party game-panel">
+    <div className="game-session" role="status">
+      <Gamepad2 /><span><strong>{game.title}</strong><small>{status.text}</small></span>
+      <button className="social-icon" aria-label="Check again" title="Check your Xbox session again" disabled={checking} onClick={() => void check()}>{checking ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
+    </div>
+    {invites.length ? <>
+      <h3>Game invites</h3>
+      {invites.slice(0, 2).map(entry => <div className="social-row game-invite-row" key={entry.id}>
+        <span className="social-name"><strong>{entry.gamertag}</strong><small>{entry.titleName ?? 'A game'}{entry.titleId && entry.titleId === session?.game?.titleId ? ' · this game' : ''}{invites.length > 2 && entry === invites[1] ? ` · ${invites.length - 2} more` : ''}</small></span>
+        <DismissInvite invite={entry} fail={fail} />
+      </div>)}
+      <p className="social-note">Nexus K can't pass an Xbox invite into a game yet. To join, open the friends or multiplayer menu inside the game.</p>
+    </> : null}
+    <h3>Invite friends</h3>
+    {online.length ? <Paged className="social-list" label="online friends" style={{ flexGrow: 1 }} items={online} keyOf={friend => friend.xuid} render={friend => {
+      const state = sent[friend.xuid];
+      return <div className="social-row">
+        <span className="social-person game-friend"><span className="social-avatar-wrap"><Avatar src={friend.avatarUrl} name={friend.gamertag} /><i className="online" /></span>
+          <span className="social-name"><strong>{friend.gamertag}</strong><small>{friend.presence || 'Online'}</small></span></span>
+        <button className="party-join game-invite" disabled={!status.ready || state === 'busy' || state === 'sent'} aria-label={`Invite ${friend.gamertag} to ${game.title}`} onClick={() => invite(friend.xuid)}>
+          {state === 'busy' ? <LoaderCircle className="spin" /> : state === 'sent' ? <Check /> : <Send />}{state === 'sent' ? 'Invited' : state === 'failed' ? 'Retry' : 'Invite'}
+        </button>
+      </div>;
+    }} /> : <p className="social-note">None of your friends are online right now.</p>}
+  </div>;
 }
 
 /** Hides an invite in Nexus K; Xbox itself has no way to decline one. */

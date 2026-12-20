@@ -123,3 +123,32 @@ it('lets only the leader kick one other member and shows the party Xbox returns'
   follower.connected((await follower.start('offer')).id);
   await expect(follower.kick('2')).rejects.toThrow('Only the party leader');
 });
+
+it('reads your multiplayer activity in one game and invites friends to it',async()=>{
+  const calls:any[]=[];let failure:Error|undefined;
+  const read=vi.fn(async(_binary:string,_args:string[],input:string|undefined)=>{
+    const request=JSON.parse(input!);calls.push(request);
+    if(failure)throw failure;
+    const result=request.operation==='game-activity'
+      ?{activities:[{titleId:'99',joinRestriction:'Public'},{titleId:'1234',joinRestriction:'Followed',currentPlayers:2,maxPlayers:4},{titleId:'7',joinRestriction:'Odd',currentPlayers:-1}]}
+      :{success:true};
+    return JSON.stringify({schema:1,kind:'party',account:'account',operation:request.operation,result});
+  });
+  const party=new XboxParty(()=>({binary:'cli',account:'account'}),read,new Chat() as any);
+  expect(await party.gameActivity('1234')).toEqual({titleId:'1234',joinRestriction:'Followed',currentPlayers:2,maxPlayers:4});
+  expect(await party.gameActivity('7')).toEqual({titleId:'7',joinRestriction:undefined,currentPlayers:undefined,maxPlayers:undefined});
+  expect(await party.gameActivity('5')).toBeUndefined();
+  await party.gameInvite('1234',['2','3','2']);
+  expect(calls.at(-1)).toEqual({account:'account',operation:'game-invite',titleId:'1234',xuids:['2','3']});
+  const sent=calls.length;
+  await expect(party.gameActivity('0x4d2')).rejects.toThrow('no Xbox title ID');
+  await expect(party.gameInvite('4294967296',['2'])).rejects.toThrow('no Xbox title ID');
+  await expect(party.gameInvite('1234',[])).rejects.toThrow('up to 16 friends');
+  await expect(party.gameInvite('1234',Array.from({length:17},(_,i)=>String(i+1)))).rejects.toThrow('up to 16 friends');
+  await expect(party.gameInvite('1234',['abc'])).rejects.toThrow('up to 16 friends');
+  expect(calls).toHaveLength(sent);
+  failure=Error('Xbox social request failed.',{cause:{stage:'party-http-status',status:404}});
+  await expect(party.gameInvite('1234',['2'])).rejects.toThrow('no joinable session of this game');
+  failure=Error('Xbox is limiting party requests.',{cause:{stage:'party-rate-limited'}});
+  await expect(party.gameInvite('1234',['2'])).rejects.toThrow('Xbox is limiting party requests.');
+});

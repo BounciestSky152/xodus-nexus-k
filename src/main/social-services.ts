@@ -5,6 +5,7 @@ import { Soundboard } from './soundboard.js';
 import { DismissedInvites } from './dismissed-invites.js';
 import { downloadPhoto, photoMime, preparePhoto, type OutgoingPhoto } from './xbox-photos.js';
 import type { XboxInvite, XboxRelationshipAction } from '../shared/types.js';
+import type { XboxGameSession } from '../shared/xbox-social.js';
 import { XboxSocial } from './xbox-native-social.js';
 import { resetSocialTransport } from './xbox-social-transport.js';
 import { XboxParty } from './xbox-party.js';
@@ -13,7 +14,7 @@ import { XboxVoiceHost } from './xbox-voice-host.js';
 import { newInvites } from './toasts.js';
 import { supportsSocialBroker } from './xbox-social-transport.js';
 
-export type SocialConnection = { account: string; binary: string; photos?: boolean };
+export type SocialConnection = { account: string; binary: string; photos?: boolean; games?: boolean };
 type Options = {
   /** Compiled main-process directory, used to find the preload and renderer. */
   directory: string;
@@ -26,6 +27,8 @@ type Options = {
   pickFile?: (sender: Electron.WebContents, options: Electron.OpenDialogOptions) => Promise<Electron.OpenDialogReturnValue>;
   /** Launcher surfaces (main window, overlay) allowed to use Friends, chat and party. */
   surfaces: () => (Electron.WebContents | undefined)[];
+  /** The game running under Nexus K, with its decimal Xbox title ID when its package has one. */
+  runningGame?: () => Promise<{ title: string; titleId?: string } | undefined>;
   /** Party and game invites that arrived since the last list, for pop-ups. */
   newInvites?: (invites: XboxInvite[]) => void;
 };
@@ -43,6 +46,7 @@ export class SocialServices {
   private identity = '';
   private invitesTimer: ReturnType<typeof setInterval>;
   private currentInvites: XboxInvite[] = [];
+  private currentGameInvites: XboxInvite[] = [];
   /** Party invites the user dismissed, until they expire (Xbox has no decline). */
   private readonly dismissed: DismissedInvites;
   private seenInvites?: Set<string>;
@@ -69,6 +73,8 @@ export class SocialServices {
     this.party.on('state', state => { this.send('xbox-party-state', state); this.voice.contents?.send('xbox-party-state', state); });
     this.invites.on('change', (invites: XboxInvite[]) => {
       this.currentInvites = this.shown(invites);
+      this.currentGameInvites = this.shown(invites, 'game');
+      this.send('xbox-game-invites', this.currentGameInvites);
       const fresh = newInvites(this.seenInvites, invites);
       this.seenInvites = new Set([...(this.seenInvites ?? []), ...invites.map(invite => invite.id)]);
       if (fresh.length) this.options.newInvites?.(fresh);
@@ -118,11 +124,13 @@ export class SocialServices {
     await this.invites.list().catch(() => undefined);
   }
 
-  /** Party invites to show: unexpired ones the user hasn't dismissed. */
-  private shown(invites: XboxInvite[]): XboxInvite[] {
+  /** Invites to show: unexpired ones of that kind the user hasn't dismissed. */
+  private shown(invites: XboxInvite[], kind: XboxInvite['kind'] = 'party'): XboxInvite[] {
     const now = Date.now();
-    return invites.filter(invite => invite.kind === 'party' && invite.expiresAt > now && !this.dismissed.has(invite.id));
+    return invites.filter(invite => invite.kind === kind && invite.expiresAt > now && !this.dismissed.has(invite.id));
   }
+
+  private get gamesSupported(): boolean { return Boolean(this.options.connection()?.games); }
 
   private pickFile(sender: Electron.WebContents, options: Electron.OpenDialogOptions): Promise<Electron.OpenDialogReturnValue> {
     if (this.options.pickFile) return this.options.pickFile(sender, options);
@@ -235,12 +243,36 @@ export class SocialServices {
     handle('xbox-invite-dismiss', async (event, id: string) => {
       this.surface(event);
       if (typeof id !== 'string' || !id || id.length > 300) throw Error('Choose an invite to dismiss.');
-      const invite = this.currentInvites.find(item => item.id === id);
+      const invite = [...this.currentInvites, ...this.currentGameInvites].find(item => item.id === id);
       const saved = this.dismissed.add(id, Math.max(invite?.expiresAt ?? 0, Date.now() + 3_600_000));
       this.currentInvites = this.currentInvites.filter(item => item.id !== id);
+      this.currentGameInvites = this.currentGameInvites.filter(item => item.id !== id);
       this.send('xbox-invites', this.currentInvites);
+      this.send('xbox-game-invites', this.currentGameInvites);
       // Hidden for this session either way; only remembering it across restarts can fail.
       await saved.catch(error => console.error('Could not remember the dismissed invite', error));
+    });
+    handle('xbox-game-session', async (event): Promise<XboxGameSession> => {
+      this.surface(event);
+      const game = await this.options.runningGame?.(), supported = this.gamesSupported;
+      if (!game?.titleId || !supported) return { game, supported };
+      try { return { game, supported, activity: await this.party.gameActivity(game.titleId) ?? null }; }
+      catch (error) { return { game, supported, activityError: error instanceof Error ? error.message : String(error) }; }
+    });
+    handle('xbox-game-invite', async (event, xuids: unknown) => {
+      this.surface(event);
+      if (!this.gamesSupported) throw Error('Game invites need Nexus K backend 0.2.17 or newer. Update it in Settings → Xodus backend.');
+      const game = await this.options.runningGame?.();
+      if (!game) throw Error('Start a game to invite friends to it.');
+      if (!game.titleId) throw Error(`${game.title} has no Xbox title ID, so Xbox can't send invites for it.`);
+      if (!Array.isArray(xuids)) throw Error('Choose friends to invite.');
+      await this.party.gameInvite(game.titleId, xuids);
+    });
+    handle('xbox-game-invites', async event => {
+      this.surface(event);
+      const invites = await this.invites.list();
+      await this.dismissed.load();
+      return this.shown(invites, 'game');
     });
     handle('xbox-invites', async event => {
       if (!this.voice.owns(event)) this.surface(event);
