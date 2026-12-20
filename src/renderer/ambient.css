@@ -280,12 +280,7 @@
 .pill-search > button { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 16px; background: transparent; color: #aab0b7; cursor: pointer; }
 .pill-search > button:hover { background: #343941; color: #fff; }
 .pill-search > button svg { width: 14px; height: 14px; }
-.page-header.store-header { gap: 16px; flex-wrap: nowrap; align-items: center; }
-@media (max-width: 1000px) { .page-header.store-header { flex-wrap: wrap; } }
-.store-header > div:first-child { min-width: 0; }
-.store-header > .button-row { flex: none; flex-wrap: nowrap; }
-.store-header .store-search { flex: 0 1 380px; min-width: 170px; margin-left: auto; }
-.store-header .catalog-source { flex: none; }
+.filter-search, .library-filters label.filter-search { flex: 1 1 180px; min-width: 180px; }
 :root[data-theme="light"] .pill-search { background: rgba(20, 24, 31, .036); color: #5a6068; }
 :root[data-theme="light"] .pill-search:hover { background: rgba(20, 24, 31, .06); }
 :root[data-theme="light"] .pill-search input { color: #1b1e22; }

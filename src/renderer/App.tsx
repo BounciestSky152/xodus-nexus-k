@@ -749,14 +749,14 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
 
   const section = catalog ? 'search' : request?.chart ?? 'home';
   return <main className="page store-page" ref={mainRef}>
-    <header className="page-header store-header"><div><h1>Store</h1></div>
-      <PillSearch className="store-search" label="Search the Store" placeholder="Search games and add-ons" value={query} change={setQuery}
-        submit={value => { if (value.length >= 2) onSearch?.(value); }} />
+    <header className="page-header"><div><h1>Store</h1></div>
       <span className="catalog-source"><StatusDot />Microsoft Store</span></header>
     <nav className="store-nav" aria-label="Store lists">
       <FilterPills label="Store lists" value={section} options={[['home', 'Home'], ...storeCharts.map(({ id, label }) => [id, label] as [string, string])]} change={value => value === 'home' ? storeHome() : openCollection(value as StoreChart, request?.genre)} />
       <PillSelect label="Category" value={request?.genre ?? ''} options={[['', 'All categories'], ...storeGenres.map(genre => [genre, genreLabel(genre)] as [string, string])]}
         change={genre => { if (genre) openCollection(request && chartTakesGenre(request.chart) ? request.chart : 'TopTrending', genre as StoreGenre); else if (request) openCollection(request.chart); }} />
+      <PillSearch className="filter-search" label="Search the Store" placeholder="Search games and add-ons" value={query} change={setQuery}
+        submit={value => { if (value.length >= 2) onSearch?.(value); }} />
     </nav>
     <div className={`store-layout ${selected ? 'has-detail' : ''}`}>
       <div className="store-main">
@@ -933,6 +933,7 @@ export function AccountGames({ data, toast, selectedId, select, menu, filters, o
       <PillSelect label="Sort" value={sort === 'tier-mine' && !myTier ? 'installed-first' : sort} change={setSort}
         options={[['installed-first', 'Installed first'], ['pass-tier', 'Game Pass tier']]}
         groups={[{ label: 'Games in a Game Pass plan', options: [...(myTier ? [['tier-mine', `My plan (${gamePassTierLabels[myTier]})`] as [LibraryFilters['sort'], string]] : []), ...gamePassTiers.map(tier => [`tier-${tier}`, gamePassTierLabels[tier]] as [LibraryFilters['sort'], string])] }]} />
+      <PillSearch className="filter-search" label="Search library" placeholder="Search your games" value={query} change={query => updateFilters({ query })} />
       <button className="secondary library-refresh" aria-label="Refresh library" title="Refresh library" disabled={!available || busy} onClick={() => load(true)}>{busy ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
     </div>
     <div className="account-games-results">
@@ -1221,8 +1222,7 @@ export function LibraryPage({ data, toast, filters, onFiltersChange, selection }
     </>} /> : null;
   return <main ref={pageRef} className={`page library-page${detailOpen && selected ? ' library-detail-open' : ''}`}>
     <div hidden={Boolean(detailOpen && selected)}>
-    <header className="page-header store-header" data-gamepad-library-header><div><h1>My Library</h1><p>Your owned games, Game Pass games and local installations.</p></div>
-      {filters && onFiltersChange ? <PillSearch className="store-search" label="Search library" placeholder="Search your games" value={filters.query} change={query => onFiltersChange({ ...filters, query })} /> : null}
+    <header className="page-header" data-gamepad-library-header><div><h1>My Library</h1><p>Your owned games, Game Pass games and local installations.</p></div>
       <div className="button-row"><button className="secondary" disabled={data.auth.stored !== true || gameBusy || Object.values(data.gameUpdates ?? {}).some(update => update.checking)} onClick={() => checkUpdates()}><RefreshCw />Check game updates</button><button className="secondary" onClick={importGame}><Plus />Import game</button></div></header>
     <div className="library-layout">
       <AccountGamesForUser data={data} toast={toast} filters={filters} onFiltersChange={onFiltersChange} selectedId={selected?.id} select={selectGame} menu={openMenu} />
