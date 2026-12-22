@@ -428,3 +428,29 @@
 .social-messages p.selectable:focus-visible { outline-color: rgba(var(--accent-rgb, 16, 124, 16), .6); }
 .social-messages p.selected span { box-shadow: 0 0 0 2px var(--accent-strong, #107c10); }
 .social-chat header .chat-delete:not(:disabled) { color: #ff8a8d; }
+
+/* Settings: a list of sections on the left, one section at a time on the right. */
+.settings-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 22px; align-items: start; }
+.settings-nav { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 2px; padding: 6px; background: #222529; border: 1px solid var(--line); }
+.settings-nav button { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 0 12px 0 14px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.settings-nav button > svg { width: 18px; height: 18px; flex: none; }
+.settings-nav button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-nav button:hover { background: var(--surface-hover); color: inherit; }
+.settings-nav button:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.settings-nav button[aria-current] { background: var(--surface-hover); color: inherit; }
+.settings-nav button[aria-current]::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--green); }
+.settings-nav-dot { margin-left: auto; width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--green); }
+.settings-nav-dot.warn { background: #e5b84e; }
+.settings-pane:not([hidden]) { animation: page-in .22s cubic-bezier(.2,.7,.2,1); }
+.settings-pane > .settings-card:last-child, .settings-pane > .settings-storage:last-child { margin-bottom: 0; }
+.settings-pane > .settings-card.compact + .settings-card, .settings-pane > .settings-card + .settings-card.compact { margin-top: 14px; }
+.advanced-card .diagnostics-content { padding: 0; }
+:root[data-theme="light"] .settings-nav { background: #eaecee; }
+:root[data-background]:not([data-theme="light"]) .settings-nav { background: color-mix(in srgb, #222529 calc(var(--panel-opacity, 1) * 100%), transparent); }
+:root[data-theme="light"][data-background] .settings-nav { background: color-mix(in srgb, #eaecee calc(var(--panel-opacity, 1) * 100%), transparent); }
+@media (max-width: 900px) {
+  .settings-layout { grid-template-columns: 1fr; }
+  .settings-nav { position: static; flex-direction: row; flex-wrap: wrap; }
+  .settings-nav button { width: auto; }
+}
+.settings-pane .settings-heading p { white-space: normal; }

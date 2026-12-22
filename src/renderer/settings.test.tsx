@@ -10,11 +10,12 @@ describe('Settings diagnostics', () => {
     expect(html).not.toContain('latest published release');
     expect(html).toContain('Check GitHub for launcher updates.');
   });
-  it('keeps technical details in a closed disclosure, without a CLI command list', () => {
+  it('keeps technical details in the Advanced section, without a CLI command list', () => {
     const html = renderToStaticMarkup(<SettingsPage data={demoSnapshot()} toast={() => {}} />);
-    const details = html.match(/<details\b[^>]*>[\s\S]*?<\/details>/)?.[0];
-    expect(details).toBeDefined();
-    expect(details?.split('>')[0]).not.toMatch(/\bopen\b/);
+    // Advanced is the last section, shown only once it is picked.
+    const details = html.slice(html.indexOf('<div class="settings-pane" id="settings-pane-advanced"'));
+    expect(details.split('>')[0]).toContain('hidden');
+    expect(html).toMatch(/<div class="settings-pane" id="settings-pane-general" aria-label="General">/);
     expect(details).toContain('Build dependencies');
     expect(details).toContain('COMMIT');
     expect(details).toContain('Verbose game logs');
@@ -74,4 +75,13 @@ it('plays a video background sound only when it is on and nothing should silence
   expect(backgroundSound({ ...video, motion: false }, false, false)).toBe(false);
   expect(backgroundSound({ ...video, volume: 0 }, false, false)).toBe(false);
   expect(backgroundSound({ ...video, kind: 'aurora' }, false, false)).toBe(false);
+});
+
+it('lists the Settings sections, shows one at a time and marks the ones that need attention', () => {
+  const data = demoSnapshot();
+  const html = renderToStaticMarkup(<SettingsPage data={{ ...data, backend: { ...data.backend, available: false } }} toast={() => {}} />);
+  for (const label of ['General', 'Account', 'Appearance', 'Kilohertz overlay', 'Downloads &amp; storage', 'Runtime', 'Backend', 'Advanced']) expect(html).toContain(`<span>${label}</span>`);
+  expect(html).toMatch(/<button aria-current="page" aria-controls="settings-pane-general">/);
+  expect(html.match(/class="settings-pane"[^>]*hidden/g)).toHaveLength(7);
+  expect(html).toContain('aria-label="Backend not installed"');
 });
