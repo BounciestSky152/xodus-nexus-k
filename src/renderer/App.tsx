@@ -1325,7 +1325,7 @@ export type SettingsSection = 'general' | 'account' | 'appearance' | 'overlay' |
 const settingsSections: { id: SettingsSection; label: string; description: string; icon: ReactNode }[] = [
   { id: 'general', label: 'General', description: 'Nexus K version, updates and Steam shortcut.', icon: <Rocket /> },
   { id: 'account', label: 'Account', description: 'Your Microsoft account and where its sign-in is stored.', icon: <CircleUserRound /> },
-  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color and background.', icon: <Palette /> },
+  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color and background. Saved on this device.', icon: <Palette /> },
   { id: 'overlay', label: 'Kilohertz overlay', description: 'The in-game overlay and its shortcut.', icon: <Layers /> },
   { id: 'downloads', label: 'Downloads & storage', description: 'Download speed and where games are installed.', icon: <HardDrive /> },
   { id: 'runtime', label: 'Runtime', description: 'The Wine runtime your games run with.', icon: <Gamepad2 /> },
@@ -1341,7 +1341,11 @@ export function showSettingsSection(section: SettingsSection) {
   window.dispatchEvent(new CustomEvent(settingsSectionEvent, { detail: section }));
 }
 function SettingsPane({ id, active, children }: { id: SettingsSection; active: SettingsSection; children: ReactNode }) {
-  return <div className="settings-pane" id={`settings-pane-${id}`} aria-label={settingsSections.find(item => item.id === id)?.label} hidden={active !== id}>{children}</div>;
+  const item = settingsSections.find(entry => entry.id === id)!;
+  return <div className="settings-pane" id={`settings-pane-${id}`} aria-label={item.label} hidden={active !== id}>
+    <header className="settings-pane-header"><h2>{item.label}</h2><p>{item.description}</p></header>
+    {children}
+  </div>;
 }
 
 export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value: Toast) => void }) {
@@ -1387,7 +1391,7 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
     ...(!data.backend.available ? { backend: ['warn', 'Backend not installed'] } : data.backend.releaseAvailable && data.backend.updateAvailable ? { backend: ['update', 'Update available'] } : {}),
   };
   return <main className="page settings-page">
-    <header className="page-header"><div><h1>Settings</h1><p>{settingsSections.find(item => item.id === section)?.description}</p></div></header>
+    <header className="page-header"><div><h1>Settings</h1></div></header>
     <div className="settings-layout">
       <nav className="settings-nav" aria-label="Settings sections">
         {settingsSections.map(item => { const alert = alerts[item.id]; return <button key={item.id} aria-current={section === item.id ? 'page' : undefined} aria-controls={`settings-pane-${item.id}`} onClick={() => choose(item.id)}>
@@ -1467,7 +1471,6 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
       </SettingsPane>
       <SettingsPane id="advanced" active={section}>
         <section className="settings-card advanced-card">
-          <div className="settings-heading"><div className="settings-icon"><Settings2 /></div><div><h2>Advanced / Diagnostics</h2><p>Nothing here is needed to play; use it when something goes wrong.</p></div></div>
           <div className="diagnostics-content">
             <section><h3>Game logging</h3><div className="toggle-row"><label className="toggle"><input type="checkbox" checked={form.verboseLogs} onChange={(event) => setForm({ ...form, verboseLogs: event.target.checked })} /><span>Verbose game logs</span></label><p>Writes full Wine, vkd3d-proton and Xodus diagnostics to the per-game log file and stops coalescing repeated lines. Slower and much larger logs; use temporarily when diagnosing a crash.</p></div><div className="button-row"><button className="secondary" disabled={Boolean(busy)} onClick={() => invoke('save-diagnostics', () => window.launcher.updateSettings({ verboseLogs: form.verboseLogs }), 'Logging settings saved.')}>Save diagnostics</button></div></section>
             <section><h3>Backend details</h3><p className="diagnostic-path mono">{data.backend.binaryPath ?? 'No backend selected'}</p><div className="meta-grid"><div><span>SOURCE</span><strong>{data.backend.source === 'external' ? 'External installation · read-only' : data.backend.delivery === 'release' ? 'Nexus GitHub Release' : data.backend.source === 'managed' ? 'Local versioned build' : '—'}</strong></div><div><span>COMMIT</span><strong className="mono">{data.backend.commit?.slice(0, 12) ?? '—'}</strong></div></div><div className="button-row"><button className="secondary" disabled={Boolean(busy) || data.backend.updating || data.backend.checking} onClick={() => invoke('backend-rebuild', () => window.launcher.rebuildBackend(), 'Pinned backend source was built and activated.')}><GitBranch />Build backend from source</button></div>{data.backend.updating || logs.length > 0 ? <pre className="build-log">{logs.join('\n') || 'Waiting for backend output…'}</pre> : null}</section>
