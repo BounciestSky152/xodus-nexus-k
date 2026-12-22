@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Headphones, LoaderCircle, Mic, MicOff, PanelTop, PhoneOff } from 'lucide-react';
-import type { XboxFriend, XboxInvite, XboxPartyState, XboxVoiceState } from '../shared/types';
+import type { AppSnapshot, XboxFriend, XboxInvite, XboxPartyState, XboxVoiceState } from '../shared/types';
 import { usePartyProfiles, VoiceAvatar } from './OverlaySocial';
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -11,7 +11,12 @@ export const partyShown = (party: XboxPartyState) => party.phase === 'connecting
  * Top-bar party button for the launcher window. In a party it shows the party with quick mute, leave and
  * overlay controls; otherwise (whenever Xbox social is available) it offers Start a party and pending invites.
  */
-export function PartyStatus({ initial }: { initial?: { party: XboxPartyState; voice?: XboxVoiceState; available?: boolean; invites?: XboxInvite[] } } = {}) {
+/** Changes whenever sign-in or the backend changes in a way that can turn Xbox social on or off. */
+export function socialReadiness(data: Pick<AppSnapshot, 'auth' | 'backend'>): string {
+  return [data.auth.stored, data.auth.username, data.auth.running, data.backend.available, data.backend.binaryPath, data.backend.capabilities.nativeSocial, data.backend.version].map(String).join('|');
+}
+
+export function PartyStatus({ initial, readiness }: { initial?: { party: XboxPartyState; voice?: XboxVoiceState; available?: boolean; invites?: XboxInvite[] }; readiness?: string } = {}) {
   const [party, setParty] = useState<XboxPartyState>(initial?.party ?? { phase: 'idle', members: [] });
   const [voice, setVoice] = useState<XboxVoiceState | undefined>(initial?.voice);
   const [available, setAvailable] = useState(initial?.available ?? false);
@@ -21,20 +26,27 @@ export function PartyStatus({ initial }: { initial?: { party: XboxPartyState; vo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const box = useRef<HTMLDivElement>(null);
+  // Social needs a sign-in and a backend with social support.
+  const check = useRef(() => {
+    const api = window.launcher;
+    if (!api?.getXboxSocialAccount) return;
+    void api.getXboxSocialAccount().then(account => {
+      setAvailable(Boolean(account));
+      if (account) void api.getXboxInvites().then(setInvites, () => undefined);
+    }, () => setAvailable(false));
+  }).current;
   useEffect(() => {
     const api = window.launcher;
     if (!api?.onXboxPartyState) return;
     void api.getXboxParty().then(setParty, () => undefined);
     void api.getXboxVoiceState().then(setVoice, () => undefined);
     const offParty = api.onXboxPartyState(setParty), offVoice = api.onXboxVoiceState(setVoice), offInvites = api.onXboxInvitesChanged(setInvites);
-    // Social needs a sign-in and a backend with social support; check again whenever the window comes back.
-    const check = () => void api.getXboxSocialAccount().then(account => {
-      setAvailable(Boolean(account));
-      if (account) void api.getXboxInvites().then(setInvites, () => undefined);
-    }, () => setAvailable(false));
-    check(); window.addEventListener('focus', check);
+    // Check again whenever the window comes back.
+    window.addEventListener('focus', check);
     return () => { offParty(); offVoice(); offInvites(); window.removeEventListener('focus', check); };
   }, []);
+  // Sign-in and the backend can get ready after the window opens, as after an update: check again when they change.
+  useEffect(check, [readiness]);
   const inParty = partyShown(party);
   const shown = inParty || available;
   useEffect(() => { if (!shown) setOpen(false); }, [shown]);
