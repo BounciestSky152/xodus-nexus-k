@@ -13,7 +13,7 @@ import { estimateTimeRemaining } from '../shared/utils';
 import { nexusRuntimeUpdateAvailable, runtimeDisplay } from '../shared/runtime-display';
 import { currentGamePassTier, gamePassTierLabels, gamePassTierRank, gamePassTiers, planIncludes, subscriptionBadge } from '../shared/subscription';
 import { defaultLaunchTools, normalizeLaunchTools } from '../shared/launch-tools';
-import { defaultFsr4, fsr4Models, fsr4Presets, fsr4Scales, type Fsr4Model, type Fsr4Preset, type Fsr4Settings } from '../shared/fsr4';
+import { defaultFsr, fsrScales, type FsrSettings } from '../shared/fsr';
 import type { ExperimentalUwpStatus, GameLaunchTools, GamePassTier } from '../shared/types';
 import { PackageInstallProvider, usePackageInstall } from './PackageInstall';
 import { defaultLibraryFilters, loadLibraryFilters, saveLibraryFilters, type LibraryFilters } from './library-preferences';
@@ -1012,27 +1012,27 @@ function GameContentDialog({ game, data, close, toast }: { game: Game; data: App
   </section></div>;
 }
 
-/** FSR 4 through OptiScaler: on/off, the FSR 4 preset, internal resolution, model and watermark. */
-export function Fsr4Fields({ value, change }: { value: Fsr4Settings; change: (value: Fsr4Settings) => void }) {
-  const update = (patch: Partial<Fsr4Settings>) => change({ ...value, ...patch });
-  const listed = fsr4Scales.some(([scale]) => scale === value.renderScale);
+/** FSR 1 through gamescope, for any game: on/off, internal resolution and sharpness. */
+export function FsrFields({ value, change }: { value: FsrSettings; change: (value: FsrSettings) => void }) {
+  const update = (patch: Partial<FsrSettings>) => change({ ...value, ...patch });
+  const listed = fsrScales.some(([scale]) => scale === value.renderScale);
   const [custom, setCustom] = useState(!listed);
   return <>
-    <label className="tool-checkbox"><input type="checkbox" checked={value.enabled} onChange={event => update({ enabled: event.target.checked })} /><span>FSR 4 upscaling (OptiScaler)</span></label>
-    <small>Switches the game's FSR, XeSS or DLSS upscaler to AMD FSR 4 using OptiScaler. Needs a Radeon RX 7000 or 9000 series GPU and a DirectX 12 game with an upscaler turned on in its graphics settings. On first use Nexus K downloads OptiScaler and AMD's FSR 4 DLL, puts them next to the game's .exe, and removes them again when you turn this off.</small>
+    <label className="tool-checkbox"><input type="checkbox" checked={value.enabled} onChange={event => update({ enabled: event.target.checked })} /><span>FSR upscaling (any game)</span></label>
+    <small>Runs the game in gamescope at a lower resolution and upscales it to your display with AMD FSR 1 and sharpening. Works on every game, even ones without their own upscaler, and on any GPU. Needs gamescope installed.</small>
     {value.enabled ? <div className="fsr4-options">
-      <label>Preset<select value={value.preset} onChange={event => update({ preset: event.target.value as Fsr4Preset })}>{fsr4Presets.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
       <label>Internal resolution<select value={custom ? 'custom' : String(value.renderScale)} onChange={event => {
         const next = event.target.value;
         setCustom(next === 'custom');
         if (next !== 'custom') update({ renderScale: Number(next) });
-        else if (!value.renderScale) update({ renderScale: 75 });
-      }}>{fsr4Scales.map(([scale, label]) => <option key={scale} value={scale}>{label}</option>)}<option value="custom">Custom…</option></select></label>
-      {custom ? <label>Custom resolution (%)<input type="number" min={25} max={100} step={1} value={value.renderScale || 75}
-        onChange={event => update({ renderScale: Math.min(100, Math.max(25, Math.round(Number(event.target.value) || 75))) })} /></label> : null}
-      <label>FSR 4 model<select value={value.model} onChange={event => update({ model: event.target.value as Fsr4Model })}>{fsr4Models.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-      <label className="tool-checkbox"><input type="checkbox" checked={value.watermark} onChange={event => update({ watermark: event.target.checked })} /><span>Show AMD's FSR 4 watermark (to check that it works)</span></label>
-      <small>Internal resolution is what the game renders before FSR 4 upscales it, as a share of your output resolution. The game window, output resolution and Kilohertz overlay stay at your display's size. Preset picks the FSR 4 tuning; “Game's choice” follows the game's quality setting. Open OptiScaler's own menu in game with Insert.</small>
+      }}>{fsrScales.map(([scale, label]) => <option key={scale} value={scale}>{label}</option>)}<option value="custom">Custom…</option></select></label>
+      {custom ? <label>Custom resolution (%)<input type="number" min={50} max={100} step={1} value={value.renderScale}
+        onChange={event => update({ renderScale: Math.min(100, Math.max(50, Math.round(Number(event.target.value) || 77))) })} /></label> : null}
+      <label>Sharpness<select value={value.sharpness} onChange={event => update({ sharpness: Number(event.target.value) })}>
+        {[[0, 'Sharpest'], [2, 'Sharp (default)'], [5, 'Medium'], [10, 'Soft'], [20, 'Softest']].map(([level, label]) => <option key={level} value={level}>{label}</option>)}
+        {[0, 2, 5, 10, 20].includes(value.sharpness) ? null : <option value={value.sharpness}>Level {value.sharpness}</option>}
+      </select></label>
+      <small>Internal resolution is what the game renders before FSR upscales it, as a share of your display's resolution. The game runs fullscreen in gamescope; the Kilohertz overlay stays at your display's size. Set the game itself to fullscreen or borderless at its highest resolution.</small>
     </div> : null}
   </>;
 }
@@ -1049,7 +1049,7 @@ export function GameLaunchToolFields({ value, change, experimentalUwp = false }:
     <label className="tool-checkbox"><input type="checkbox" checked={value.mangoHud} onChange={event => update({ mangoHud: event.target.checked })} /><span>Enable MangoHud</span></label>
     <label className="tool-checkbox"><input type="checkbox" checked={value.gamescope} onChange={event => update({ gamescope: event.target.checked })} /><span>Run in gamescope</span></label>
     {value.gamescope ? <label>Gamescope options<input value={value.gamescopeArgs} maxLength={2048} placeholder="-W 1920 -H 1080 -f" onChange={event => update({ gamescopeArgs: event.target.value })} /><small>Only options. Nexus adds the game command. MangoHud with gamescope requires mangoapp.</small></label> : null}
-    <Fsr4Fields value={value.fsr4 ?? defaultFsr4} change={fsr4 => update({ fsr4 })} />
+    <FsrFields value={value.fsr ?? defaultFsr} change={fsr => update({ fsr })} />
     <label>Launch options<textarea rows={3} value={value.launchOptions} maxLength={2048} placeholder="PROTON_ENABLE_WAYLAND=1 gamemoderun %command% --launcher-skip" onChange={event => update({ launchOptions: event.target.value })} /><small>NAME=value and wrappers before %command%, game arguments after it. Quotes are supported, not shell expansion. Variables are passed to Wine; Proton-script-only options depend on runtime support.</small></label>
     <small>Tools must already be installed. Applies to this game and its shortcuts, not the launcher.</small>
   </fieldset>;

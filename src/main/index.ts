@@ -32,7 +32,7 @@ import { gameLocaleEnvironment, manifestLocales, manifestTitleId, supportedGameL
 import { antiCheatEnvironment } from './anti-cheat.js';
 import { gameLaunchArguments, preparedGameWine } from './game-launch.js';
 import { prepareGameWrapper, type GameWrapper } from './game-wrapper.js';
-import { Fsr4Assets, prepareFsr4 } from './fsr4.js';
+import { removeOldFsr4 } from './fsr4.js';
 import { normalizeLaunchTools } from '../shared/launch-tools.js';
 import { LauncherUpdater } from './launcher-update.js';
 import { ExperimentalUwp } from './experimental-uwp.js';
@@ -840,8 +840,6 @@ async function gameLocales(game: Game): Promise<string[]> {
   return manifestLocales(xml);
 }
 
-let fsr4Cache: Fsr4Assets | undefined;
-const fsr4Assets = () => fsr4Cache ??= new Fsr4Assets({ root: path.join(app.getPath('userData'), 'fsr4'), fetcher: (url, init) => net.fetch(url, init) });
 
 async function gameTitleId(game: Game): Promise<string | undefined> {
   const xml = await fs.readFile(path.join(game.path, 'MicrosoftGame.config'), 'utf8').catch(() => '');
@@ -940,7 +938,10 @@ async function prepareGameLaunch(id: string): Promise<void> {
     if (pogueWine) addGameLog('Experimental UWP Mode: running with wine-pogue. Untested; online play may risk a ban.');
     const compatibilityDataPath = path.join(dataRoot, 'compatdata', game.id);
     const steamRoot = path.join(app.getPath('home'), '.steam', 'root');
-    launchWrapper = await prepareGameWrapper(wine, game.launchTools, path.join(dataRoot, 'launch-wrappers'), process.env, game.path);
+    // FSR upscales to the primary display's real pixel size.
+    const primary = screen.getPrimaryDisplay(), scale = primary?.scaleFactor || 1;
+    const display = primary?.size?.width ? { width: Math.round(primary.size.width * scale), height: Math.round(primary.size.height * scale) } : undefined;
+    launchWrapper = await prepareGameWrapper(wine, game.launchTools, path.join(dataRoot, 'launch-wrappers'), process.env, game.path, { display, log: addGameLog });
     const protonRunner = pogueWine ? undefined : await prepareProtonRunner(wine, compatibilityDataPath, steamRoot, launchWrapper.command);
     const wineCommand = protonRunner?.command ?? wine;
     args[2] = preparedGameWine(protonRunner, launchWrapper.command);
@@ -981,13 +982,9 @@ async function prepareGameLaunch(id: string): Promise<void> {
     }
     if (protonRunner) addGameLog(`Proton prefix: ${protonRunner.compatibilityDataPath}/pfx`);
     else await fs.mkdir(legacyPrefixRoot, { recursive: true });
-    // FSR 4 (OptiScaler) is set up, or removed again, before every launch; a failure never blocks the game.
-    if (protonRunner) {
-      try {
-        Object.assign(environment, await prepareFsr4({ settings: game.launchTools?.fsr4, gameRoot: game.path, executable: inspected.executable ?? game.executable,
-          prefix: path.join(compatibilityDataPath, 'pfx'), assets: fsr4Assets(), log: addGameLog }));
-      } catch (error) { addGameLog(`FSR 4 was not set up: ${(error as Error).message} Starting the game without it.`); }
-    } else if (game.launchTools?.fsr4?.enabled) addGameLog('FSR 4 needs the Xodus Runtime prefix; starting the game without it.');
+    // Takes out OptiScaler if an earlier version installed it for FSR 4; a failure never blocks the game.
+    if (protonRunner) await removeOldFsr4({ gameRoot: game.path, executable: inspected.executable ?? game.executable, prefix: path.join(compatibilityDataPath, 'pfx'), log: addGameLog })
+      .catch(error => addGameLog(`Old FSR 4 files were not removed: ${(error as Error).message}`));
     const tracked = await spawnGameProcess(pogueWine ? launchWrapper.command : binary, pogueWine ? [path.join(game.path, inspected.executable!)] : args, {
       cwd: game.path,
       // The Proton runner script hands the game the real session bus back, so `xodus run` itself

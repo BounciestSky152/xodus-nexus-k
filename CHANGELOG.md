@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **FSR upscaling now works on any game.** FSR 4 (OptiScaler) is replaced by **FSR upscaling (any game)** in Game settings → Launch tools. It runs the game in gamescope at a lower **Internal resolution** (77% Ultra Quality, 67% Quality, 59% Balanced, 50% Performance, native, or a custom 50–100%) and upscales it to your display with AMD FSR 1 and adjustable **Sharpness**. It doesn't need the game to have its own upscaler and works on any GPU, but it needs gamescope installed; without it the game starts without FSR and the game log says why. Games that had FSR 4 on keep it on as FSR, and the OptiScaler files earlier versions put in the game folder and prefix are removed on the next launch.
+
 - **Party members by name, with pictures and a talking ring.** The party list in the overlay and the Party popover show your gamertag instead of "You" (with "You" underneath), and everyone's profile picture, including people who aren't your friends. A ring around each picture lights up and swells with that person's voice while they talk, like in the Xbox app; yours follows your microphone while you're unmuted.
 - **Select and delete messages.** In an overlay chat, the select button lets you tap messages and delete them. Xbox has no way to delete messages, so they are removed from Nexus K on this computer only; the other person still has them.
 - **Dated message times.** Chat messages show the time for today, then "Yesterday", the weekday for this week, and the date for anything older (with the year once it's a different year). Hover a time for the full date.

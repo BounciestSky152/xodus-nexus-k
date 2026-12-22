@@ -83,3 +83,17 @@ it('fails clearly before starting a configured missing tool',async()=>{
   const {root,wine}=await setup();
   await expect(prepareGameWrapper(wine,{...defaultLaunchTools,mangoHud:true},path.join(root,'wrappers'),{PATH:root})).rejects.toThrow('mangohud');
 });
+it('runs the game in gamescope with FSR at the internal resolution, and without FSR when gamescope is missing', async () => {
+  const { root, tool, wine, env } = await setup();
+  const fsr = { ...defaultLaunchTools, fsr: { enabled: true, renderScale: 50, sharpness: 2 } };
+  const lines: string[] = [];
+  const missing = await prepareGameWrapper(wine, fsr, path.join(root, 'wrappers'), env, root, { display: { width: 1920, height: 1080 }, log: line => lines.push(line) });
+  expect(missing.command).toBe(wine);
+  expect(lines.join('\n')).toContain('FSR needs gamescope');
+  await tool('gamescope', 'printf "[%s]" "$@"');
+  const wrapper = await prepareGameWrapper(wine, { ...fsr, gamescope: true, gamescopeArgs: '--force-grab-cursor' }, path.join(root, 'wrappers'), env, root, { display: { width: 1920, height: 1080 }, log: line => lines.push(line) });
+  const result = await run(wrapper.command, ['Game.exe'], { env });
+  expect(result.output).toBe(`[-W][1920][-H][1080][-w][960][-h][540][-F][fsr][--fsr-sharpness][2][-f][--force-grab-cursor][--][${wine}][Game.exe]`);
+  expect(lines.join('\n')).toContain('renders at 960x540');
+  await wrapper.cleanup();
+});
