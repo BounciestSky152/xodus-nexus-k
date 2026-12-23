@@ -15,7 +15,9 @@ const target = path.resolve(option('--target-dir', path.join(work, 'target')));
 const lockBytes = await fs.readFile(path.join(root, 'assets/backend-source.lock.json'));
 const lock = JSON.parse(lockBytes);
 const authUi = 'electron';
-const features = ['--no-default-features'];
+// Upstream Nexus backend keeps the desktop system keyring behind a feature (its own releases use a
+// portable credential store that only its new launcher reads). Nexus K keeps signing in through the keyring.
+const features = ['--no-default-features', '--features', 'xodus-cli/linux-keyring,xodus-service/linux-keyring'];
 const archSuffix = { x64: 'x86_64', arm64: 'aarch64' }[process.arch];
 if (process.platform !== 'linux' || !archSuffix) throw Error('Build the backend on Linux x86_64 or aarch64');
 const sha = (data, algorithm = 'sha256') => createHash(algorithm).update(data).digest('hex');
@@ -43,26 +45,11 @@ for (const patch of lock.patches) {
 const offline = args.includes('--offline') ? ['--offline'] : [];
 const rustc = command('rustc', ['--version'], true).trim();
 if (!rustc.startsWith(`rustc ${lock.rust} `)) throw Error(`Use the locked Rust toolchain ${lock.rust}`);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus-cli']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'credential_']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'keyring_unlock_', '--', '--test-threads=1']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'keyring_create_', '--', '--test-threads=1']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'keyring_session_', '--', '--test-threads=1']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'keyring_persistence_', '--', '--test-threads=1']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'content_license_']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'smbios_']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'content_ticket_']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'xbox_delegation_ticket_']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus-cli', 'hosted_signin_']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'ticket_diagnostic_']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'xodus', 'xbox_auth_diagnostic_']);
-command('cargo', ['test', '--locked', ...offline, '-p', 'xodus-service', 'store_']);
-command('cargo', ['test', '--locked', ...offline, '-p', 'xodus-service', 'account_metadata_']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'msixvc', 'streaming_']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'msixvc', 'streaming::tests']);
-// Aggregate HTTP probes mutate the process-wide limiter, so run them serially.
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'msixvc', 'streaming_bandwidth_', '--', '--ignored', '--test-threads=1']);
-command('cargo', ['test', '--locked', ...offline, ...features, '-p', 'msixvc', 'package_metadata']);
+// The pinned source's own account-free test plan (synthetic fixtures only), plus Nexus K's additions.
+const plan = JSON.parse(await fs.readFile(path.join(source, 'scripts/test-plan.json'), 'utf8'));
+if (!Array.isArray(plan) || !plan.length || plan.some(args => !Array.isArray(args) || !args.length || args.some(arg => typeof arg !== 'string')))
+  throw Error('Invalid backend test plan');
+for (const args of [...plan, ['-p', 'xodus', 'xbox_auth_diagnostic_']]) command('cargo', ['test', '--locked', ...offline, '--no-default-features', ...args]);
 command('cargo', ['build', '--release', '--locked', ...offline, ...features, '-p', 'xodus-cli', '-p', 'xodus-service']);
 const cli = path.join(target, 'release/xodus-cli');
 for (const name of ['xodus-cli', 'xodus-service']) {

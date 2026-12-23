@@ -68,6 +68,10 @@ export class BackendManager {
         capabilities.streamingBandwidthLimit = Boolean(capabilities.streamingControls && /(?:^|\s)--download-limit-kib(?:\s|$)/m.test(streaming.output));
         capabilities.packageSelection = streaming.code === 0 && capabilities.commands.includes('resolve-package') && /(?:^|\s)--selected-content-id(?:\s|$)/m.test(streaming.output);
       }
+      if (capabilities.commands.includes('logout')) {
+        const logout = await run(binaryPath, ['logout', '--help'], { maxOutput: 100_000 });
+        capabilities.logoutAccounts = logout.code === 0 && /(?:^|\s)--accounts(?:\s|$)/m.test(logout.output);
+      }
       return capabilities.login && capabilities.streaming ? capabilities : null;
     } catch { return null; }
   }
@@ -231,7 +235,7 @@ export class BackendManager {
       }
       const target = path.join(staging, 'target');
       log(`Building ${commit.slice(0, 10)} with Cargo…`);
-      result = await run('cargo', ['build', '--locked', '--release', '--no-default-features', '-p', 'xodus-cli', '-p', 'xodus-service'], {
+      result = await run('cargo', ['build', '--locked', '--release', '--no-default-features', '--features', 'xodus-cli/linux-keyring,xodus-service/linux-keyring', '-p', 'xodus-cli', '-p', 'xodus-service'], {
         cwd: staging,
         env: { ...process.env, CARGO_TARGET_DIR: target },
         onLine: log,

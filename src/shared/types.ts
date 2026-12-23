@@ -19,6 +19,8 @@ export interface BackendCapabilities {
   streamingProgressJson?: boolean;
   streamingControls?: boolean;
   streamingBandwidthLimit?: boolean;
+  /** `logout --accounts`: from backend 0.2.24, where plain `logout` signs out only the Store account. */
+  logoutAccounts?: boolean;
   packageSelection?: boolean;
   nativeSocial?: boolean;
   run: boolean;

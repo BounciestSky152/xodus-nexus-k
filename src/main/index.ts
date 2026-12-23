@@ -521,7 +521,8 @@ async function runAuth(command: 'login' | 'logout'): Promise<void> {
     await accountProfile.select(undefined);
     if (shutdownStarted) throw Error('The launcher is closing.');
     const tracked = command === 'login' ? startAuthTransport(binary, view)
-      : spawnTracked(binary, [command], { onLine: (line) => emitLog('auth', line) });
+      // Sign out means every saved Microsoft account, as before 0.2.24 (where plain `logout` keeps the player account).
+      : spawnTracked(binary, backend.current.capabilities.logoutAccounts ? ['logout', '--accounts'] : [command], { onLine: (line) => emitLog('auth', line) });
     operations.set(id, tracked.child);
     const result = await tracked.result;
     accountRefresh.invalidate();

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Backend 0.2.24: Nexus K's backend now builds on upstream's latest (0.2.24) instead of 0.2.14.** That brings upstream's fixes since 0.2.14, including faster and steadier downloads, a library that stays loaded when part of a Store lookup times out, correctly written empty files in streamed games, and support for games that ask for your Microsoft Store user ID. Sign-ins stay in the system keyring, so nobody has to sign in again, and Nexus K's party and messaging extras are kept. Update it in Settings → Xodus backend.
+
 - **Fixes from upstream Nexus Launcher, fitted to Nexus K.**
   - **The Store no longer gets stuck reloading the same page.** If the Store hands back a page token it already gave, *Load more* ends the list instead of loading that page again, and games already on the list aren't added twice. This covers search results and every Store list.
   - **DLC: bundles and license-only add-ons are told apart.** In a game's Add-ons list, a bundle now shows as **Bundle** (its add-ons are listed separately), and an add-on with nothing to download shows as **License only, nothing to download** (the game checks the license itself). Before, both showed as *Unsupported package*.

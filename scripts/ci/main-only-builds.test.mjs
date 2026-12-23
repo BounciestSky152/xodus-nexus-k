@@ -23,7 +23,8 @@ test('develop/PR checks cannot package or upload launcher candidates',async()=>{
 });
 test('the published backend uses the dedicated UI without WebKit build prerequisites',async()=>{
   const recipe=await fs.readFile('scripts/build-backend.mjs','utf8');
-  assert.match(recipe,/const features = \['--no-default-features'\]/);
+  // Only the system keyring is added on top of no default features: no native WebView.
+  assert.ok(recipe.includes("const features = ['--no-default-features', '--features', 'xodus-cli/linux-keyring,xodus-service/linux-keyring'];"));
   assert.match(recipe,/External sign-in capability missing/);
   const native=(await read('backend')).jobs.build.steps.find(step=>step.name==='Install native build libraries').run;
   assert.doesNotMatch(native,/webkit|libgtk|libsoup/i);

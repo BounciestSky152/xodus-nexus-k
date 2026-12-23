@@ -1,5 +1,5 @@
 diff --git a/crates/xodus-cli/src/commands/native_social.rs b/crates/xodus-cli/src/commands/native_social.rs
-index 8dc302a..02b9544 100644
+index 9073505..c9d1aae 100644
 --- a/crates/xodus-cli/src/commands/native_social.rs
 +++ b/crates/xodus-cli/src/commands/native_social.rs
 @@ -47,12 +47,54 @@ fn message(value: &Value, self_xuid: &str) -> Result<Value, &'static str> {
@@ -62,7 +62,7 @@ index 8dc302a..02b9544 100644
  }
  fn conversation(value: &Value, me: &str, peer: &str) -> Result<Vec<Value>, &'static str> {
      if me == peer || value["networkId"] != "Xbox" || value["type"] != "OneToOne" { return Err("conversation-identity"); }
-@@ -390,15 +432,17 @@ async fn request(tokens: &TokenManager, mut action: Action, input:Option<&str>)
+@@ -414,15 +456,17 @@ async fn request(tokens: &TokenManager, mut action: Action, input:Option<&str>,
      // Validate stdin before accessing credentials or the network.
      let send = if matches!(action,Action::SendMessage) {
          let body=input.ok_or("send-input")?;
@@ -82,9 +82,9 @@ index 8dc302a..02b9544 100644
 +        if let Some(image) = image { return chat_session::send_image(tokens, expected, recipient, body, image).await; }
 +        return chat_session::send(tokens, expected, recipient, body.ok_or("send-text")?).await;
      }
-     let (client, authorization, account, self_xuid) = xbox_session_identity(tokens).await?;
+     let (client, authorization, account, self_xuid) = transport.session(tokens, &snapshot.cache_binding()).await?;
      let self_xuid=self_xuid.filter(|s| xuid(s)).ok_or("xsts-user-id")?;
-@@ -462,7 +506,8 @@ fn wire(value:&Value)->Result<(u64,Action,Option<String>),&'static str>{
+@@ -486,7 +530,8 @@ fn wire(value:&Value)->Result<(u64,Action,Option<String>),&'static str>{
          (Some("profile"),2)=>Action::Profile{xuid:args[1].as_str().filter(|s|*s=="me"||xuid(s)).ok_or("profile-xuid")?.into()},
          _=>return Err("social-wire-action"),
      };
@@ -94,8 +94,8 @@ index 8dc302a..02b9544 100644
      if matches!(action,Action::Party|Action::People|Action::SendMessage)!=body.is_some(){return Err("social-wire-input");}
      Ok((id,action,body))
  }
-@@ -470,9 +515,11 @@ async fn listen(tokens:&TokenManager)->ExitCode{
-     let stdin=io::stdin();let mut input=stdin.lock();
+@@ -495,9 +540,11 @@ async fn listen(tokens:&TokenManager)->ExitCode{
+     let mut transport = SocialTransport::default();
      loop{
          let mut bytes=Vec::new();
 -        let count=match (&mut input).take(512*1024+1).read_until(b'\n',&mut bytes){Ok(n)=>n,Err(_)=>return ExitCode::FAILURE};
@@ -108,7 +108,7 @@ index 8dc302a..02b9544 100644
          let parsed=serde_json::from_slice::<Value>(&bytes).map_err(|_|"social-wire-json").and_then(|v|wire(&v));
          let(id,action,body)=match parsed{Ok(v)=>v,Err(_)=>return ExitCode::FAILURE};
          let seconds=if matches!(action,Action::SendMessage){55}else{45};
-@@ -487,7 +534,8 @@ pub async fn run(tokens: &TokenManager, action: Action) -> ExitCode {
+@@ -512,7 +559,8 @@ pub async fn run(tokens: &TokenManager, action: Action) -> ExitCode {
      if matches!(action,Action::Listen){return listen(tokens).await;}
      let input=if matches!(action,Action::Party|Action::People|Action::SendMessage){
          let mut bytes=Vec::new();
@@ -118,7 +118,7 @@ index 8dc302a..02b9544 100644
          match String::from_utf8(bytes){Ok(body)=>Some(body),Err(_)=>return ExitCode::FAILURE}
      }else{None};
      let seconds=if matches!(action,Action::SendMessage){55}else{45};
-@@ -499,6 +547,29 @@ pub async fn run(tokens: &TokenManager, action: Action) -> ExitCode {
+@@ -524,6 +572,29 @@ pub async fn run(tokens: &TokenManager, action: Action) -> ExitCode {
  }
  
  #[cfg(test)] mod tests {
@@ -149,7 +149,7 @@ index 8dc302a..02b9544 100644
          "timestamp":"2026-10-28T12:00:00Z","contentPayload":{"content":{"parts":[{"contentType":"text","text":"Synthetic"}]}}}) }
      #[test] fn native_conversation_binds_both_users_network_and_unique_ordered_messages() {
 diff --git a/crates/xodus-cli/src/commands/native_social_session.rs b/crates/xodus-cli/src/commands/native_social_session.rs
-index 4e74596..61fc280 100644
+index 4ef348e..46718ce 100644
 --- a/crates/xodus-cli/src/commands/native_social_session.rs
 +++ b/crates/xodus-cli/src/commands/native_social_session.rs
 @@ -163,6 +163,12 @@ impl Session {
@@ -173,7 +173,7 @@ index 4e74596..61fc280 100644
 +pub(super) async fn send_image(tokens: &TokenManager, expected: &str, peer: &str, text: Option<&str>, image: super::OutgoingImage) -> Result<Value, &'static str> {
 +    let mut session = Session::new(tokens, expected).await?;
 +    session.allowed(peer).await?;
-+    account_unchanged(tokens, &session.account, &session.principal)?;
++    tokens.validate_user_token_snapshot(&session.snapshot).map_err(|_| "account-changed")?;
 +    let slot = session.get(format!("https://xblmessaging.xboxlive.com/network/Xbox/users/me/upload/{}", image.file_type), "image-slot-http").await?;
 +    let (attachment, upload) = upload_slot(&slot)?;
 +    // The upload link is pre-authorized; Xbox credentials are never sent to it.
@@ -184,12 +184,12 @@ index 4e74596..61fc280 100644
 +    if uploaded.status().as_u16() != 201 { return Err("image-upload-failed"); }
 +    let hash = uploaded.headers().get("content-md5").and_then(|v| v.to_str().ok())
 +        .filter(|s| !s.is_empty() && s.len() <= 64 && !s.chars().any(char::is_control)).ok_or("image-upload-hash")?.to_owned();
-+    account_unchanged(tokens, &session.account, &session.principal)?;
++    tokens.validate_user_token_snapshot(&session.snapshot).map_err(|_| "account-changed")?;
 +    let request = session.client.post(format!("https://xblmessaging.xboxlive.com/network/Xbox/users/me/conversations/users/xuid({peer})"))
 +        .header("x-xbl-contract-version", "1").header("X-Xbl-ClientSeqNum", chrono::Utc::now().timestamp_millis())
 +        .json(&image_message(text, &attachment, &hash, &image));
 +    let value = session.post(request).await?;
-+    account_unchanged(tokens, &session.account, &session.principal)?;
++    tokens.validate_user_token_snapshot(&session.snapshot).map_err(|_| "account-changed")?;
 +    Ok(json!({"schema":1,"kind":"sent","account":session.account,"items":[receipt(&value)?]}))
 +}
 +

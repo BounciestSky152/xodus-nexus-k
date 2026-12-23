@@ -1,5 +1,16 @@
 # Shared Nexus backend
 
+## Source
+
+From 0.2.24 the Nexus K backend is built from upstream
+[Nexus backend](https://github.com/domsvoboda/nexus-backend) at the commit pinned in
+`assets/backend-source.lock.json`, plus Nexus K's own social patches (party
+visibility, kick, photo messages and game invites). The fixes the older recipe
+carried as separate patches on Xodus are part of that source. Nexus K builds it
+with the desktop system keyring (`linux-keyring`), so existing sign-ins keep
+working; upstream's own releases use a portable credential store instead. The
+build runs the source's own account-free test plan (`scripts/test-plan.json`).
+
 `patchId` identifies the exact source recipe. `compatibility` identifies the
 game-launch contract accepted by existing launchers. A credential-only hotfix
 keeps that contract when its launch arguments and behavior remain unchanged.

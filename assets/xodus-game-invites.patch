@@ -1,5 +1,5 @@
 diff --git a/crates/xodus-cli/src/commands/native_social_party.rs b/crates/xodus-cli/src/commands/native_social_party.rs
-index 068f1bf..729e3c8 100644
+index 560c348..897e8d4 100644
 --- a/crates/xodus-cli/src/commands/native_social_party.rs
 +++ b/crates/xodus-cli/src/commands/native_social_party.rs
 @@ -17,6 +17,25 @@ fn id(value:&Value)->Result<&str,&'static str>{
@@ -42,7 +42,7 @@ index 068f1bf..729e3c8 100644
          _=>return Err("party-operation"),
      }
      Ok(op)
-@@ -84,7 +110,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+@@ -87,7 +113,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
      let(client,authorization,account,self_xuid)=xbox_session_identity(tokens).await?;
      if input["account"]!=account{return Err("account-changed");}
      let self_xuid=self_xuid.filter(|s|super::native_social::xuid(s)).ok_or("xsts-user-id")?;
@@ -51,7 +51,7 @@ index 068f1bf..729e3c8 100644
      let region=if matches!(operation,"create"|"join"|"accept-invite"){Some(relay_region(tokens,&account).await?)}else{None};
      let connection=||json!({"isBroadcasting":false,"allowedInBroadcast":false,"textToSpeechEnabled":false,
          "chat":{"connectionId":input["connectionId"],"serverNonce":input["serverNonce"]},
-@@ -107,14 +133,17 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+@@ -110,14 +136,17 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
          "invite"=>client.post(format!("{root}/parties/{session}/invite")).json(&json!({"inviteeXuids":[input["xuid"]]})),
          "kick"=>client.post(format!("{root}/parties/{session}/kick")).json(&json!({"kickXuids":[input["xuid"]]})),
          "set-joinability"=>client.put(format!("{root}/parties/{session}/joinability")).json(&json!({"joinability":input["joinability"]})),
@@ -71,7 +71,7 @@ index 068f1bf..729e3c8 100644
      let status=response.status().as_u16();
      if status==401{super::profile::invalidate_social_session(tokens);}
      if !(200..=299).contains(&status){
-@@ -148,7 +177,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+@@ -151,7 +180,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
      match status{
          200..=299=>(),401|403=>return Err("party-permission-denied"),429=>return Err("party-rate-limited"),_=>return Err("party-http-status"),
      }
@@ -80,7 +80,7 @@ index 068f1bf..729e3c8 100644
          let bytes=bounded(response,1024*1024).await?;
          let value:Value=serde_json::from_slice(&bytes).map_err(|_|"party-json")?;
          match operation{
-@@ -157,6 +186,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+@@ -160,6 +189,7 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
                  let sessions:Result<Vec<_>,_>=rows.iter().map(|v|id(&v["id"]).map(str::to_owned)).collect();json!({"ids":sessions?})
              },
              "voice-policy"=>json!({"isAllowed":value["isAllowed"].as_bool().ok_or("voice-policy-shape")?}),
@@ -88,7 +88,7 @@ index 068f1bf..729e3c8 100644
              // The service answers with the updated party; the change stands even if that shape moves.
              "set-joinability"|"kick"=>document(&value,&self_xuid).unwrap_or_else(|_|json!({"success":true})),
              _=>document(&value,&self_xuid)?,
-@@ -168,6 +198,29 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
+@@ -171,6 +201,29 @@ pub(super) async fn request(tokens:&TokenManager,body:&str)->Result<Value,&'stat
  
  #[cfg(test)]mod tests{
      use super::*;
