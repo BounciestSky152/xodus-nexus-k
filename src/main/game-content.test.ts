@@ -128,3 +128,25 @@ it('does not retain completion after manifest or payload changes', async () => {
   await fs.writeFile(path.join(f.directory, 'appxmanifest.xml'), appxXml.replace('1.0.0.0', '2.0.0.0'));
   expect(await f.manager.roots(f.game)).toEqual([]);
 });
+
+it('tells license-only add-ons and content bundles apart from unsupported packages', () => {
+  const data = catalog();
+  // A licensed add-on whose SKUs declare no packages is unlocked by its license alone.
+  data.Products[1].DisplaySkuAvailabilities = [{ Sku: { Properties: { IsTrial: false, Packages: null } } }] as never;
+  data.Products[2].DisplaySkuAvailabilities = [{ Sku: { Properties: { IsTrial: false, Packages: [] } } }] as never;
+  let items = contentOffers(contentManifest(baseXml), data, { [OWN]: 'owned', [GP]: 'gamepass' }).items;
+  expect(items[0]).toMatchObject({ productId: OWN, status: 'license-only', access: 'owned' });
+  expect(items[1]).toMatchObject({ productId: GP, status: 'license-only', access: 'gamepass' });
+  // One that bundles other add-ons is a bundle, even without packages of its own.
+  Object.assign(data.Products[1].DisplaySkuAvailabilities[0].Sku.Properties, { BundledSkus: [{ BigId: PAID }] });
+  items = contentOffers(contentManifest(baseXml), data, { [OWN]: 'owned' }).items;
+  expect(items[0]).toMatchObject({ productId: OWN, status: 'bundle' });
+  expect(contentOffers(contentManifest(baseXml), data, { [OWN]: 'owned' }).packages).toEqual([]);
+  // Without a license neither is shown as available, and SKUs that leave Packages out stay unsupported.
+  expect(items[2]).toMatchObject({ productId: PAID, status: 'unlicensed' });
+  data.Products[2].DisplaySkuAvailabilities = [{ Sku: { Properties: { IsTrial: false } } }] as never;
+  expect(contentOffers(contentManifest(baseXml), data, { [GP]: 'gamepass' }).items[1].status).toBe('unsupported');
+  // Trial and pre-order SKUs don't count.
+  data.Products[2].DisplaySkuAvailabilities = [{ Sku: { Properties: { IsTrial: true, Packages: [] } } }, { Sku: { Properties: { IsTrial: false, IsPreOrder: true, Packages: [] } } }] as never;
+  expect(contentOffers(contentManifest(baseXml), data, { [GP]: 'gamepass' }).items[1].status).toBe('unsupported');
+});

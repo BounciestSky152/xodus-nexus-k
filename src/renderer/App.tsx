@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { PartyStatus, socialReadiness } from './PartyStatus';
+import { storePageState, storeRequested } from './store-pagination';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
 import { chartTakesGenre, storeChartLabel, storeCharts, storeGenres, type StoreChart, type StoreCollectionRequest, type StoreGenre } from '../shared/store-collections';
 import {
@@ -567,10 +568,11 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
 }) {
   const startPackageInstall = usePackageInstall();
   const mainRef = useRef<HTMLElement>(null);
-  const [catalog, setCatalog] = useState<CatalogSearchResult>();
+  // `requested`: the page tokens this search has used, so a repeated one can't reload a page forever.
+  const [catalog, setCatalog] = useState<CatalogSearchResult & { requested?: readonly string[] }>();
   // Every Store chart is a shelf on the Store home: the list, or the error that kept it from loading.
   const [shelves, setShelves] = useState<Partial<Record<StoreChart, CatalogSearchResult | string>>>({});
-  const [collection, setCollection] = useState<{ request: StoreCollectionRequest; result?: CatalogSearchResult; error?: string }>();
+  const [collection, setCollection] = useState<{ request: StoreCollectionRequest; result?: CatalogSearchResult; error?: string; requested?: readonly string[] }>();
   const [filters, setFilters] = useState<StoreFilters>(defaultStoreFilters);
   const myTier = data.auth.stored === true ? currentGamePassTier(data.auth.subscription) : undefined;
   const view = (products: CatalogProduct[]) => sortCatalogProducts(filterCatalogProducts(products, filters, myTier), sort);
@@ -624,11 +626,14 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
   }
 
   async function loadMore() {
-    if (!catalog?.cursor) return;
+    const shown = catalog;
+    if (!shown?.cursor) return;
+    const requested = storeRequested({ requested: shown.requested ?? [] }, shown.cursor);
     setLoadingMore(true);
     try {
-      const next = await window.launcher.searchCatalog(catalog.query, catalog.cursor);
-      setCatalog({ ...next, products: [...catalog.products, ...next.products] });
+      const next = await window.launcher.searchCatalog(shown.query, shown.cursor);
+      const page = storePageState(shown.products, next, requested);
+      setCatalog(current => current === shown ? { ...next, products: page.products, cursor: page.cursor, hasMore: page.hasMore, requested } : current);
     } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
     finally { setLoadingMore(false); }
   }
@@ -636,13 +641,14 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
   async function loadMoreCollection() {
     const shown = collection;
     if (!shown?.result?.cursor) return;
+    const requested = storeRequested({ requested: shown.requested ?? [] }, shown.result.cursor);
     setLoadingMore(true);
     try {
       const next = await window.launcher.getCatalogCollection({ ...shown.request, page: Number(shown.result.cursor) });
       setCollection(current => {
         if (current?.request !== shown.request || !current.result) return current;
-        const known = new Set(current.result.products.map(product => product.productId));
-        return { ...current, result: { ...next, products: [...current.result.products, ...next.products.filter(product => !known.has(product.productId))] } };
+        const page = storePageState(current.result.products, next, requested);
+        return { ...current, requested, result: { ...next, products: page.products, cursor: page.cursor, hasMore: page.hasMore } };
       });
     } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); }
     finally { setLoadingMore(false); }
@@ -969,7 +975,7 @@ function AccountGamesForUser(props: AccountGamesProps) {
 
 export function ContentList({ plan, disabled, pending, install }: { plan: GameContentPlan; disabled: boolean; pending?: string; install: (id: string) => void }) {
   return <div className="content-list">{plan.items.length ? plan.items.map(item => <article key={item.productId}>
-    <div><strong title={item.title}>{item.title}</strong><small>{item.access === 'owned' ? 'Owned' : item.access === 'gamepass' ? 'Game Pass' : 'License not verified'} · {item.status === 'installed' ? 'Installed' : item.status === 'available' ? 'Not installed' : item.status === 'unsupported' ? 'Unsupported package' : 'Unavailable'}</small>
+    <div><strong title={item.title}>{item.title}</strong><small>{item.access === 'owned' ? 'Owned' : item.access === 'gamepass' ? 'Game Pass' : 'License not verified'} · {item.status === 'installed' ? 'Installed' : item.status === 'available' ? 'Not installed' : item.status === 'unsupported' ? 'Unsupported package' : item.status === 'bundle' ? 'Bundle' : item.status === 'license-only' ? 'License only, nothing to download' : 'Unavailable'}</small>
       {item.downloadBytes ? <small>Download: {(item.downloadBytes / 1024 ** 2).toFixed(1)} MiB</small> : null}<small>{item.note}</small></div>
     <button className="secondary" disabled={disabled || Boolean(pending) || !item.access || !['available', 'installed'].includes(item.status)} onClick={() => install(item.productId)}><Download />{pending === item.productId ? 'Preparing…' : item.status === 'installed' ? 'Repair' : 'Install'}</button>
   </article>) : <p>No related content packages are declared by this game.</p>}</div>;

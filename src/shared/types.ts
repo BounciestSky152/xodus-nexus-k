@@ -277,7 +277,8 @@ export interface GameContentItem {
   productId: string;
   title: string;
   access?: 'owned' | 'gamepass';
-  status: 'installed' | 'available' | 'unlicensed' | 'unsupported';
+  /** bundle: contains other add-ons, listed separately; license-only: nothing to download, the game checks the license. */
+  status: 'installed' | 'available' | 'unlicensed' | 'unsupported' | 'bundle' | 'license-only';
   downloadBytes?: number;
   note: string;
 }

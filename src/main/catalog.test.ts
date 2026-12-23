@@ -128,6 +128,20 @@ describe('CatalogService', () => {
     expect(result.map(p=>p.title)).toEqual(['Licensed PC Game']);
     expect(result[0].installability).toBe('supported');
   });
+  it('ends search paging when a page hands back its own token instead of loading it again', async () => {
+    const fetcher = (async (input: URL | RequestInfo) => {
+      const url = String(input);
+      // Every page answers with the token it was asked for.
+      const page = { ...search, cursor: new URL(url).searchParams.get('cursor') ?? 'first' };
+      return new Response(JSON.stringify(url.includes('displaycatalog') ? catalog : page), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as typeof fetch;
+    const service = new CatalogService(fetcher);
+    const first = await service.search('gears', 'US');
+    expect(first).toMatchObject({ cursor: 'first', hasMore: true });
+    const repeated = await service.search('gears', 'US', 'first');
+    expect(repeated.cursor).toBeUndefined();
+    expect(repeated.hasMore).toBe(false);
+  });
   it('queries games and enriches them with display catalog package metadata', async () => {
     const urls: string[] = [];
     const fetcher = (async (input: URL | RequestInfo) => {

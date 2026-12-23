@@ -463,6 +463,8 @@ export class CatalogService {
     if (!searchResponse.ok) throw new Error(`Microsoft Store search returned HTTP ${searchResponse.status}.`);
     const search = await searchResponse.json() as StoreSearchResponse;
     const value = await this.result(search, query, market, true);
+    // A page that hands back its own token would load itself forever: it's the last page.
+    if (cursor && value.cursor === cursor) { value.cursor = undefined; value.hasMore = false; }
     this.cache.set(cacheKey, { expires: Date.now() + CACHE_TTL_MS, value });
     return structuredClone(value);
   }

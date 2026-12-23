@@ -1,3 +1,5 @@
+import { xboxAuthDiagnostic, xboxAuthFailureMessage } from './xbox-auth-diagnostic.js';
+
 /** Fixed codes only. Never return an arbitrary backend/provider message. */
 export const sessionStages = new Set([
   'session-user-unavailable', 'session-user-expired', 'session-user-invalid',
@@ -16,13 +18,17 @@ export function ticketFailureDiagnostic(line: string): { stage: string; serviceC
 export function sessionFailureMessage(output: string): string | undefined {
   let last: string | undefined;
   let serviceCode: string | undefined;
+  let xbox: string | undefined;
   for (const line of output.slice(-64_000).split(/\r?\n/)) {
+    const xboxAuth = xboxAuthDiagnostic(line);
+    if (xboxAuth) { last = 'xbox-auth'; xbox = xboxAuthFailureMessage(xboxAuth); serviceCode = undefined; continue; }
     const ticket = ticketFailureDiagnostic(line);
     if (ticket) { last = ticket.stage; serviceCode = ticket.serviceCode; continue; }
     const match = /^NEXUS_SESSION_DIAGNOSTIC_V1 ([a-z-]{1,60})$/.exec(line);
     if (match?.[1] === 'ticket-response-received') { last = undefined; serviceCode = undefined; }
     else if (match && sessionStages.has(match[1]) && !['ticket-retry', 'session-device-refresh'].includes(match[1])) { last = match[1]; serviceCode = undefined; }
   }
+  if (last === 'xbox-auth') return xbox;
   if (last === 'session-user-unavailable') return 'Stored Microsoft sign-in could not be read. Unlock the system keyring and try Refresh again; if it persists, sign in again in Settings.';
   if (last === 'session-user-expired' || last === 'session-user-invalid') return 'Your Microsoft sign-in has expired or is invalid. Sign in again in Settings. Your saved account has not been deleted.';
   if (last === 'session-device-unavailable' || last === 'session-device-invalid') return 'Microsoft device credentials are unavailable. Check that the system keyring is unlocked, then sign in again in Settings.';

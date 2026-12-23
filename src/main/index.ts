@@ -48,6 +48,8 @@ import { InstallQueue, assertActivityCompatible, assertInstallDestination, canon
 import { GameDisplayBlocker } from './game-display.js';
 import { GameShortcuts, shortcutArguments, shortcutInstanceData, shortcutInstanceRequest, type ShortcutDestination } from './game-shortcuts.js';
 import { ShortcutLaunch } from './shortcut-launch.js';
+import { acceptSteamHandoff, captureSteamLaunchEnvironment, gameSteamContext, offerSteamHandoff, steamGameEnvironment, steamHandoffRequest,
+  steamOverlayFiltered, steamOverlayLibraries, type SteamGameContext, type SteamHandoff, type SteamLaunchEnvironment, type SteamLaunchLease } from './steam-launch-context.js';
 import { loadShortcutIcon } from './shortcut-icon.js';
 import { AccountProfile } from './account-profile.js';
 import { AccountRefresh, readAccount } from './account-refresh.js';
@@ -171,6 +173,10 @@ let backendDiagnostics: BackendDiagnostics;
 let runtime: RuntimeManager;
 const operations = new Map<string, ChildProcessWithoutNullStreams>();
 const gameProcesses = new Map<string, GameProcess>();
+const gameFinalizations = new Map<string, Promise<void>>();
+const steamLeases = new Set<SteamLaunchLease>();
+let steamLauncherSession: { environment: SteamLaunchEnvironment; overlayFiltered: boolean; lease: SteamLaunchLease } | undefined;
+interface LaunchRequest { gameId?: string; steam?: SteamHandoff }
 const cancelledDownloads = new Set<string>();
 const downloadCancellations = new Map<string, Promise<void>>();
 let downloadCleanup: DownloadCleanup;
@@ -211,7 +217,7 @@ let finalizingGame = false;
 let shortcutOnly = false;
 let launchReady = false;
 let windowOpening: Promise<void> | undefined;
-const pendingRequests: (string | undefined)[] = [];
+const pendingRequests: LaunchRequest[] = [];
 const pendingShortcutErrors: unknown[] = [];
 let startupRequest: ReturnType<typeof shortcutArguments> = {};
 let startupError: Error | undefined;
@@ -228,21 +234,40 @@ if (process.platform === 'linux') {
 // Electron's lock is scoped to userData, so independent profiles stay isolated.
 // `--toggle-overlay` lets any window manager bind a key to the overlay.
 const toggleOverlayRequest = process.argv.includes('--toggle-overlay');
+// From upstream Nexus Launcher: a Steam shortcut that finds Nexus K already running hands over its Steam
+// context (controller input, overlay identity) and stays alive until that game ends, so Steam keeps tracking it.
+let steamOffer: ReturnType<typeof offerSteamHandoff> | undefined;
+// This process itself was started by Steam. The packaged wrapper removed the
+// overlay before Electron started; only that fact is kept, never a path.
+let primarySteam: SteamLaunchEnvironment | undefined;
+let primaryOverlayFiltered = false;
+try {
+  const environment = !demoMode && !startupError && !toggleOverlayRequest ? captureSteamLaunchEnvironment(process.env) : undefined;
+  if (environment) primarySteam = environment;
+  if (environment) steamOffer = offerSteamHandoff(environment, () => app.quit(),
+    undefined, steamOverlayFiltered(process.env));
+} catch (error) { startupError = error as Error; }
 // A toggle request never starts Nexus: with no running instance there is nothing to toggle.
-const primaryInstance = (demoMode || app.requestSingleInstanceLock({ ...shortcutInstanceData(startupRequest, Boolean(startupError)), ...(toggleOverlayRequest ? { nexusOverlay: 'toggle' } : {}) }))
+const primaryInstance = (demoMode || app.requestSingleInstanceLock({ ...shortcutInstanceData(startupRequest, Boolean(startupError)),
+  ...(toggleOverlayRequest ? { nexusOverlay: 'toggle' } : {}), ...(steamOffer ? { nexusSteam: steamOffer.handoff } : {}) }))
   && !(toggleOverlayRequest && !demoMode);
-if (!primaryInstance) app.quit();
-else if (!demoMode) app.on('second-instance', (_event, _argv, _workingDirectory, additionalData) => {
+// The primary may use its bootstrap marker only together with its validated
+// Steam startup identity. Contextual requests still take precedence per game.
+if (primaryInstance && primarySteam) primaryOverlayFiltered = steamOverlayFiltered(process.env);
+if (primaryInstance) steamOffer?.close();
+if (!primaryInstance && !steamOffer) app.quit();
+else if (primaryInstance && !demoMode) app.on('second-instance', (_event, _argv, _workingDirectory, additionalData) => {
   if ((additionalData as { nexusOverlay?: unknown } | null)?.nexusOverlay === 'toggle') { overlay?.toggle(); return; }
-  try { receiveLaunchRequest(shortcutInstanceRequest(additionalData, app.getPath('userData')).gameId); }
+  try { receiveLaunchRequest({ gameId: shortcutInstanceRequest(additionalData, app.getPath('userData')).gameId,
+    steam: steamHandoffRequest(additionalData) }); }
   catch (error) {
     if (launchReady) void shortcutError(error);
     else pendingShortcutErrors.push(error);
   }
 });
-const shortcutLaunch = new ShortcutLaunch(
+const shortcutLaunch = new ShortcutLaunch<SteamGameContext>(
   () => gameOperation?.kind === 'launch' && ['preparing', 'running', 'stopping'].includes(gameOperation.status) ? gameOperation.gameId : undefined,
-  (id) => launchGame(id),
+  (id, context) => launchGame(id, context),
 );
 
 async function showLauncher(): Promise<void> {
@@ -263,10 +288,37 @@ function finishShortcutSession(): void {
   // Account service and game-process cleanup must finish before normal quit.
   if (shortcutOnly && !shortcutLaunch.preparing && !preparingLaunch && !finalizingGame && downloadCancellations.size === 0 && installQueue.size === 0 && operations.size === 0 && serviceSessions.size === 0) app.quit();
 }
-function receiveLaunchRequest(id?: string): void {
-  if (!launchReady) { pendingRequests.push(id); return; }
-  if (!id) { void showLauncher(); return; }
-  void shortcutLaunch.request(id).catch(shortcutError).finally(finishShortcutSession);
+function receiveLaunchRequest(request: LaunchRequest): void {
+  if (!launchReady) { pendingRequests.push(request); return; }
+  void handleLaunchRequest(request).catch(shortcutError).finally(finishShortcutSession);
+}
+async function handleLaunchRequest({ gameId, steam }: LaunchRequest): Promise<void> {
+  let lease: SteamLaunchLease | undefined;
+  try {
+    if (steam) { lease = await acceptSteamHandoff(steam); steamLeases.add(lease); }
+    if (!gameId) {
+      await showLauncher();
+      if (lease && steam) {
+        lease.signal.throwIfAborted();
+        // Opening another alias must not detach or stop an existing session.
+        if (steamLauncherSession && !steamLauncherSession.lease.signal.aborted) return;
+        const session = { environment: steam.environment, overlayFiltered: steam.overlayFiltered === true, lease };
+        steamLauncherSession = session;
+        const owned = lease;
+        owned.signal.addEventListener('abort', () => {
+          steamLeases.delete(owned);
+          if (steamLauncherSession === session) steamLauncherSession = undefined;
+        }, { once: true });
+        lease = undefined; // Launcher lifetime, released on shutdown or Steam Stop.
+      }
+      return;
+    }
+    await shortcutLaunch.request(gameId, steam && lease ? { environment: steam.environment,
+      overlayFiltered: steam.overlayFiltered === true, signal: lease.signal } : undefined);
+    // Preparation returning is not game exit. Steam must keep its tracked
+    // secondary alive through account-service and process cleanup too.
+    if (lease) await gameFinalizations.get(gameId);
+  } finally { if (lease) { steamLeases.delete(lease); lease.close(); } }
 }
 
 function snapshot(): AppSnapshot {
@@ -846,14 +898,14 @@ async function gameTitleId(game: Game): Promise<string | undefined> {
   return manifestTitleId(xml);
 }
 
-async function launchGame(id: string): Promise<void> {
+async function launchGame(id: string, steam?: SteamGameContext): Promise<void> {
   ensureIdle('launch');
   preparingLaunch = true;
-  try { await prepareGameLaunch(id); }
+  try { await prepareGameLaunch(id, steam); }
   finally { preparingLaunch = false; }
 }
 
-async function prepareGameLaunch(id: string): Promise<void> {
+async function prepareGameLaunch(id: string, steam?: SteamGameContext): Promise<void> {
   const game = store.games.find((entry) => entry.id === id);
   if (!game) throw new Error('Game not found.');
   const target = await canonicalInstallPath(game.path);
@@ -932,7 +984,21 @@ async function prepareGameLaunch(id: string): Promise<void> {
   let serviceSession: XodusServiceSession | undefined;
   let launchWrapper: GameWrapper | undefined;
   let releaseDisplay = () => {};
+  // Keep the authenticated request/session authoritative, including an explicit
+  // false. Only an otherwise context-free launch may use this primary's own
+  // validated Steam startup, covering both a cold shortcut and the Play button.
+  const steamContext = gameSteamContext({
+    request: steam ?? (steamLauncherSession ? { environment: steamLauncherSession.environment,
+      overlayFiltered: steamLauncherSession.overlayFiltered, signal: steamLauncherSession.lease.signal } : undefined),
+    primary: primarySteam ? { environment: primarySteam, overlayFiltered: primaryOverlayFiltered } : undefined,
+  });
+  const launchEnvironment = steamGameEnvironment(process.env, steamContext?.environment);
+  const restoreSteamOverlay = steamContext?.overlayFiltered === true;
+  const steamSignal = steam?.signal ?? steamLauncherSession?.lease.signal;
+  let removeSteamStop = () => {};
   try {
+    if (steam || steamLauncherSession) writeLaunchLog('Steam launch context forwarded from a shortcut.');
+    steamSignal?.throwIfAborted();
     if (game.launchTools?.dualSenseCompatibility) writeLaunchLog('DualSense compatibility mode enabled for this game (054c:0ce6).');
     const legacyPrefixRoot = path.join(dataRoot, pogueWine ? 'pogue-prefixes' : 'prefixes', game.id);
     if (pogueWine) addGameLog('Experimental UWP Mode: running with wine-pogue. Untested; online play may risk a ban.');
@@ -941,7 +1007,15 @@ async function prepareGameLaunch(id: string): Promise<void> {
     // FSR upscales to the primary display's real pixel size.
     const primary = screen.getPrimaryDisplay(), scale = primary?.scaleFactor || 1;
     const display = primary?.size?.width ? { width: Math.round(primary.size.width * scale), height: Math.round(primary.size.height * scale) } : undefined;
-    launchWrapper = await prepareGameWrapper(wine, game.launchTools, path.join(dataRoot, 'launch-wrappers'), process.env, game.path, { display, log: addGameLog });
+    // Steam's overlay is restored only inside the game's Wine/Proton command,
+    // and only from the trusted Steam installation root used above. Auth,
+    // services, prefix preparation and this launcher never receive it.
+    const steamOverlay = restoreSteamOverlay ? await steamOverlayLibraries(steamRoot).catch(() => undefined) : undefined;
+    if (restoreSteamOverlay) writeLaunchLog(steamOverlay
+      ? 'Steam overlay libraries available for the game command.'
+      : 'Steam overlay libraries were not found in the Steam installation; the game starts without the overlay.');
+    launchWrapper = await prepareGameWrapper(wine, game.launchTools, path.join(dataRoot, 'launch-wrappers'), launchEnvironment, game.path,
+      { display, log: addGameLog, steamOverlayLibraries: steamOverlay });
     const protonRunner = pogueWine ? undefined : await prepareProtonRunner(wine, compatibilityDataPath, steamRoot, launchWrapper.command);
     const wineCommand = protonRunner?.command ?? wine;
     args[2] = preparedGameWine(protonRunner, launchWrapper.command);
@@ -954,8 +1028,8 @@ async function prepareGameLaunch(id: string): Promise<void> {
       addGameLog(`VC++ runtime ${installed} verified; launching the original package executable from a temporary decrypted launch view.`);
     }
     const environment = antiCheatEnvironment(gameLocaleEnvironment(gameWindowEnvironment(gameLoggingEnvironment(protonRunner
-      ? { ...process.env }
-      : { ...process.env, WINEPREFIX: legacyPrefixRoot, WINEARCH: 'win64' }, verboseLogs)), locale));
+      ? launchEnvironment
+      : { ...launchEnvironment, WINEPREFIX: legacyPrefixRoot, WINEARCH: 'win64' }, verboseLogs)), locale));
     const contentRoots = await contentManager().roots(game).catch(error => {
       addGameLog(`Managed content discovery unavailable: ${(error as Error).message}`);
       return [] as string[];
@@ -985,6 +1059,7 @@ async function prepareGameLaunch(id: string): Promise<void> {
     // Takes out OptiScaler if an earlier version installed it for FSR 4; a failure never blocks the game.
     if (protonRunner) await removeOldFsr4({ gameRoot: game.path, executable: inspected.executable ?? game.executable, prefix: path.join(compatibilityDataPath, 'pfx'), log: addGameLog })
       .catch(error => addGameLog(`Old FSR 4 files were not removed: ${(error as Error).message}`));
+    steamSignal?.throwIfAborted();
     const tracked = await spawnGameProcess(pogueWine ? launchWrapper.command : binary, pogueWine ? [path.join(game.path, inspected.executable!)] : args, {
       cwd: game.path,
       // The Proton runner script hands the game the real session bus back, so `xodus run` itself
@@ -998,8 +1073,25 @@ async function prepareGameLaunch(id: string): Promise<void> {
     releaseDisplay = gameDisplay.acquire();
     gameOperation.status = 'running';
     gameOperation.phase = 'Xodus is running; waiting for the game window…';
+    if (steamSignal) {
+      let forceTimer: ReturnType<typeof setTimeout> | undefined;
+      const stop = () => {
+        if (gameOperation?.id === operationId) {
+          gameOperation.status = 'stopping'; gameOperation.phase = 'Stopping Xodus and Wine…'; scheduleSnapshot();
+        }
+        void tracked.stop().catch(error => console.error('Steam shortcut stop failed:', error));
+        forceTimer = setTimeout(() => {
+          if (gameProcesses.get(operationId) === tracked) void tracked.forceStop().catch(error => console.error('Steam shortcut force-stop failed:', error));
+        }, 8000);
+        forceTimer.unref();
+      };
+      steamSignal.addEventListener('abort', stop, { once: true });
+      removeSteamStop = () => { steamSignal.removeEventListener('abort', stop); clearTimeout(forceTimer); };
+      if (steamSignal.aborted) stop();
+    }
+    releaseDisplay = gameDisplay.acquire();
     emitSnapshot();
-    void tracked.result.then((result) => {
+    const completion = tracked.result.then((result) => {
       addGameLog(`The Xodus process exited with code ${result.code}.`);
       if (!gameOperation || gameOperation.id !== operationId) return;
       gameOperation.finishedAt = new Date().toISOString();
@@ -1020,6 +1112,7 @@ async function prepareGameLaunch(id: string): Promise<void> {
       gameOperation.phase = gameOperation.error;
       gameOperation.finishedAt = new Date().toISOString();
     }).finally(async () => {
+      removeSteamStop();
       releaseDisplay();
       finalizingGame = true;
       try {
@@ -1036,8 +1129,11 @@ async function prepareGameLaunch(id: string): Promise<void> {
         emitSnapshot();
         if (gameOperation?.status === 'failed' && shortcutOnly) await shortcutError(new Error(gameOperation.error ?? 'The game exited with an error.'));
       } finally { finalizingGame = false; finishShortcutSession(); }
-    });
+    }).finally(() => { if (gameFinalizations.get(id) === completion) gameFinalizations.delete(id); });
+    gameFinalizations.set(id, completion);
+    void completion.catch(error => console.error('Game finalization failed:', error));
   } catch (error) {
+    removeSteamStop();
     releaseDisplay();
     await launchWrapper?.cleanup().catch(() => undefined);
     if (serviceSession) {
@@ -2080,16 +2176,20 @@ app.whenReady().then(async () => {
   void enrichDownloadCovers(store.downloads, currentMarket()).catch(() => { /* Covers are optional. */ });
   void checkLauncherUpdate().then(() => emitSnapshot());
   registerIpc();
-  launchReady = true;
   if (startupRequest.gameId) {
     await refreshAccount(false);
-    receiveLaunchRequest(startupRequest.gameId);
-  } else await showBeforeAccountCheck(showLauncher, refreshInitialAccount, () => {
-    if (shutdownStarted || authState.running || authState.lastResult === 'success') return;
-    authState = { ...authState, note: 'Account status is unavailable. Check the system keyring in Settings, then refresh.' };
-    emitSnapshot();
-  });
-  for (const id of pendingRequests.splice(0)) receiveLaunchRequest(id);
+    // Only now, so a shortcut request that arrives during the account refresh waits for it.
+    launchReady = true;
+    receiveLaunchRequest({ gameId: startupRequest.gameId });
+  } else {
+    launchReady = true;
+    await showBeforeAccountCheck(showLauncher, refreshInitialAccount, () => {
+      if (shutdownStarted || authState.running || authState.lastResult === 'success') return;
+      authState = { ...authState, note: 'Account status is unavailable. Check the system keyring in Settings, then refresh.' };
+      emitSnapshot();
+    });
+  }
+  for (const request of pendingRequests.splice(0)) receiveLaunchRequest(request);
   for (const error of pendingShortcutErrors.splice(0)) void shortcutError(error);
   app.on('activate', () => { void showLauncher(); });
 }).catch((error) => {
@@ -2102,9 +2202,15 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin' && !shortcutOnly) app.quit();
 });
 
-app.on('will-quit', () => { gameDisplay.stop(); overlay?.dispose(); toasts?.dispose(); achievementWatch?.dispose(); void keyringRelay?.close(); });
+app.on('will-quit', () => {
+  gameDisplay.stop(); overlay?.dispose(); toasts?.dispose(); achievementWatch?.dispose(); void keyringRelay?.close();
+  steamOffer?.close();
+  for (const lease of steamLeases) lease.close();
+});
 
 app.on('before-quit', (event) => {
+  // A Steam handoff process only waits for its game; it has nothing of the launcher's to shut down.
+  if (!primaryInstance) return;
   void social?.shutdown();
   installQueue.stop();
   installQueue.stop();

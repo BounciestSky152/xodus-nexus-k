@@ -38,3 +38,17 @@ it('uses the last actionable classification and bounds the inspected output', ()
   expect(sessionFailureMessage(line('ticket-timeout') + line('ticket-retry') + line('ticket-response-received') + 'entitlements rejected')).toBeUndefined();
   expect(sessionFailureMessage(line('session-user-expired') + 'x'.repeat(70_000))).toBeUndefined();
 });
+
+it('explains Xbox sign-in refusals from the backend frame instead of a generic failure', () => {
+  const frame = (stage: string, status: number, code = '00000000') => `NEXUS_XBOX_AUTH_DIAGNOSTIC_V1 ${stage} ${status} ${code}`;
+  expect(sessionFailureMessage(frame('xbox-xsts-http', 401, '8015DC09'))).toBe('This Microsoft account has no Xbox profile yet. Sign in once at xbox.com to create one, then sign in here again. (code 0x8015DC09)');
+  expect(sessionFailureMessage(frame('xbox-xsts-http', 401, '8015DC0E'))).toMatch(/^This is a child account\..*\(code 0x8015DC0E\)$/);
+  expect(sessionFailureMessage(frame('xbox-xsts-http', 401, '8015DCFF'))).toBe('Xbox refused the sign-in (HTTP 401, code 0x8015DCFF). Sign in again in Settings; if it keeps happening, check the account at xbox.com.');
+  expect(sessionFailureMessage(frame('xbox-user-http', 503))).toBe('Xbox sign-in is having problems (HTTP 503). Try again later.');
+  expect(sessionFailureMessage(frame('xbox-user-http', 429))).toMatch(/limiting requests/);
+  expect(sessionFailureMessage(frame('xbox-user-timeout', 0))).toBe('Xbox sign-in timed out. Check your connection and try again.');
+  expect(sessionFailureMessage(frame('xbox-xsts-connect', 0))).toMatch(/^Couldn’t reach Xbox sign-in/);
+  // Malformed or private-looking frames are ignored, and a later diagnostic still wins.
+  expect(sessionFailureMessage(frame('xbox-xsts-http', 401, '8015DC09') + ' PRIVATE')).toBeUndefined();
+  expect(sessionFailureMessage(frame('xbox-xsts-http', 401, '8015DC09') + '\nNEXUS_SESSION_DIAGNOSTIC_V1 ticket-timeout')).toMatch(/timed out/);
+});

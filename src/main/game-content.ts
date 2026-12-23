@@ -64,6 +64,11 @@ function packages(product: RecordValue): RecordValue[] {
     .filter((pkg: RecordValue) => pkg && pkg.PackageFormat === 'MSIXVC' && Array.isArray(pkg.Architectures) && pkg.Architectures.includes('x64')
       && Array.isArray(pkg.PlatformDependencies) && pkg.PlatformDependencies.some((dep: RecordValue) => dep?.PlatformName === 'Windows.Desktop'));
 }
+/** A product's non-trial SKUs; a pre-order is not content yet. */
+function contentSkus(product: RecordValue): RecordValue[] {
+  return (Array.isArray(product?.DisplaySkuAvailabilities) ? product.DisplaySkuAvailabilities : [])
+    .map((row: RecordValue) => row?.Sku?.Properties).filter((props: RecordValue) => props && props.IsTrial === false && props.IsPreOrder !== true);
+}
 export function contentOffers(base: Manifest, catalog: unknown, access: Access): { items: GameContentItem[]; packages: ContentPackage[] } {
   const products = (catalog as RecordValue)?.Products;
   if (!Array.isArray(products) || products.length > 256) throw Error('Invalid content catalog.');
@@ -80,6 +85,13 @@ export function contentOffers(base: Manifest, catalog: unknown, access: Access):
     const title = product?.LocalizedProperties?.find((row: RecordValue) => typeof row?.ProductTitle === 'string')?.ProductTitle?.slice(0, 300) || id;
     const licensed = access[id];
     if (!licensed) return { productId: id, title, status: 'unlicensed', note: 'No active account license was verified.' };
+    // Bundles and license-only add-ons have no package of their own, so say which one it is instead of "unsupported".
+    const skus = contentSkus(product ?? {});
+    if (product?.ProductType === 'Durable' && skus.some(props => Array.isArray(props.BundledSkus) && props.BundledSkus.length))
+      return { productId: id, title, access: licensed, status: 'bundle', note: 'Content bundle. Its related add-ons are listed separately.' };
+    if (product?.ProductType === 'Durable' && skus.length && skus.every(props => Object.hasOwn(props, 'Packages')
+      && (props.Packages === null || Array.isArray(props.Packages) && props.Packages.length === 0)))
+      return { productId: id, title, access: licensed, status: 'license-only', note: 'No download required. The game must verify this license through the runtime.' };
     const candidates = product?.ProductType === 'Durable' ? packages(product).filter(pkg => families.has(pkg.MainPackageFamilyNameForDlc)
       && contentId.test(pkg.ContentId) && typeof pkg.PackageFamilyName === 'string' && /^[A-Za-z0-9._-]+$/.test(pkg.PackageFamilyName)) : [];
     const unique = new Map(candidates.map(pkg => [pkg.ContentId.toLowerCase(), pkg]));
