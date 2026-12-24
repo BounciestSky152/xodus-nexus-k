@@ -7,7 +7,11 @@ html[data-layout="handheld"] .sidebar .recents button { min-height: 52px; }
 html[data-layout="handheld"] .filter-pills button { height: 40px; }
 html[data-layout="handheld"] .top-status button { width: 44px; height: 44px; }
 html[data-layout="handheld"] .accent-swatches > * { min-height: 44px; }
-html[data-layout="handheld"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select) { min-height: 44px; font-size: 14px; }
+html[data-layout="handheld"] :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select):not(.pill-select select, .pill-search input) { min-height: 44px; font-size: 14px; }
+/* Pill menus and search stay pills, as tall as the pill groups beside them. */
+html[data-layout="handheld"] :is(.pill-select, .library-filters label.pill-select, .pill-search, .library-filters label.pill-search) { height: 46px; }
+html[data-layout="handheld"] :is(.pill-select select, .pill-search input) { height: 40px; }
+html[data-layout="handheld"] .library-filters .library-refresh { flex-basis: 46px; width: 46px; height: 46px; padding: 0; }
 /* Nothing waits for a hover that a touch screen cannot give. */
 html[data-layout="handheld"] .store-hero-picks button { opacity: 1; }
 html[data-layout="handheld"] * { scrollbar-width: thin; }

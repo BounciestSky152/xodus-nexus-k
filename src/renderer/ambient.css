@@ -408,6 +408,12 @@
   .filter-search, .library-filters label.filter-search { flex: 1 1 140px; min-width: 120px; }
   .store-nav .pill-select, .library-filters .pill-select { flex: none; }
 }
+/* Library filters fit one row from 1100 px wide: a pill group never wraps inside, Sort is as wide as its choice,
+   and the search gives up width first, down to its icon, as the Store's does. */
+.library-filters .filter-pills { flex: none; flex-wrap: nowrap; }
+.library-filters label.pill-select select { field-sizing: content; }
+.library-filters label.pill-search input { text-overflow: ellipsis; }
+@media (min-width: 1100px) { .library-filters label.filter-search { min-width: 44px; } }
 :root .library-filters label.pill-select select, :root[data-background] .library-filters label.pill-select select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23c8ccd1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 :root[data-theme="light"] .library-filters label.pill-select select, :root[data-theme="light"][data-background] .library-filters label.pill-select select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23292d31' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
 @media (min-width: 1100px) {
