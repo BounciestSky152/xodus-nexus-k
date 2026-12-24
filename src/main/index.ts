@@ -64,6 +64,8 @@ import { AchievementWatch } from './achievement-watch.js';
 import { NexusToasts, TOAST_WIDTH, TOAST_HEIGHT, achievementToast, inviteToast, sessionToast } from './toasts.js';
 import { supportsSocialBroker } from './xbox-social-transport.js';
 import { GameContent, type ContentPackage } from './game-content.js';
+import { validSignInLocale } from '../shared/sign-in-locale.js';
+import { authOptions, loginArgs, logoutArgs, type AuthOptions } from './auth-args.js';
 import { startAuthTransport } from './auth-transport.js';
 import { authViewFactory } from './auth-window.js';
 import { browserAuthViewFactory } from './auth-browser.js';
@@ -111,9 +113,11 @@ async function pickFile(sender: Electron.WebContents, options: Electron.OpenDial
   try { return await dialog.showOpenDialog(options); }
   finally { shownOverlay.reveal(); }
 }
+/** Xbox Live sees the separate player account when one is signed in, otherwise the Store account. */
+const xboxAccountName = () => authState.player ?? authState.username;
 function socialConnection() {
   const status = backend?.current;
-  const account = authState.stored === true ? authState.username : undefined;
+  const account = authState.stored === true ? xboxAccountName() : undefined;
   return !demoMode && !authState.running && account && status?.available && status.binaryPath && status.capabilities.nativeSocial
     ? { account, binary: status.binaryPath, photos: Boolean(status.version && compareVersions(status.version, '0.2.16') >= 0), games: Boolean(status.version && compareVersions(status.version, '0.2.17') >= 0) } : undefined;
 }
@@ -440,7 +444,7 @@ async function refreshAccount(emit = true, afterAuth = false): Promise<AuthStatu
   const status = backend.current;
   const key = accountRefreshKey();
   await accountRefresh.run(key, async signal => {
-    let next: Pick<AuthStatus, 'stored' | 'username' | 'note'>;
+    let next: Pick<AuthStatus, 'stored' | 'username' | 'player' | 'note'>;
     if (!status.available || !status.binaryPath) {
       next = { stored: null, username: undefined, note: 'Account status is unavailable because the Xodus backend is offline.' };
     } else if (!status.capabilities.account) {
@@ -458,11 +462,13 @@ async function refreshAccount(emit = true, afterAuth = false): Promise<AuthStatu
       } else {
         try {
           const line = result.output.split('\n').map((entry) => entry.trim()).reverse().find((entry) => entry.startsWith('{'));
-          const account = JSON.parse(line ?? '') as { stored?: unknown; username?: unknown };
+          const account = JSON.parse(line ?? '') as { stored?: unknown; username?: unknown; player?: { username?: unknown } | null };
+          const player = status.capabilities.playerAccount && typeof account.player?.username === 'string' ? account.player.username.trim() || undefined : undefined;
           if (account.stored === true && typeof account.username === 'string' && account.username.trim()) {
             next = {
               stored: true,
               username: account.username.trim(),
+              player,
               note: runtime?.current.name?.includes('-xgamesave-pr28-')
                 ? 'Credentials are stored by Xodus. The experimental PR #28 runtime can try in-game Xbox sign-in and two-way cloud save sync; this account status alone does not verify either.'
                 : 'Credentials are stored by Xodus in the system keychain. This does not mean in-game Xbox platform sign-in is implemented.',
@@ -479,14 +485,17 @@ async function refreshAccount(emit = true, afterAuth = false): Promise<AuthStatu
     }
     return next;
   }, async next => {
-    authState = { ...authState, ...next };
+    // An error result carries no player, so a stale one must never survive it.
+    authState = { ...authState, player: undefined, ...next };
+    // The library belongs to the Store account; profile, activity and achievements to the Xbox player.
+    const xbox = authState.stored === true ? xboxAccountName() : undefined;
     accountLibrary.select(authState.stored === true ? authState.username : undefined,
       status.capabilities.library ? status.binaryPath : undefined, currentMarket());
-    gameActivities.select(authState.stored === true ? authState.username : undefined,
+    gameActivities.select(xbox,
       status.capabilities.gameActivity ? status.binaryPath : undefined);
-    gameAchievements.select(authState.stored === true ? authState.username : undefined,
+    gameAchievements.select(xbox,
       status.capabilities.achievements ? status.binaryPath : undefined);
-    await accountProfile?.select(authState.stored === true ? authState.username : undefined,
+    await accountProfile?.select(xbox,
       status.capabilities.profile ? status.binaryPath : undefined, emit);
   }, () => key === accountRefreshKey() && (!authState.running || afterAuth));
   if (emit) emitSnapshot();
@@ -507,9 +516,11 @@ async function refreshInitialAccount(): Promise<void> {
   await refreshAccount();
 }
 
-async function runAuth(command: 'login' | 'logout'): Promise<void> {
+async function runAuth(command: 'login' | 'logout', options: AuthOptions = {}): Promise<void> {
   ensureIdle();
   const binary = requireBackend(command);
+  if (options.player && !backend.current.capabilities.playerAccount) throw Error('Update the Nexus backend in Settings before using a separate Xbox player.');
+  if (options.device && !backend.current.capabilities.logoutDevice) throw Error('Update the Nexus backend in Settings before removing this device.');
   const id = `auth-${randomUUID()}`;
   accountRefresh.invalidate();
   accountLibrary.reset();
@@ -525,9 +536,8 @@ async function runAuth(command: 'login' | 'logout'): Promise<void> {
     if (shutdownStarted) throw Error('The launcher is closing.');
     await accountProfile.select(undefined);
     if (shutdownStarted) throw Error('The launcher is closing.');
-    const tracked = command === 'login' ? startAuthTransport(binary, view)
-      // Sign out means every saved Microsoft account, as before 0.2.24 (where plain `logout` keeps the player account).
-      : spawnTracked(binary, backend.current.capabilities.logoutAccounts ? ['logout', '--accounts'] : [command], { onLine: (line) => emitLog('auth', line) });
+    const tracked = command === 'login' ? startAuthTransport(binary, view, process.env, undefined, loginArgs(backend.current.capabilities, options.player === true, store.settings.signInLocale, app.getPreferredSystemLanguages()))
+      : spawnTracked(binary, logoutArgs(backend.current.capabilities, options), { onLine: (line) => emitLog('auth', line) });
     operations.set(id, tracked.child);
     const result = await tracked.result;
     accountRefresh.invalidate();
@@ -546,9 +556,9 @@ async function runAuth(command: 'login' | 'logout'): Promise<void> {
   }
 }
 
-function requestAuth(command: 'login' | 'logout'): Promise<void> {
+function requestAuth(command: 'login' | 'logout', options: AuthOptions = {}): Promise<void> {
   if (authJob) return Promise.reject(Error('A sign-in operation is already in progress.'));
-  const job = runAuth(command); authJob = job;
+  const job = runAuth(command, options); authJob = job;
   const clear = () => { if (authJob === job) authJob = undefined; };
   void job.then(clear, clear); return job;
 }
@@ -1454,8 +1464,8 @@ function registerIpc(): void {
     if (!gameOperation?.logPath || gameOperation.id !== id) throw new Error('This diagnostic log is no longer available.');
     await copyDiagnosticFile(gameOperation.logPath, path.join(path.dirname(store.settings.runtimeRoot), 'logs'), text => clipboard.writeText(text));
   });
-  ipcMain.handle('login', () => requestAuth('login'));
-  ipcMain.handle('logout', () => requestAuth('logout'));
+  ipcMain.handle('login', (_event, options: unknown) => requestAuth('login', { player: authOptions(options).player }));
+  ipcMain.handle('logout', (_event, options: unknown) => requestAuth('logout', authOptions(options)));
   ipcMain.handle('catalog-search', (_event, query: string, cursor?: string) => {
     return catalog.search(query, catalogMarket(), cursor);
   });
@@ -1582,13 +1592,13 @@ function registerIpc(): void {
     if (!game) throw Error('Game not found.');
     if (authState.running || authState.stored !== true || !authState.username) return { status: 'signed-out' };
     if (!backend.current.capabilities.gameActivity || !backend.current.binaryPath) return { status: 'unsupported' };
-    const account = authState.username, binary = backend.current.binaryPath;
+    const account = xboxAccountName(), binary = backend.current.binaryPath;
     gameActivities.select(account, binary);
     const title = await installedTitleId(game.path).catch(() => undefined);
     if (!title) return { status: 'unavailable' };
-    if (authState.running || authState.stored !== true || account !== authState.username || binary !== backend.current.binaryPath) return { status: 'error' };
+    if (authState.running || authState.stored !== true || account !== xboxAccountName() || binary !== backend.current.binaryPath) return { status: 'error' };
     const activity = await gameActivities.get(title, refresh);
-    if (authState.running || authState.stored !== true || account !== authState.username || binary !== backend.current.binaryPath) return { status: 'error' };
+    if (authState.running || authState.stored !== true || account !== xboxAccountName() || binary !== backend.current.binaryPath) return { status: 'error' };
     return activity;
   });
   ipcMain.handle('game-achievements', async (_event, id: string, refresh = false) => {
@@ -1615,13 +1625,13 @@ function registerIpc(): void {
     if (!game) throw Error('Game not found.');
     if (authState.running || authState.stored !== true || !authState.username) return { status: 'signed-out' };
     if (!backend.current.capabilities.achievements || !backend.current.binaryPath) return { status: 'unsupported' };
-    const account = authState.username, binary = backend.current.binaryPath;
+    const account = xboxAccountName(), binary = backend.current.binaryPath;
     gameAchievements.select(account, binary);
     const title = await installedTitleId(game.path).catch(() => undefined);
     if (!title) return { status: 'unavailable' };
-    if (authState.running || authState.stored !== true || account !== authState.username || binary !== backend.current.binaryPath) return { status: 'error' };
+    if (authState.running || authState.stored !== true || account !== xboxAccountName() || binary !== backend.current.binaryPath) return { status: 'error' };
     const value = await gameAchievements.get(title, refresh);
-    if (authState.running || authState.stored !== true || account !== authState.username || binary !== backend.current.binaryPath) return { status: 'error' };
+    if (authState.running || authState.stored !== true || account !== xboxAccountName() || binary !== backend.current.binaryPath) return { status: 'error' };
     return value;
   }
   ipcMain.handle('launch-game', (_event, id: string) => launchGame(id));
@@ -1726,7 +1736,10 @@ function registerIpc(): void {
     if (typeof patch.verboseLogs === 'boolean') allowed.verboseLogs = patch.verboseLogs;
     if (typeof patch.firstRunCompleted === 'boolean') allowed.firstRunCompleted = patch.firstRunCompleted;
     if (patch.overlayShortcut !== undefined) allowed.overlayShortcut = overlayShortcut(patch.overlayShortcut);
+    if (patch.signInLocale === '' || validSignInLocale(patch.signInLocale)) allowed.signInLocale = patch.signInLocale || undefined;
     const settings = await store.setSettings(allowed);
+    // The sign-in language is read at the next sign-in; nothing needs refreshing now.
+    if (Object.keys(patch).length === 1 && Object.hasOwn(patch, 'signInLocale')) { emitSnapshot(); return settings; }
     if (allowed.overlayShortcut !== undefined) overlay?.setShortcut(settings.overlayShortcut);
     if (patch.downloadLimitMiB !== undefined) {
       try { await downloadLimitControls.apply(settings.downloadLimitMiB ?? 0); }

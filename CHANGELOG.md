@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Sign-in options (Settings > Account), from backend 0.2.24.**
+  - **Separate Xbox player.** Sign in another Xbox profile to play as, while your Store account keeps owning the games, Game Pass and the library. Your gamertag, friends, party, chats and achievements follow the player. *Use Store account* switches back.
+  - **Sign-in language.** Choose the language of Microsoft's sign-in pages, or leave it on *Match system*.
+  - **Remove this device.** *Sign out* still keeps this PC registered with Microsoft, so signing in again is quicker. *Remove device* signs out every account and deletes that registration too.
+
 - **More from upstream Nexus Launcher, fitted to Nexus K.**
   - **Notification bell.** A bell in the top bar shows unread Xbox chats and game updates, with a count. A chat opens the overlay; an update opens its game.
   - **New on PC Game Pass.** Home shows Microsoft's official "Recently added in Game Pass" list; a card opens that game in the Store. The library has a matching sort, *Recently added to Game Pass*.

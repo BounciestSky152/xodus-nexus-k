@@ -792,3 +792,12 @@ button.primary:active:not(:disabled), button.secondary:active:not(:disabled), .q
 .shelf-warning button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #8b7b48; border-radius: 999px; background: transparent; color: inherit; padding: 3px 8px; cursor: pointer; font-size: 10px; }
 .shelf-warning button svg { width: 12px; }
 .home-gamepass .catalog-empty button.secondary { margin-top: 14px; }
+
+/* Sign-in options in Settings > Account. */
+.account-options { display: grid; gap: 2px; margin-top: 16px; max-width: 920px; }
+.account-option { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: #292c30; }
+.account-option > svg { flex: 0 0 18px; width: 18px; color: #c8cbd0; }
+.account-option > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.account-option strong { font-size: 13px; }
+.account-option span { font-size: 12px; color: #c8cbd0; line-height: 1.45; }
+.account-option select { min-width: 210px; }

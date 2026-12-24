@@ -71,6 +71,13 @@ export class BackendManager {
       if (capabilities.commands.includes('logout')) {
         const logout = await run(binaryPath, ['logout', '--help'], { maxOutput: 100_000 });
         capabilities.logoutAccounts = logout.code === 0 && /(?:^|\s)--accounts(?:\s|$)/m.test(logout.output);
+        capabilities.logoutDevice = logout.code === 0 && /(?:^|\s)--device(?:\s|$)/m.test(logout.output);
+        // A separate player needs both halves: sign it in, and sign only it out again.
+        if (logout.code === 0 && /(?:^|\s)--player(?:\s|$)/m.test(logout.output)) {
+          const login = await run(binaryPath, ['login', '--help'], { maxOutput: 100_000 });
+          capabilities.playerAccount = login.code === 0 && /(?:^|\s)--player(?:\s|$)/m.test(login.output);
+          capabilities.loginLocale = login.code === 0 && /^Nexus capabilities:.*\blogin-locale-v1\b/m.test(login.output);
+        }
       }
       return capabilities.login && capabilities.streaming ? capabilities : null;
     } catch { return null; }

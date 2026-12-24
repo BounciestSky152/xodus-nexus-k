@@ -21,6 +21,12 @@ export interface BackendCapabilities {
   streamingBandwidthLimit?: boolean;
   /** `logout --accounts`: from backend 0.2.24, where plain `logout` signs out only the Store account. */
   logoutAccounts?: boolean;
+  /** `logout --device`: sign out every account and forget this device's registration. */
+  logoutDevice?: boolean;
+  /** `login --player` / `logout --player`: a separate Xbox player next to the Store account. */
+  playerAccount?: boolean;
+  /** `login --locale`: the language of Microsoft's sign-in pages. */
+  loginLocale?: boolean;
   packageSelection?: boolean;
   nativeSocial?: boolean;
   run: boolean;
@@ -31,6 +37,8 @@ export interface AuthStatus {
   running: boolean;
   stored: boolean | null;
   username?: string;
+  /** Separate Xbox player account, when one is signed in next to the Store account. */
+  player?: string;
   gamertag?: string;
   avatarDataUrl?: string;
   subscription?: GamePassSubscription;
@@ -191,6 +199,8 @@ export interface GameOperation {
 export interface ExperimentalUwpStatus { installed: boolean; installing: boolean; version?: string; phase?: string; error?: string }
 
 export interface Settings {
+  /** Language of Microsoft's sign-in pages; unset follows the system language. */
+  signInLocale?: string;
   /** Experimental UWP Mode: lets games opt in to wine-pogue. */
   experimentalUwp?: boolean;
   runtimeChannel?: RuntimeChannel;
@@ -417,8 +427,9 @@ export interface LauncherApi {
   copyDiagnosticLog(operationId: string): Promise<void>;
   revealDiagnosticLog(operationId: string): Promise<void>;
   readBackendDiagnosticLog(): Promise<DiagnosticLog>;
-  login(): Promise<void>;
-  logout(): Promise<void>;
+  login(options?: { player?: boolean }): Promise<void>;
+  /** Plain sign-out keeps this device registered; `device` also forgets it, `player` signs out only the Xbox player. */
+  logout(options?: { player?: boolean; device?: boolean }): Promise<void>;
   searchCatalog(query: string, cursor?: string): Promise<CatalogSearchResult>;
   getFeaturedCatalog(): Promise<CatalogSearchResult>;
   getRecentGamePassShelf(): Promise<RecentGamePassShelf>;

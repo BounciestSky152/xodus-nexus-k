@@ -13,7 +13,7 @@ vi.mock('./process.js', async importOriginal => {
   return { ...actual, run: vi.fn(async (cmd: string, args: string[], options: object) => {
     if (cmd.endsWith('/xodus-cli')) {
       const marker = (await fs.readFile(cmd))[63];
-      return { code: 0, output: args[0] === 'streaming' ? '--selected-content-id\n' + ([3,5].includes(marker) ? '--progress-json\n--control-stdin\n' : '') + (marker === 3 ? '--download-limit-kib\n' : '') : args[0] === 'logout' ? (marker === 3 ? '--device\n--accounts\n' : '--device\n') : args[0] === 'run' ? (marker === 2 ? '--unsupported' : '--materialize-chain') :
+      return { code: 0, output: args[0] === 'streaming' ? '--selected-content-id\n' + ([3,5].includes(marker) ? '--progress-json\n--control-stdin\n' : '') + (marker === 3 ? '--download-limit-kib\n' : '') : args[0] === 'logout' ? (marker === 3 ? '--device\n--accounts\n--player\n' : '--device\n') : args[0] === 'login' ? (marker === 3 ? '--locale <LOCALE>\n--player\n\nNexus capabilities: login-locale-v1\n' : '') : args[0] === 'run' ? (marker === 2 ? '--unsupported' : '--materialize-chain') :
         (marker === 1 ? 'xodus-cli 0.1.0\n  login    Login\n  streaming    Streaming\n' :
         'xodus-cli 0.1.0\n  account    Account\n  login    Login\n  logout    Logout\n  download    Download\n  streaming    Streaming\n  run    Run\n  resolve-package    Resolve packages\n' + (marker === 4 ? '' : '\nOptions:\n  --external-webview-stdio  External UI\n')) };
     }
@@ -42,6 +42,9 @@ describe('prebuilt backend', () => {
       expect(status.capabilities.streamingControls).toBe(supported);
       expect(status.capabilities.streamingBandwidthLimit).toBe(supported);
       expect(status.capabilities.logoutAccounts).toBe(supported);
+      expect(Boolean(status.capabilities.playerAccount)).toBe(supported);
+      expect(Boolean(status.capabilities.loginLocale)).toBe(supported);
+      expect(status.capabilities.logoutDevice).toBe(true);
       expect(status.capabilities.packageSelection).toBe(true);
     } finally { await fs.rm(root, { recursive: true, force: true }); }
   });
