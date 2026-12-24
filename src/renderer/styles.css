@@ -260,7 +260,7 @@ button.primary svg, button.secondary svg { width: 17px; height: 17px; }
 .account-games-results { min-width: 0; grid-column: 1; }
 .library-filters { grid-column: 1 / -1; display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
 .library-filters label { display: grid; gap: 5px; color: #b8bec6; font-size: 11px; }
-.library-filters select, .library-filters input, .catalog-sort select { height: 36px; background: #292e35; color: #f1f3f5; border: 1px solid #4b515b; border-radius: 6px; padding: 7px 10px; }
+.library-filters select, .library-filters input, .catalog-sort select, .account-option select { height: 36px; background: #292e35; color: #f1f3f5; border: 1px solid #4b515b; border-radius: 6px; padding: 7px 10px; }
 .library-filters .library-refresh { flex: 0 0 36px; width: 36px; min-height: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
 .library-refresh svg { width: 17px; height: 17px; }
 .library-filter-search { flex: 1; min-width: 150px; }
@@ -793,11 +793,10 @@ button.primary:active:not(:disabled), button.secondary:active:not(:disabled), .q
 .shelf-warning button svg { width: 12px; }
 .home-gamepass .catalog-empty button.secondary { margin-top: 14px; }
 
-/* Sign-in options in Settings > Account. */
-.account-options { display: grid; gap: 2px; margin-top: 16px; max-width: 920px; }
-.account-option { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: #292c30; }
-.account-option > svg { flex: 0 0 18px; width: 18px; color: #c8cbd0; }
-.account-option > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
-.account-option strong { font-size: 13px; }
-.account-option span { font-size: 12px; color: #c8cbd0; line-height: 1.45; }
-.account-option select { min-width: 210px; }
+/* Sign-in options in Settings > Account reuse the keyring row and pill styles. */
+.account-options { display: grid; gap: 12px; margin-top: 18px; }
+.account-options .keyring-compact { margin: 0; }
+.account-options .keyring-status small { display: block; margin-top: 2px; color: var(--muted, #b8bdc4); }
+.account-options .filter-pills button { display: inline-flex; align-items: center; gap: 7px; }
+.account-options .filter-pills svg { width: 14px; height: 14px; }
+.account-options .fine-print { margin: -4px 0 0; }

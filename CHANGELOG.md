@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Handheld mode (Settings > Appearance > Layout).** Bigger buttons, pills and fields for touch screens and controllers, and an on-screen keyboard that opens when you tap a text field or press A on one. B or the close key hides it. Mouse and keyboard keep working: a mouse click never opens the on-screen keyboard, and typing on a real keyboard closes it. Saved on this device; the overlay keeps its compact layout.
+- **Sign-in storage (Settings > Account).** Choose *Portable folder* to keep your sign-in in a private folder (`~/.local/state/xodus/nexus-k`) instead of the system keyring. Nothing asks to unlock it, so there are no KeePassXC prompts, but nothing locks it either: any program running as you, or anyone with a copy of the folder, could use your sign-in. Switching asks you to sign in again; the other copy stays until you sign out of it. *System keyring* stays the default.
+- **Settings fit together better.** The sign-in options now use the same bordered rows, section headings and pill buttons as the rest of Settings, and the passkey note is back under the sign-in buttons.
+
 - **Sign-in options (Settings > Account), from backend 0.2.24.**
   - **Separate Xbox player.** Sign in another Xbox profile to play as, while your Store account keeps owning the games, Game Pass and the library. Your gamertag, friends, party, chats and achievements follow the player. *Use Store account* switches back.
   - **Sign-in language.** Choose the language of Microsoft's sign-in pages, or leave it on *Match system*.

@@ -1,4 +1,5 @@
 import net from 'node:net';
+import { credentialEnvironment, credentialStore } from './credential-store.js';
 import os from 'node:os';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
@@ -513,7 +514,9 @@ export function useKeyringRelay(relay: KeyringRelay | undefined): void { active 
  * opted in already (see the Proton runner script, which hands the game the real bus back).
  */
 export function backendEnvironment(command: string, args: readonly string[], env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  if (!active || active.closed || env.XODUS_NEXUS_SESSION_BUS !== undefined || args[0] === 'run') return env;
+  env = credentialEnvironment(command, env);
+  // The portable profile never reaches the keyring, so it needs no relay.
+  if (credentialStore() === 'portable' || !active || active.closed || env.XODUS_NEXUS_SESSION_BUS !== undefined || args[0] === 'run') return env;
   return /^xodus-(?:cli|service)$/.test(path.basename(command)) ? active.environment(env) : env;
 }
 

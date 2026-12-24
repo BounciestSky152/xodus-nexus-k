@@ -4,6 +4,7 @@ import { stripAnsi } from '../shared/utils.js';
 import { externalLauncherEnvironment } from './launcher-environment.js';
 import { observeBackendCommand } from './backend-diagnostics.js';
 import { backendEnvironment } from './keyring-relay.js';
+import { credentialArgs } from './credential-store.js';
 
 export interface RunOptions {
   cwd?: string;
@@ -27,7 +28,7 @@ export function spawnTracked(command: string, args: string[], options: RunOption
   child: ChildProcessWithoutNullStreams;
   result: Promise<RunResult>;
 } {
-  const child = spawn(command, args, {
+  const child = spawn(command, credentialArgs(command, args), {
     cwd: options.cwd,
     env: externalLauncherEnvironment(backendEnvironment(command, args, options.env ?? process.env)),
     shell: false,

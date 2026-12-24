@@ -65,6 +65,7 @@ import { NexusToasts, TOAST_WIDTH, TOAST_HEIGHT, achievementToast, inviteToast, 
 import { supportsSocialBroker } from './xbox-social-transport.js';
 import { GameContent, type ContentPackage } from './game-content.js';
 import { validSignInLocale } from '../shared/sign-in-locale.js';
+import { credentialStore, selectCredentialStore } from './credential-store.js';
 import { authOptions, loginArgs, logoutArgs, type AuthOptions } from './auth-args.js';
 import { startAuthTransport } from './auth-transport.js';
 import { authViewFactory } from './auth-window.js';
@@ -437,7 +438,7 @@ async function syncManagedWinePath(): Promise<void> {
 const accountRefresh = new AccountRefresh();
 function accountRefreshKey(): string {
   const status = backend.current;
-  return JSON.stringify([status.available, status.binaryPath, status.source, status.capabilities, currentMarket()]);
+  return JSON.stringify([status.available, status.binaryPath, status.source, status.capabilities, currentMarket(), credentialStore()]);
 }
 async function refreshAccount(emit = true, afterAuth = false): Promise<AuthStatus> {
   if (authState.running && !afterAuth) return structuredClone(authState);
@@ -458,7 +459,7 @@ async function refreshAccount(emit = true, afterAuth = false): Promise<AuthStatu
     } else {
       const result = await readAccount(status.binaryPath, signal).catch(() => ({ code: -1, output: '' }));
       if (result.code !== 0) {
-        next = { stored: null, username: undefined, note: 'Xodus could not read its system-keychain account record.' };
+        next = { stored: null, username: undefined, note: credentialStore() === 'portable' ? 'Xodus could not read its portable sign-in folder.' : 'Xodus could not read its system-keychain account record.' };
       } else {
         try {
           const line = result.output.split('\n').map((entry) => entry.trim()).reverse().find((entry) => entry.startsWith('{'));
@@ -471,7 +472,9 @@ async function refreshAccount(emit = true, afterAuth = false): Promise<AuthStatu
               player,
               note: runtime?.current.name?.includes('-xgamesave-pr28-')
                 ? 'Credentials are stored by Xodus. The experimental PR #28 runtime can try in-game Xbox sign-in and two-way cloud save sync; this account status alone does not verify either.'
-                : 'Credentials are stored by Xodus in the system keychain. This does not mean in-game Xbox platform sign-in is implemented.',
+                : credentialStore() === 'portable'
+                  ? 'Credentials are stored by Xodus in its portable sign-in folder, not the keyring. This does not mean in-game Xbox platform sign-in is implemented.'
+                  : 'Credentials are stored by Xodus in the system keychain. This does not mean in-game Xbox platform sign-in is implemented.',
             };
           } else if (account.stored === false) {
             next = { stored: false, username: undefined, note: 'No Microsoft account is stored by Xodus.' };
@@ -502,8 +505,15 @@ async function refreshAccount(emit = true, afterAuth = false): Promise<AuthStatu
   return structuredClone(authState);
 }
 
+async function startKeyringRelay(): Promise<void> {
+  keyringRelay ??= await KeyringRelay.start({ log: line => console.warn(line) }).catch(() => undefined);
+  useKeyringRelay(keyringRelay);
+}
+
 async function refreshInitialAccount(): Promise<void> {
   const initialAuthState = authState;
+  // The portable profile never asks a keyring to unlock, so there is nothing to check first.
+  if (credentialStore() === 'portable') { await refreshAccount(); return; }
   const keyring = await keyringSupport.check();
   // Never overwrite a sign-in/refresh that the user started while metadata
   // was being checked, even if that newer operation has already completed.
@@ -1737,7 +1747,23 @@ function registerIpc(): void {
     if (typeof patch.firstRunCompleted === 'boolean') allowed.firstRunCompleted = patch.firstRunCompleted;
     if (patch.overlayShortcut !== undefined) allowed.overlayShortcut = overlayShortcut(patch.overlayShortcut);
     if (patch.signInLocale === '' || validSignInLocale(patch.signInLocale)) allowed.signInLocale = patch.signInLocale || undefined;
+    const storeChange = (patch.credentialStore === 'keyring' || patch.credentialStore === 'portable') && patch.credentialStore !== credentialStore();
+    if (storeChange) {
+      if (patch.credentialStore === 'portable' && !backend.current.capabilities.portableCredentials) throw Error('Update the Nexus backend in Settings before using the portable profile.');
+      if (authJob || authState.running) throw Error('Wait for the current sign-in to finish.');
+      ensureIdle();
+      allowed.credentialStore = patch.credentialStore;
+    }
     const settings = await store.setSettings(allowed);
+    if (storeChange) {
+      selectCredentialStore(settings.credentialStore);
+      if (credentialStore() === 'keyring' && !demoMode) await startKeyringRelay();
+      // Nothing signed in through one store carries over to the other.
+      accountRefresh.invalidate(); accountLibrary.reset(); gameActivities.select(); gameAchievements.select();
+      await accountProfile?.select(undefined);
+      authState = { ...authState, stored: null, username: undefined, player: undefined, note: 'Reading the sign-in…' };
+      social?.sync();
+    }
     // The sign-in language is read at the next sign-in; nothing needs refreshing now.
     if (Object.keys(patch).length === 1 && Object.hasOwn(patch, 'signInLocale')) { emitSnapshot(); return settings; }
     if (allowed.overlayShortcut !== undefined) overlay?.setShortcut(settings.overlayShortcut);
@@ -2003,13 +2029,14 @@ app.whenReady().then(async () => {
       launcher: releaseVersion(app.getVersion()), backend: backend?.current.version, source: backend?.current.source,
     }));
     setBackendDiagnostics(backendDiagnostics);
-    // Before any backend command runs: Xodus processes reach the keyring through one connection.
-    keyringRelay = await KeyringRelay.start({ log: line => console.warn(line) }).catch(() => undefined);
-    useKeyringRelay(keyringRelay);
   }
   shortcutOnly = Boolean(startupRequest.gameId) && !demoMode;
   store = new StateStore(app.getPath('userData'));
   await store.load();
+  selectCredentialStore(store.settings.credentialStore);
+  // Before any backend command runs: Xodus processes reach the keyring through one connection.
+  // The portable profile never uses the keyring, so it starts no relay.
+  if (!demoMode && credentialStore() === 'keyring') await startKeyringRelay();
   downloadCleanup = new DownloadCleanup(app.getPath('userData'));
   accountProfile = new AccountProfile(app.getPath('userData'), scheduleSnapshot, dataUrl => {
     try {

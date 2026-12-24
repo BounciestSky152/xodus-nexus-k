@@ -10,7 +10,7 @@ const render = (edit: (data: ReturnType<typeof demoSnapshot>) => void) => {
 
 describe('account sign-in options', () => {
   it('shows nothing for a backend without the new sign-in options', () => {
-    expect(render(data => { Object.assign(data.backend.capabilities, { playerAccount: false, loginLocale: false, logoutDevice: false }); })).toBe('');
+    expect(render(data => { Object.assign(data.backend.capabilities, { playerAccount: false, loginLocale: false, logoutDevice: false, portableCredentials: false }); })).toBe('');
   });
   it('offers a separate player, the sign-in language and removing the device', () => {
     const html = render(data => { data.auth.stored = true; data.auth.username = 'store@example.com'; Object.assign(data.backend.capabilities, { playerAccount: true, loginLocale: true, logoutDevice: true }); data.settings.signInLocale = 'de-DE'; });
@@ -24,6 +24,13 @@ describe('account sign-in options', () => {
     expect(html).toContain('Change player'); expect(html).toContain('Use Store account');
   });
   it('hides the player option while signed out', () => {
-    expect(render(data => { data.auth.stored = false; data.backend.capabilities.playerAccount = true; })).toBe('');
+    expect(render(data => { data.auth.stored = false; data.backend.capabilities.playerAccount = true; })).not.toContain('Sign in a player');
+  });
+  it('shows where the sign-in is kept and keeps the portable choice off on older backends', () => {
+    const portable = render(data => { data.settings.credentialStore = 'portable'; });
+    expect(portable).toContain('Sign-in storage'); expect(portable).toContain('Nothing asks to unlock it');
+    expect(portable).toMatch(/aria-checked="true" class="active"[^>]*>.*?Portable folder/);
+    const older = render(data => { data.backend.capabilities.portableCredentials = false; data.settings.credentialStore = undefined; });
+    expect(older).not.toContain('Sign-in storage');
   });
 });

@@ -11,7 +11,7 @@ describe('visible launcher before keyring/account access (#212)', () => {
   function initialFixture() {
     let complete!: (value: unknown) => void;
     const check = new Promise(resolve => { complete = resolve; });
-    const context = createContext({ keyringSupport: { check: () => check }, authState: { running: false, stored: null }, shutdownStarted: false, refreshAccount: vi.fn(async () => {}), emitSnapshot: vi.fn() });
+    const context = createContext({ keyringSupport: { check: () => check }, authState: { running: false, stored: null }, shutdownStarted: false, refreshAccount: vi.fn(async () => {}), emitSnapshot: vi.fn(), credentialStore: () => 'keyring' });
     const job = runInContext(refreshSource + '\nrefreshInitialAccount()', context) as Promise<void>;
     return { context, job, complete };
   }

@@ -3,6 +3,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { AUTH_FRAME_LIMIT, authFrame, type AuthFrame } from './auth-protocol.js';
 import { externalLauncherEnvironment } from './launcher-environment.js';
 import { backendEnvironment } from './keyring-relay.js';
+import { credentialArgs } from './credential-store.js';
 import { CredentialErrorReader } from './credential-errors.js';
 import { backendDiagnostic, observeBackendChild } from './backend-diagnostics.js';
 export interface AuthView {
@@ -18,7 +19,7 @@ export function startAuthTransport(binary: string, createView: AuthViewFactory, 
 } {
   // This explicit flag is absent in the native backend. Never fall back to an
   // incompatible handshake. The backend uses only these private stdio pipes.
-  const child = spawn(binary, ['--external-webview-stdio', 'login', ...loginArgs], {
+  const child = spawn(binary, credentialArgs(binary, ['--external-webview-stdio', 'login', ...loginArgs]), {
     env: backendEnvironment(binary, ['login'], { ...externalLauncherEnvironment(environment), XODUS_LOG: 'off', RUST_LOG: 'off' }), stdio: ['pipe', 'pipe', 'pipe'], shell: false,
   });
   observeBackendChild(child, 'login');

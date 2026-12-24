@@ -5,6 +5,8 @@ import { HomeGamePassSection, useRecentGamePassShelf } from './HomeGamePass';
 import { recentlyInstalledGames } from './home-shelves';
 import { NotificationBell, useNotifications } from './Notifications';
 import { AccountOptions } from './AccountOptions';
+import { TouchKeyboard } from './TouchKeyboard';
+import { layouts, saveLayout, useLayout } from './handheld';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
 import { chartTakesGenre, storeChartLabel, storeCharts, storeGenres, type StoreChart, type StoreCollectionRequest, type StoreGenre } from '../shared/store-collections';
 import {
@@ -156,6 +158,7 @@ const overlayShortcutOptions: [string, string][] = [['Shift+Tab', 'Shift+Tab'], 
 export function AppearanceSettings() {
   const [theme, save] = useTheme();
   const background = useBackground();
+  const layout = useLayout();
   const [videoError, setVideoError] = useState('');
   const [importing, setImporting] = useState(false);
   const setBackground = (patch: Partial<BackgroundPreference>) => saveBackground({ ...background, ...patch });
@@ -189,6 +192,9 @@ export function AppearanceSettings() {
     <div className="settings-heading"><div className="settings-icon"><Palette /></div><div><h2>Appearance</h2><p>Theme, accent color and background. Saved on this device.</p></div></div>
     <h3 className="settings-subheading">Theme</h3>
     <FilterPills label="Theme" value={theme.mode} options={themeModes} change={mode => save({ ...theme, mode })} />
+    <h3 className="settings-subheading">Layout</h3>
+    <FilterPills label="Layout" value={layout} options={layouts} change={saveLayout} />
+    <p className="fine-print">Handheld makes controls bigger for touch and controllers, and opens an on-screen keyboard when you tap a text field or press A on one. Mouse and keyboard still work.</p>
     <h3 className="settings-subheading">Accent color</h3>
     <div className="accent-swatches" role="radiogroup" aria-label="Accent color">{themeAccents.map(([accent, label, color]) =>
       <button key={accent} role="radio" aria-checked={theme.accent === accent} className={theme.accent === accent ? 'active' : ''} title={label}
@@ -1371,7 +1377,7 @@ export type SettingsSection = 'general' | 'account' | 'appearance' | 'overlay' |
 const settingsSections: { id: SettingsSection; label: string; description: string; icon: ReactNode }[] = [
   { id: 'general', label: 'General', description: 'Nexus K version, updates and Steam shortcut.', icon: <Rocket /> },
   { id: 'account', label: 'Account', description: 'Your Microsoft account and where its sign-in is stored.', icon: <CircleUserRound /> },
-  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color and background. Saved on this device.', icon: <Palette /> },
+  { id: 'appearance', label: 'Appearance', description: 'Theme, accent color, background and layout. Saved on this device.', icon: <Palette /> },
   { id: 'overlay', label: 'Kilohertz overlay', description: 'The in-game overlay and its shortcut.', icon: <Layers /> },
   { id: 'downloads', label: 'Downloads & storage', description: 'Download speed and where games are installed.', icon: <HardDrive /> },
   { id: 'runtime', label: 'Runtime', description: 'The Wine runtime your games run with.', icon: <Gamepad2 /> },
@@ -1467,10 +1473,10 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
         <section className="settings-card account-card">
           <div className="settings-heading"><AccountAvatar auth={data.auth} large /><div><span className="overline">MICROSOFT ACCOUNT</span><h2>{data.auth.gamertag ?? data.auth.username ?? (data.auth.stored === false ? 'Not signed in' : 'Account status unavailable')}</h2><p>{data.auth.stored === true ? 'Credentials stored by Xodus' : 'Authentication uses the original Xodus webview'}</p></div><span className={`status-label ${data.auth.stored === true ? 'ready' : data.auth.stored === false ? 'off' : 'unknown'}`}><StatusDot tone={data.auth.stored === true ? 'green' : data.auth.stored === false ? 'red' : 'amber'} />{data.auth.stored === true ? 'STORED' : data.auth.stored === false ? 'SIGNED OUT' : 'UNKNOWN'}</span></div>
           <div className="account-note"><CircleAlert /><span>{data.auth.note}</span></div>
-          <KeyringSetup compact disabled={data.auth.running} />
+          {data.settings.credentialStore === 'portable' ? null : <KeyringSetup compact disabled={data.auth.running} />}
           <div className="button-row"><button className="primary" disabled={!caps.login || data.auth.running} onClick={() => invoke('login', () => window.launcher.login(), 'Xodus sign-in completed.')}>{data.auth.running ? <LoaderCircle className="spin" /> : <LogIn />}{data.auth.stored ? 'Sign in again' : 'Sign in with Xodus'}</button><button className="secondary" disabled={!caps.logout || data.auth.running || data.auth.stored === false} title={caps.logoutDevice ? 'Signs out every account. This PC stays registered with Microsoft.' : undefined} onClick={() => invoke('logout', () => window.launcher.logout(), 'Stored Xodus user credentials were removed.')}>Sign out</button><button className="secondary" disabled={!caps.account || data.auth.running} onClick={() => invoke('account', () => window.launcher.refreshAccount())}><RefreshCw />Refresh status</button></div>
-          <AccountOptions data={data} invoke={invoke} />
           <PasskeySignInNotice />
+          <AccountOptions data={data} invoke={invoke} />
         </section>
       </SettingsPane>
       <SettingsPane id="appearance" active={section}>
@@ -1586,7 +1592,7 @@ export function FirstRunWizard({ data, toast }: { data: AppSnapshot; toast: (val
         <div className="input-action"><input data-gamepad-initial value={installRoot} onChange={(event) => setInstallRoot(event.target.value)} /><button onClick={() => void browse()} title="Browse"><FolderOpen /></button></div>
         <small>New games download and extract into this folder.</small>
       </label>
-      <KeyringSetup compact disabled={signingIn || data.auth.running} />
+      {data.settings.credentialStore === 'portable' ? null : <KeyringSetup compact disabled={signingIn || data.auth.running} />}
       <div className="wizard-account">
         <div><strong>Microsoft account</strong><small>{data.backend.available ? (data.auth.stored === true ? `Signed in as ${data.auth.username ?? 'stored account'}` : data.auth.stored === false ? 'Not signed in yet — Store browsing works without an account' : 'Account status is still being checked') : backendSetupHint(data.backend)}</small></div>
         <button className="secondary" disabled={!data.backend.capabilities.login || signingIn || data.auth.running} onClick={() => void signIn()}>{signingIn ? <LoaderCircle className="spin" /> : <LogIn />}{data.auth.stored ? 'Sign in again' : 'Sign in'}</button>
@@ -1652,7 +1658,7 @@ export default function App() {
       <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} openProduct={product => { setStoreProduct(product); setPage('store'); }} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialProduct={storeProduct} onInitialProductShown={() => setStoreProduct(undefined)} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => setSubmittedSearch('')} onSearch={setSubmittedSearch} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
     </section>
     {toast ? <div className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check /> : toast.kind === 'error' ? <CircleAlert /> : <Terminal />}<span>{toast.message}</span><button onClick={() => setToast(undefined)}><X /></button></div> : null}
-  </div><GamepadNavigation back={() => setPage('home')} page={delta => setPage(current => {
+  </div><TouchKeyboard /><GamepadNavigation back={() => setPage('home')} page={delta => setPage(current => {
     const pages: Page[] = ['home', 'library', 'store'];
     const index = pages.indexOf(current);
     return index === -1 ? pages[delta > 0 ? 0 : pages.length - 1] : pages[(index + delta + pages.length) % pages.length];

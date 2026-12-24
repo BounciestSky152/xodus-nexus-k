@@ -37,6 +37,7 @@ export function parseBackendHelp(help: string): BackendCapabilities {
     nativeSocial: commands.includes('native-social'),
     login: commands.includes('login'),
     externalAuth: /(?:^|\s)--external-webview-stdio(?:\s|$)/m.test(help),
+    portableCredentials: /(?:^|\s)--credential-store(?:\s|$)/m.test(help),
     logout: commands.includes('logout'),
     download: commands.includes('download'),
     streaming: commands.includes('streaming'),

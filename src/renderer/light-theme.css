@@ -65,7 +65,7 @@
 :root[data-theme="light"] .catalog-install-box input { border: 1px solid #bec2c7; background: #e0e3e5; }
 :root[data-theme="light"] .catalog-install-box > small { color: #60666b; }
 :root[data-theme="light"] .library-filters label { color: #333940; }
-:root[data-theme="light"] .library-filters select, :root[data-theme="light"] .library-filters input, :root[data-theme="light"] .catalog-sort select { background: #f0f1f3; color: #0a0b0c; border: 1px solid #bbbfc7; }
+:root[data-theme="light"] .library-filters select, :root[data-theme="light"] .library-filters input, :root[data-theme="light"] .catalog-sort select, :root[data-theme="light"] .account-option select { background: #f0f1f3; color: #0a0b0c; border: 1px solid #bbbfc7; }
 :root[data-theme="light"] .catalog-sort { color: #333940; }
 :root[data-theme="light"] .library-license { color: #333940; }
 :root[data-theme="light"] .account-library-note { color: #4e5358; }
@@ -237,5 +237,3 @@
 :root[data-theme="light"] .store-detail-ids { color: #60666b; }
 :root[data-theme="light"] .store-hero-copy .overline { color: rgba(255,255,255,.88); }
 :root[data-theme="light"] .fsr4-options :is(select, input[type="number"]) { border-color: #afb4bb; background: #e6e8eb; color: #0a0a0a; }
-:root[data-theme="light"] .account-option { background: #eff0f1; color: #2a2d31; }
-:root[data-theme="light"] .account-option > svg, :root[data-theme="light"] .account-option span { color: #4a4f56; }

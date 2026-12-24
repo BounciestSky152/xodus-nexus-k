@@ -3,6 +3,7 @@ import {StringDecoder} from 'node:string_decoder';
 import {spawnTracked} from './process.js';
 import {externalLauncherEnvironment} from './launcher-environment.js';
 import {backendEnvironment} from './keyring-relay.js';
+import {credentialArgs} from './credential-store.js';
 
 type Job={id:number;args:string[];input?:string;signal:AbortSignal;resolve:(output:string)=>void;reject:(error:Error)=>void;abort:()=>void;finished?:boolean};
 class SocialBroker {
@@ -12,7 +13,7 @@ class SocialBroker {
   private readonly queue:Job[]=[];private active?:Job;private timer?:ReturnType<typeof setTimeout>;
   dead=false;
   constructor(readonly binary:string,private readonly failure:(diagnostic:string)=>Error){
-    this.child=spawn(binary,['native-social','listen'],{env:externalLauncherEnvironment(backendEnvironment(binary,['native-social','listen'],{...process.env,XODUS_LOG:'error'})),stdio:['pipe','pipe','pipe']});
+    this.child=spawn(binary,credentialArgs(binary,['native-social','listen']),{env:externalLauncherEnvironment(backendEnvironment(binary,['native-social','listen'],{...process.env,XODUS_LOG:'error'})),stdio:['pipe','pipe','pipe']});
     this.child.stdin.on('error',()=>this.close());
     this.child.stderr.on('data',(bytes:Buffer)=>{this.diagnostic=(this.diagnostic+bytes.toString('utf8')).slice(-8192);});
     this.child.stdout.on('data',(bytes:Buffer)=>this.receive(bytes));

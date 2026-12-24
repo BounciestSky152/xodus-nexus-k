@@ -25,6 +25,8 @@ export interface BackendCapabilities {
   logoutDevice?: boolean;
   /** `login --player` / `logout --player`: a separate Xbox player next to the Store account. */
   playerAccount?: boolean;
+  /** `--credential-store portable`: keep the sign-in in a private folder instead of the system keyring. */
+  portableCredentials?: boolean;
   /** `login --locale`: the language of Microsoft's sign-in pages. */
   loginLocale?: boolean;
   packageSelection?: boolean;
@@ -199,6 +201,8 @@ export interface GameOperation {
 export interface ExperimentalUwpStatus { installed: boolean; installing: boolean; version?: string; phase?: string; error?: string }
 
 export interface Settings {
+  /** Where the backend keeps the Microsoft sign-in; unset means the system keyring. */
+  credentialStore?: 'keyring' | 'portable';
   /** Language of Microsoft's sign-in pages; unset follows the system language. */
   signInLocale?: string;
   /** Experimental UWP Mode: lets games opt in to wine-pogue. */
