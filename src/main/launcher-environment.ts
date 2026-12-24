@@ -8,6 +8,12 @@ export function launcherSteamImeActive(environment: NodeJS.ProcessEnv = process.
 }
 
 /** Keep launcher-only native UI workarounds out of games and external tools. */
+/** Native file dialogs are separate top-level windows that gamescope neither
+ * raises nor routes input to, so Gaming Mode must not open them. */
+export function nativeDialogsAvailable(environment: NodeJS.ProcessEnv = process.env): boolean {
+  return !environment.XDG_CURRENT_DESKTOP?.split(':').some(value => value.toLowerCase() === 'gamescope');
+}
+
 export function externalLauncherEnvironment(source: NodeJS.ProcessEnv = process.env, platform = process.platform): NodeJS.ProcessEnv {
   const environment = externalFontEnvironment(source);
   if (launcherSteamImeActive(environment, platform)) environment.GTK_IM_MODULE = 'Steam';

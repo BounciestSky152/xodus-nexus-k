@@ -21,6 +21,9 @@ import { inspectGameDirectory, StateStore } from './store.js';
 import { RuntimeManager } from './runtime.js';
 import { prepareProtonRunner, syncPrefixUserLocale, syncUnrealCultureGameIni } from './proton.js';
 import { CatalogService } from './catalog.js';
+import { RecentPcGamePass } from './gamepass-recent.js';
+import { HomeGamePassShelf } from './home-gamepass.js';
+import { newInstallationTime } from './install-time.js';
 import { cloudSaveRuntime, selectedWinePath, startXodusService, storeContentRuntime, unbridgedCloudSaveRuntime, type XodusServiceSession } from './xodus-service.js';
 import { GameLogReducer, gameLoggingEnvironment, gameWindowEnvironment } from './game-log.js';
 import { downloadVerifiedVcRedist, installedVcRuntimeVersion, VC_REDIST_VERSION, versionAtLeast } from './vc-runtime.js';
@@ -67,7 +70,7 @@ import { browserAuthViewFactory } from './auth-browser.js';
 import { fallbackAuthViewFactory } from './auth-fallback.js';
 import { installSelection, readInstallPlan } from './install-plan.js';
 import { adoptLauncherFonts } from './launcher-fonts.js';
-import { externalLauncherEnvironment } from './launcher-environment.js';
+import { externalLauncherEnvironment, nativeDialogsAvailable } from './launcher-environment.js';
 import { openDesktopTarget } from './desktop-open.js';
 import { addSteamShortcut, steamAccounts, steamRunning } from './steam-shortcuts.js';
 import { gameSteamPortrait, nexusSteamArtwork } from './steam-artwork.js';
@@ -196,6 +199,8 @@ let authState: AppSnapshot['auth'] = {
 };
 let authJob: Promise<void> | undefined;
 const catalog = new CatalogService();
+const recentPcGamePass = new RecentPcGamePass();
+const homeGamePassShelf = new HomeGamePassShelf(recentPcGamePass, catalog);
 const gameActivities = new GameActivities();
 const gameAchievements = new GameAchievementsReader();
 const accountLibrary = new AccountLibrary((ids, market) => catalog.licensedProducts(ids, market));
@@ -766,7 +771,10 @@ async function runDownload(task: DownloadTask, binary: string, market: string, u
           await store.patchGame(updateGame.id, { installState: inspected.installState, installMessage: inspected.installMessage, antiCheat: inspected.antiCheat, vcRedistEncrypted: inspected.vcRedistEncrypted, coverDataUrl: inspected.coverDataUrl, storeId: inspected.storeId ?? updateGame.storeId, installedVersion: inspected.installedVersion, packageName: inspected.packageName });
           delete gameUpdates[updateGame.id];
         }
-        else await store.upsertGame(inspected);
+        else {
+          const installedAt = newInstallationTime(store.games.find(entry => entry.id === inspected.id || entry.path === inspected.path), task.status, inspected.installState, task.finishedAt);
+          await store.upsertGame({ ...inspected, ...(installedAt ? { installedAt } : {}) });
+        }
       } catch { /* Some packages do not expose metadata yet. */ }
     }
     if (task.status === 'complete') await downloadCleanup.complete(task);
@@ -1323,6 +1331,8 @@ function registerDemoIpc(catalogMarket: () => string): void {
   ipcMain.handle('logout', () => {});
   ipcMain.handle('catalog-search', (_event, query: string, cursor?: string) => catalog.search(query, catalogMarket(), cursor));
   ipcMain.handle('catalog-featured', () => catalog.featured(catalogMarket()));
+  ipcMain.handle('catalog-recent-gamepass', () => homeGamePassShelf.get(catalogMarket()));
+  ipcMain.handle('gamepass-recent-order', () => recentPcGamePass.get(catalogMarket()));
   ipcMain.handle('catalog-collection', (_event, request: StoreCollectionRequest) => catalog.collection(request, catalogMarket()));
   ipcMain.handle('account-library', (_event, kind: 'all' | 'owned' | 'gamepass') => demoAccountLibrary(kind, demoArtwork));
   ipcMain.handle('start-install', () => 'demo-download');
@@ -1456,6 +1466,8 @@ function registerIpc(): void {
   });
   ipcMain.handle('read-backend-diagnostic-log', () => backendDiagnostics.read());
   ipcMain.handle('catalog-featured', () => catalog.featured(catalogMarket()));
+  ipcMain.handle('catalog-recent-gamepass', () => homeGamePassShelf.get(catalogMarket()));
+  ipcMain.handle('gamepass-recent-order', () => recentPcGamePass.get(catalogMarket()));
   ipcMain.handle('catalog-collection', (_event, request: StoreCollectionRequest) => catalog.collection(request, catalogMarket()));
   ipcMain.handle('start-install', (_event, request: InstallRequest) => startInstall(request));
   ipcMain.handle('install-plan', async (_event, raw: string) => {
@@ -1730,11 +1742,17 @@ function registerIpc(): void {
     emitSnapshot();
     return settings;
   });
+  const assertNativeDialogs = () => {
+    if (!nativeDialogsAvailable())
+      throw Error('The file picker is unavailable in Gaming Mode. Type the path in the field, or switch to Desktop Mode, where this is easier to configure.');
+  };
   ipcMain.handle('choose-directory', async (_event, defaultPath?: string) => {
+    assertNativeDialogs();
     const result = await dialog.showOpenDialog(mainWindow!, { properties: ['openDirectory', 'createDirectory'], defaultPath });
     return result.canceled ? null : result.filePaths[0];
   });
   ipcMain.handle('choose-file', async (_event, defaultPath?: string) => {
+    assertNativeDialogs();
     const result = await dialog.showOpenDialog(mainWindow!, { properties: ['openFile'], defaultPath });
     return result.canceled ? null : result.filePaths[0];
   });
@@ -1834,10 +1852,15 @@ async function createWindow(): Promise<void> {
   const demoCaptureDir = process.env.XODUS_DEMO_CAPTURE_DIR;
   if (demoCaptureDir && !demoMode) throw new Error('Demo capture requires XODUS_DEMO=1; real account data must not be captured.');
   const hiddenCapture = Boolean(smokeScreenshot || demoCaptureDir);
+  // Gamescope Gaming Mode has no desktop window manager or native menu. Use a
+  // true fullscreen window there, but never for hidden capture runs and never
+  // on a desktop session that merely carries a Steam shortcut environment.
+  const gamingMode = !hiddenCapture && process.platform === 'linux' && !nativeDialogsAvailable();
   // The compositor places unpositioned windows, which under Xwayland often
   // means the wrong monitor (see issue #5). Restore the last user placement
   // when it is still on a connected display, otherwise center on the primary.
-  const windowState = hiddenCapture ? undefined : readWindowState();
+  // Gaming Mode must not read desktop placement, and must not save over it.
+  const windowState = hiddenCapture || gamingMode ? undefined : readWindowState();
   const bounds = windowState && restoredBoundsOnScreen(windowState)
     ? windowState
     : { x: undefined as number | undefined, y: undefined as number | undefined,
@@ -1860,6 +1883,7 @@ async function createWindow(): Promise<void> {
     title: 'Xodus Nexus K',
     icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)),
     autoHideMenuBar: true,
+    fullscreen: gamingMode,
     show: !hiddenCapture,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.cjs'),
@@ -1869,6 +1893,11 @@ async function createWindow(): Promise<void> {
       offscreen: hiddenCapture,
     },
   });
+  if (gamingMode) {
+    // Remove the Electron File/Edit menu and its Alt accelerator entirely.
+    mainWindow.setMenu(null);
+    mainWindow.setMenuBarVisibility(false);
+  }
   mainWindow.webContents.on('did-fail-load', (_event, code, description) => console.error('Renderer load failed', code, description));
   mainWindow.webContents.on('render-process-gone', (_event, details) => console.error('Renderer process exited', details.reason));
   if (smokeScreenshot) mainWindow.webContents.on('console-message', (_event, level, message) => console.error(`Renderer console [${level}]`, message));
@@ -1880,7 +1909,7 @@ async function createWindow(): Promise<void> {
     window.on('enter-full-screen', zoom); window.on('leave-full-screen', zoom);
     window.webContents.on('did-finish-load', zoom);
   }
-  if (!hiddenCapture) {
+  if (!hiddenCapture && !gamingMode) {
     if (windowState?.maximized) mainWindow.maximize();
     mainWindow.on('close', () => { if (mainWindow) saveWindowState(mainWindow); });
   }

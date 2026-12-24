@@ -26,13 +26,13 @@ const search = {
 
 const catalog = {
   Products: [{
-    ProductId: '9GAME123',
+    ProductId: '9GAME123', ProductType: 'Game',
     DisplaySkuAvailabilities: [{ Sku: { Properties: { Packages: [{
       PackageFormat: 'MSIXVC',
       PlatformDependencies: [{ PlatformName: 'Windows.Desktop' }],
     }] } } }],
   }, {
-    ProductId: '9BUNDLE1',
+    ProductId: '9BUNDLE1', ProductType: 'Game',
     DisplaySkuAvailabilities: [{ Sku: { Properties: { Packages: [] } } }],
   }],
 };
@@ -80,18 +80,18 @@ describe('Microsoft Store catalog parsing', () => {
   it('keeps a multi-product Store edition intact for backend package selection', () => {
     const products = parseCatalogProducts({ productsList: [{ productId: '9edition', title: 'Game Standard Edition', isGame: true }] }, {
       Products: [{
-        ProductId: '9EDITION',
+        ProductId: '9EDITION', ProductType: 'Game',
         DisplaySkuAvailabilities: [{ Sku: { Properties: { Packages: [], BundledSkus: [
           { BigId: '9package', IsPrimary: true },
           { BigId: '9bonus', IsPrimary: false },
         ] } } }],
       }, {
-        ProductId: '9PACKAGE',
+        ProductId: '9PACKAGE', ProductType: 'Game',
         DisplaySkuAvailabilities: [{ Sku: { Properties: { Packages: [{
           PackageFormat: 'MSIXVC', PlatformDependencies: [{ PlatformName: 'Windows.Desktop' }],
         }] } } }],
       }, {
-        ProductId: '9BONUS',
+        ProductId: '9BONUS', ProductType: 'Game',
         DisplaySkuAvailabilities: [{ Sku: { Properties: { Packages: [] } } }],
       }],
     });
@@ -106,7 +106,7 @@ describe('Microsoft Store catalog parsing', () => {
   it('does not treat an unsupported direct EAppx package as a resolvable bundle', () => {
     const products = parseCatalogProducts({ productsList: [{ productId: '9eappx', title: 'Legacy PC Game', isGame: true }] }, {
       Products: [{
-        ProductId: '9EAPPX',
+        ProductId: '9EAPPX', ProductType: 'Game',
         DisplaySkuAvailabilities: [{ Sku: { Properties: { Packages: [{
           PackageFormat: 'EAppx', PlatformDependencies: [{ PlatformName: 'Windows.Desktop' }],
         }], BundledSkus: [{ BigId: '9package', IsPrimary: true }] } } }],
@@ -181,14 +181,14 @@ describe('CatalogService', () => {
       const url = String(input);
       return new Response(JSON.stringify(url.includes('displaycatalog') ? {
         Products: [{
-          ProductId: '9GAME123',
+          ProductId: '9GAME123', ProductType: 'Game',
           LocalizedProperties: [{ Images: [
             { ImagePurpose: 'Logo', Uri: '//store-images.s-microsoft.com/image/logo' },
             { ImagePurpose: 'FeaturePromotionalSquareArt', Uri: '//store-images.s-microsoft.com/image/promo' },
             { ImagePurpose: 'BoxArt', Uri: '//store-images.s-microsoft.com/image/boxart' },
           ] }],
         }, {
-          ProductId: '9FOREIGN',
+          ProductId: '9FOREIGN', ProductType: 'Game',
           LocalizedProperties: [{ Images: [
             { ImagePurpose: 'BoxArt', Uri: '//tracker.example.com/image/boxart' },
           ] }],
@@ -202,14 +202,14 @@ describe('CatalogService', () => {
 
   it('selects separate branded tile and wide artwork, skipping unsafe images and unrelated products', async () => {
     const fetcher = (async () => new Response(JSON.stringify({ Products: [
-      { ProductId: '9GAME123', LocalizedProperties: [{ Images: [
+      { ProductId: '9GAME123', ProductType: 'Game', LocalizedProperties: [{ Images: [
         { ImagePurpose: 'Logo', Uri: '//store-images.s-microsoft.com/logo' },
         { ImagePurpose: 'BoxArt', Uri: '//foreign.example/box' },
         { ImagePurpose: 'BoxArt', Uri: '//store-images.s-microsoft.com/box' },
         { ImagePurpose: 'SuperHeroArt', Uri: '//store-images.s-microsoft.com/hero' },
         { ImagePurpose: 'TitledHeroArt', Uri: '//store-images.s-microsoft.com/titled-hero' },
       ] }] },
-      { ProductId: '9OTHER', LocalizedProperties: [{ Images: [{ ImagePurpose: 'BoxArt', Uri: '//store-images.s-microsoft.com/other' }] }] },
+      { ProductId: '9OTHER', ProductType: 'Game', LocalizedProperties: [{ Images: [{ ImagePurpose: 'BoxArt', Uri: '//store-images.s-microsoft.com/other' }] }] },
     ] }), { headers: { 'Content-Type': 'application/json' } })) as typeof fetch;
     const artwork = await new CatalogService(fetcher).artwork(['9game123'], 'US');
     expect(artwork.get('9GAME123')).toEqual({ coverUrl: 'https://store-images.s-microsoft.com/box', heroUrl: 'https://store-images.s-microsoft.com/titled-hero' });
@@ -219,9 +219,19 @@ describe('CatalogService', () => {
   it('keeps artwork optional when the catalog is offline or has only a package logo', async () => {
     const offline = (async () => { throw Error('Offline'); }) as typeof fetch;
     expect((await new CatalogService(offline).artwork(['9GAME123'], 'US')).size).toBe(0);
-    const logo = (async () => new Response(JSON.stringify({ Products: [{ ProductId: '9GAME123', LocalizedProperties: [{ Images: [
+    const logo = (async () => new Response(JSON.stringify({ Products: [{ ProductId: '9GAME123', ProductType: 'Game', LocalizedProperties: [{ Images: [
       { ImagePurpose: 'Logo', Uri: '//store-images.s-microsoft.com/logo' },
     ] }] }] }))) as typeof fetch;
     expect((await new CatalogService(logo).artwork(['9GAME123'], 'US')).size).toBe(0);
+  });
+});
+
+describe('Store product types', () => {
+  it('lists only products the Store itself types as Game, never add-ons or apps with game hints', () => {
+    const id = '9AAAAAAAAAAA', row = { productId: id, title: 'Synthetic product', isGame: true, categories: ['Games'] };
+    for (const ProductType of ['Application', 'Durable', 'GameAddOn', 'Consumable', 'Pass', 'game', undefined])
+      expect(parseCatalogProducts({ productsList: [row] }, { Products: [{ ProductId: id, ProductType }] })).toEqual([]);
+    expect(parseCatalogProducts({ productsList: [row] }, { Products: [] })).toEqual([]);
+    expect(parseCatalogProducts({ productsList: [row] }, { Products: [{ ProductId: id, ProductType: 'Game' }] })).toHaveLength(1);
   });
 });

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **More from upstream Nexus Launcher, fitted to Nexus K.**
+  - **Notification bell.** A bell in the top bar shows unread Xbox chats and game updates, with a count. A chat opens the overlay; an update opens its game.
+  - **New on PC Game Pass.** Home shows Microsoft's official "Recently added in Game Pass" list; a card opens that game in the Store. The library has a matching sort, *Recently added to Game Pass*.
+  - **Recently installed.** Home's first row now lists games in the order they finished installing, and leaves out unfinished installs.
+  - **Only games in the Store.** Store lists and search show only products the Store itself marks as games, so add-ons and apps no longer slip in.
+  - **Gaming Mode.** The launcher opens fullscreen without the desktop menu, and the file picker explains how to type a path instead of opening a window you can't reach.
+  - **Controller focus** rings the whole search pill instead of the text box inside it.
+  - **Dependencies:** Vite 8.4.6, the React plugin 6.4.0 and Lucide icons 1.96.0.
+
 - **Backend 0.2.24: Nexus K's backend now builds on upstream's latest (0.2.24) instead of 0.2.14.** That brings upstream's fixes since 0.2.14, including faster and steadier downloads, a library that stays loaded when part of a Store lookup times out, correctly written empty files in streamed games, and support for games that ask for your Microsoft Store user ID. Sign-ins stay in the system keyring, so nobody has to sign in again, and Nexus K's party and messaging extras are kept. Update it in Settings → Xodus backend.
 
 - **Fixes from upstream Nexus Launcher, fitted to Nexus K.**

@@ -262,6 +262,21 @@ function packageSupport(productId: string, details: Map<string, Record<string, u
   };
 }
 
+/** The search-shaped row both the licensed and the public catalog paths feed into the shared parser,
+ * built only from display metadata the detail response returned. */
+function localizedRow(product: Record<string, unknown>): StoreSearchProduct | undefined {
+  const productId = string(product.ProductId)?.toUpperCase();
+  if (!productId) return;
+  const localized = Array.isArray(product.LocalizedProperties) ? object(product.LocalizedProperties[0]) : undefined;
+  const images = Array.isArray(localized?.Images) ? localized.Images as DisplayCatalogImage[] : [];
+  const find = (purposes: string[]) => {
+    const uri = string(purposes.flatMap(purpose => images.filter(image => image.ImagePurpose === purpose))[0]?.Uri);
+    return uri?.startsWith('//') ? `https:${uri}` : uri;
+  };
+  return { productId, title: string(localized?.ProductTitle) ?? productId, description: localized?.ProductDescription,
+    publisherName: localized?.PublisherName, boxArtUrl: find(POSTER_PURPOSES), isGame: true };
+}
+
 export function parseCatalogProducts(search: StoreSearchResponse, catalog: DisplayCatalogResponse): CatalogProduct[] {
   const detailMap = new Map<string, Record<string, unknown>>();
   const details = Array.isArray(catalog.Products) ? catalog.Products : [];
@@ -275,6 +290,9 @@ export function parseCatalogProducts(search: StoreSearchResponse, catalog: Displ
     const productId = string(product.productId)?.toUpperCase();
     const title = string(product.title);
     if (!productId || !title || product.isGame === false) return [];
+    // Only the Store's own product type counts: Game covers base games and game bundles. Search hints
+    // (isGame, categories) also admit add-ons and apps, and a bundle's children never change its type.
+    if (detailMap.get(productId)?.ProductType !== 'Game') return [];
     const support = packageSupport(productId, detailMap);
     return [{
       productId,
@@ -327,6 +345,29 @@ export class CatalogService {
     return structuredClone(value);
   }
 
+  /** Public display metadata for an official collection, in the collection's order. It never
+   * implies ownership or permission to install. */
+  async publicProducts(ids: string[], rawMarket: string): Promise<CatalogProduct[]> {
+    if (!ids.length || ids.length > 60 || ids.some(id => !/^[A-Z0-9]{12}$/.test(id))) throw Error('Invalid public product list.');
+    const unique = [...new Set(ids)];
+    const catalog = await this.details(unique, normalizeMarket(rawMarket));
+    // A shelf with no display metadata at all is a load failure, not an empty collection.
+    if (!Array.isArray(catalog.Products) || catalog.Products.length === 0)
+      throw Error('The public Store metadata could not be loaded. Check your connection and retry.');
+    const details = new Map<string, Record<string, unknown>>();
+    for (const entry of catalog.Products) {
+      const product = object(entry), productId = string(product?.ProductId)?.toUpperCase();
+      if (product && productId) details.set(productId, product);
+    }
+    const rows = unique.flatMap(id => {
+      const product = details.get(id);
+      const row = product ? localizedRow(product) : undefined;
+      // A display row without its real localized title is not a usable card.
+      return row && row.title !== id ? [row] : [];
+    });
+    return parseCatalogProducts({ productsList: rows }, catalog);
+  }
+
   /** Resolve licensed IDs, never search results or an install-history guess. */
   async licensedProducts(ids: string[], rawMarket: string): Promise<CatalogProduct[]> {
     if (ids.length > 60 || ids.some(id => !/^[A-Z0-9]{12}$/.test(id))) throw Error('Invalid licensed product list.');
@@ -336,14 +377,8 @@ export class CatalogService {
       const product = object(entry);
       const id = string(product?.ProductId);
       if (!product || !id || !wanted.has(id) || product.ProductType !== 'Game') return [];
-      const localized = Array.isArray(product.LocalizedProperties) ? object(product.LocalizedProperties[0]) : undefined;
-      const images = Array.isArray(localized?.Images) ? localized.Images as DisplayCatalogImage[] : [];
-      const find = (purposes: string[]) => {
-        const uri = string(purposes.flatMap(purpose => images.filter(image => image.ImagePurpose === purpose))[0]?.Uri);
-        return uri?.startsWith('//') ? `https:${uri}` : uri;
-      };
-      return [{ productId: id, title: localized?.ProductTitle, description: localized?.ProductDescription,
-        publisherName: localized?.PublisherName, boxArtUrl: find(POSTER_PURPOSES), isGame: true }];
+      const row = localizedRow(product);
+      return row ? [row] : [];
     });
     // Entitlement does not imply a PC package or supported format. Only a real
     // unambiguous Windows.Desktop MSIXVC target can be "Ready to install".

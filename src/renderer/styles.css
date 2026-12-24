@@ -34,6 +34,9 @@ html[data-gamepad-navigation] [data-gamepad-focus] {
    Suppress only the extra controller/native inner ring, not keyboard focus. */
 html[data-gamepad-navigation] [data-gamepad-auto-select]:focus,
 html[data-gamepad-navigation] [data-gamepad-card][data-gamepad-focus] :focus { outline: none; box-shadow: none; }
+/* The search pill keeps its own shape under the ring; the inner input shows none. */
+html[data-gamepad-navigation] .pill-search[data-gamepad-focus] { border-radius: 22px; }
+html[data-gamepad-navigation] .pill-search[data-gamepad-focus] input:focus { outline: none; box-shadow: none; }
 /* Keep a complete-card keyboard indicator across pointer/keyboard handoffs,
    never Chromium's inner button rectangle ending above the status footer. */
 [data-gamepad-card] > :is(.library-card,.catalog-card-install):focus { outline: none; box-shadow: none; }
@@ -778,3 +781,14 @@ button.primary:active:not(:disabled), button.secondary:active:not(:disabled), .q
 @media (max-width: 1100px) { .store-layout.has-detail { grid-template-columns: minmax(0, 1fr); } .store-detail { top: 0; z-index: 3; order: -1; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } .store-detail-art { aspect-ratio: auto; min-height: 200px; } .store-detail-description, .store-detail-ids { display: none; } }
 @media (max-width: 760px) { .store-hero-carousel { grid-template-columns: 1fr; } .store-hero-picks { flex-direction: row; padding: 0 34px 22px; } }
 @media (prefers-reduced-motion: reduce) { .store-hero-art img, .store-card-skeleton { animation: none; } .store-genre:hover, .store-genre:focus-visible { transform: none; } }
+
+/* Home: the official PC Game Pass "recently added" row. */
+.poster-card .gamepass-badge { display: inline-block; margin-top: 6px; padding: 1px 6px; border: 1px solid rgba(var(--accent-rgb, 16, 124, 16), .8); border-radius: 999px; color: rgb(var(--accent-rgb, 16, 124, 16)); font-size: 9px; line-height: 1.5; }
+.section-title .shelf-loading { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
+.section-title .shelf-loading svg { width: 13px; }
+.shelf-warning { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 10px; border: 1px solid #6b5e35; border-radius: 8px; background: #2a271c; color: #e8d9a8; font-size: 10px; }
+.shelf-warning svg { width: 14px; flex: none; }
+.shelf-warning span { flex: 1; }
+.shelf-warning button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #8b7b48; border-radius: 999px; background: transparent; color: inherit; padding: 3px 8px; cursor: pointer; font-size: 10px; }
+.shelf-warning button svg { width: 12px; }
+.home-gamepass .catalog-empty button.secondary { margin-top: 14px; }

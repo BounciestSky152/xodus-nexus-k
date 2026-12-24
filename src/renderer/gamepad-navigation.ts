@@ -104,7 +104,8 @@ export function installGamepadNavigation(win: Window, options: Options): () => v
   const currentScope = () => [...doc.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"],[data-game-menu]')]
     .filter(visible).at(-1) ?? doc;
   const focused = () => doc.activeElement instanceof HTMLElement ? doc.activeElement : undefined;
-  const focusBox = (element: HTMLElement) => element.closest<HTMLElement>('[data-gamepad-card]') ?? element;
+  // A search pill is one control to the user; ring the pill, not the bare input inside it.
+  const focusBox = (element: HTMLElement) => element.closest<HTMLElement>('[data-gamepad-card],.pill-search') ?? element;
   const scrollParent = (element: HTMLElement) => {
     let parent = element.parentElement;
     while (parent) {

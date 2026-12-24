@@ -134,6 +134,9 @@ export interface Game {
     encryptedTarget: boolean;
   };
   addedAt: string;
+  /** Completion of a genuine new installation. Older profiles and imports have
+   * no value, so presentation must not treat `addedAt` as proof of installation. */
+  installedAt?: string;
 }
 
 export interface GameLaunchOptions {
@@ -361,6 +364,16 @@ export interface GameAchievements {
   partial?: boolean;
 }
 
+/** Public presence in the official PC Game Pass recent collection.
+ * This is not an owned Library page and grants no account access. */
+export interface RecentGamePassShelf {
+  market: string;
+  products: CatalogProduct[];
+  fetchedAt: string;
+  source: 'Microsoft Game Pass catalog';
+  stale?: boolean;
+}
+
 export interface CatalogSearchResult {
   query: string;
   market: string;
@@ -408,6 +421,9 @@ export interface LauncherApi {
   logout(): Promise<void>;
   searchCatalog(query: string, cursor?: string): Promise<CatalogSearchResult>;
   getFeaturedCatalog(): Promise<CatalogSearchResult>;
+  getRecentGamePassShelf(): Promise<RecentGamePassShelf>;
+  /** Official PC Game Pass "recently added" order (Store IDs, newest first). */
+  getRecentGamePassOrder(): Promise<string[]>;
   getCatalogCollection(request: StoreCollectionRequest): Promise<CatalogSearchResult>;
   getAccountLibrary(kind: AccountLibraryPage['kind'], cursor?: string, refresh?: boolean): Promise<AccountLibraryPage>;
   startInstall(request: InstallRequest): Promise<string>;

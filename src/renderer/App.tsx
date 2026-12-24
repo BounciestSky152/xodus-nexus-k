@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { PartyStatus, socialReadiness } from './PartyStatus';
 import { storePageState, storeRequested } from './store-pagination';
+import { HomeGamePassSection, useRecentGamePassShelf } from './HomeGamePass';
+import { recentlyInstalledGames } from './home-shelves';
+import { NotificationBell, useNotifications } from './Notifications';
 import { StoreGenreTiles, StoreHero, StoreRail, genreLabel } from './StoreShelves';
 import { chartTakesGenre, storeChartLabel, storeCharts, storeGenres, type StoreChart, type StoreCollectionRequest, type StoreGenre } from '../shared/store-collections';
 import {
@@ -328,7 +331,8 @@ export function OverlaySettings({ settings, saveSettings }: { settings: Settings
   </section>;
 }
 
-export function TopStatus({ data, go }: { data: AppSnapshot; go: (page: Page) => void }) {
+export function TopStatus({ data, go, openGame }: { data: AppSnapshot; go: (page: Page) => void; openGame?: (id: string) => void }) {
+  const notifications = useNotifications(data);
   const restart = data.launcherUpdate?.restartRequired;
   const updates = [
     data.launcherUpdate?.latestVersion && !restart ? `Launcher ${data.launcherUpdate.latestVersion}` : '',
@@ -337,6 +341,12 @@ export function TopStatus({ data, go }: { data: AppSnapshot; go: (page: Page) =>
   ].filter(Boolean);
   const updateTitle = [restart ? 'Restart to finish launcher update.' : '', updates.length ? `Available updates: ${updates.join(', ')}` : ''].filter(Boolean).join(' ');
   return <div className="top-status">
+    <NotificationBell notices={notifications.notices} failed={notifications.failed} unsupported={notifications.unsupported} onSelect={notice => {
+      notifications.acknowledge(notice);
+      // Chats live in the overlay; an update opens its game in the library.
+      if (notice.kind === 'message') void window.launcher.overlayShow().catch(() => {});
+      else if (openGame) openGame(notice.target); else go('library');
+    }} />
     <PartyStatus readiness={socialReadiness(data)} />
     {updates.length || restart ? <button className="update-notice" title={updateTitle} aria-label={updateTitle} onClick={() => { showSettingsSection(restart || data.launcherUpdate?.latestVersion ? 'general' : data.backend.releaseAvailable && data.backend.updateAvailable ? 'backend' : 'runtime'); go('settings'); }}><ArrowDownToLine /><strong>{restart ? 'Restart available' : 'Update available'}</strong></button> : null}
     <StatusDot tone={data.backend.available ? 'green' : 'red'} /><span>{data.backend.available ? 'Xodus ready' : 'Backend offline'}</span><ThemeToggle /><button title="Settings" onClick={() => go('settings')}><Settings2 /></button>
@@ -413,9 +423,11 @@ function useGameLaunchOptions(game: Game | undefined, data: AppSnapshot): GameLa
   return options;
 }
 
-export function HomePage({ data, go, action }: {
-  data: AppSnapshot; go: (page: Page) => void; action: (fn: () => Promise<unknown>, success?: string) => void;
+export function HomePage({ data, go, action, openProduct }: {
+  data: AppSnapshot; go: (page: Page) => void; action: (fn: () => Promise<unknown>, success?: string) => void; openProduct?: (product: CatalogProduct) => void;
 }) {
+  const recentInstalled = recentlyInstalledGames(data.games, data.downloads);
+  const gamePass = useRecentGamePassShelf();
   const featured = data.games[0];
   const active = data.downloads.find((task) => task.status === 'running' || task.status === 'paused');
   const canPlay = Boolean(featured?.installState === 'ready' && data.backend.capabilities.run && (data.settings.winePath || data.runtime.winePath));
@@ -440,12 +452,15 @@ export function HomePage({ data, go, action }: {
       {featured ? <div className="spotlight-meta"><StatePill game={featured} />{launchOptions?.cloudSaves ? <span>Cloud saves</span> : null}<span>{featured.storeId ? `Store ID ${featured.storeId}` : 'Local import'}</span></div> : null}
     </section>
 
-    <SectionTitle title="Recently added" action="See all" onClick={() => go('library')} />
-    {data.games.length > 0 ? <div className="poster-row">
-      {data.games.slice(0, 6).map((game) => <button className="poster-card" key={game.id} onClick={() => go('library')}>
+    <SectionTitle title="Recently installed" action="See all" onClick={() => go('library')} />
+    {recentInstalled.length > 0 ? <div className="poster-row">
+      {recentInstalled.slice(0, 6).map((game) => <button className="poster-card" key={game.id} onClick={() => go('library')}>
         <Cover game={game} /><GameTitle title={game.title} /><span>{game.publisher ?? (game.storeId ? 'Microsoft Store installation' : 'Local installation')}</span>
       </button>)}
-    </div> : <div className="empty-strip"><Gamepad2 /><div><strong>No games imported</strong><span>Your library is built only from real local manifests.</span></div><button className="secondary" onClick={() => go('library')}>Import folder</button></div>}
+    </div> : data.games.length > 0 ? <div className="empty-strip"><Gamepad2 /><div><strong>No completed installations yet.</strong><span>Games appear here when an installation finishes.</span></div></div>
+      : <div className="empty-strip"><Gamepad2 /><div><strong>No games imported</strong><span>Your library is built only from real local manifests.</span></div><button className="secondary" onClick={() => go('library')}>Import folder</button></div>}
+
+    <HomeGamePassSection {...gamePass} open={product => openProduct ? openProduct(product) : go('store')} />
 
     <SectionTitle title="Quick access" />
     <div className="quick-grid">
@@ -563,8 +578,8 @@ export function StoreProductCard({ product, selected, disabled, label, select, i
   </article>;
 }
 
-function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearSearch, onSearch }: {
-  data: AppSnapshot; toast: (value: Toast) => void; go: (page: Page) => void; initialQuery: string; sort: StoreSort; onSortChange: (sort: StoreSort) => void; onClearSearch?: () => void; onSearch?: (query: string) => void;
+function StorePage({ data, toast, go, initialProduct, onInitialProductShown, initialQuery, sort, onSortChange, onClearSearch, onSearch }: {
+  data: AppSnapshot; toast: (value: Toast) => void; go: (page: Page) => void; initialProduct?: CatalogProduct; onInitialProductShown?: () => void; initialQuery: string; sort: StoreSort; onSortChange: (sort: StoreSort) => void; onClearSearch?: () => void; onSearch?: (query: string) => void;
 }) {
   const startPackageInstall = usePackageInstall();
   const mainRef = useRef<HTMLElement>(null);
@@ -612,6 +627,11 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
     setSelected(product);
     setDestination(installDestination(product));
   }
+  useEffect(() => {
+    if (!initialProduct) return;
+    selectProduct(initialProduct);
+    onInitialProductShown?.();
+  }, [initialProduct]);
 
   async function openCollection(chart: StoreChart, genre?: StoreGenre) {
     const request: StoreCollectionRequest = genre && chartTakesGenre(chart) ? { chart, genre } : { chart };
@@ -688,7 +708,9 @@ function StorePage({ data, toast, go, initialQuery, sort, onSortChange, onClearS
   }
 
   async function chooseDestination() {
-    const selected = await window.launcher.chooseDirectory(destination);
+    let selected: string | null;
+    try { selected = await window.launcher.chooseDirectory(destination); }
+    catch (error) { toast({ kind: 'error', message: errorMessage(error) }); return; }
     if (selected) setDestination(selected);
   }
 
@@ -839,7 +861,8 @@ export function FilterPills<T extends string>({ label, value, options, change }:
     <button key={option} type="button" role="radio" aria-checked={value === option} className={value === option ? 'active' : undefined} onClick={() => change(option)}>{text}</button>)}</div>;
 }
 
-export function libraryRows(games: Game[], page: Pick<AccountLibraryPage, 'products' | 'accessByProductId'> | undefined, { kind, playState, sort, query }: LibraryFilters, myTier?: GamePassTier) {
+/** `recentGamePass`: the official PC Game Pass "recently added" order (Store IDs, newest first). */
+export function libraryRows(games: Game[], page: Pick<AccountLibraryPage, 'products' | 'accessByProductId'> | undefined, { kind, playState, sort, query }: LibraryFilters, myTier?: GamePassTier, recentGamePass?: readonly string[]) {
   const installed = new Set(games.flatMap(game => game.storeId?.toUpperCase() ?? []));
   const products = (page?.products ?? []).filter(product => !installed.has(product.productId) && !installed.has(product.installProductId ?? ''));
   const access = (game: Game) => game.storeId ? page?.accessByProductId[game.storeId.toUpperCase()] : undefined;
@@ -849,8 +872,8 @@ export function libraryRows(games: Game[], page: Pick<AccountLibraryPage, 'produ
   };
   const rows = [
     ...games.filter(game => playState !== 'installable' && (kind === 'all' || access(game) === kind)).sort((a, b) => a.title.localeCompare(b.title))
-      .map(game => { const tier = passTier(game); return { id: game.id, title: game.title, game, product: undefined, tier, rank: gamePassTierRank(access(game), tier) }; }),
-    ...products.filter(() => playState !== 'installed').map(product => ({ id: product.productId, title: product.title, product, game: undefined, tier: product.gamePassTier, rank: gamePassTierRank(product.access, product.gamePassTier) })),
+      .map(game => { const tier = passTier(game); return { id: game.id, title: game.title, game, product: undefined, tier, access: access(game), rank: gamePassTierRank(access(game), tier) }; }),
+    ...products.filter(() => playState !== 'installed').map(product => ({ id: product.productId, title: product.title, product, game: undefined, tier: product.gamePassTier, access: product.access, rank: gamePassTierRank(product.access, product.gamePassTier) })),
   ].filter(row => row.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
   // A tier choice shows the Game Pass games that plan can play, cheapest tier first.
   const plan = sort === 'tier-mine' ? myTier : sort.startsWith('tier-') ? sort.slice(5) as GamePassTier : undefined;
@@ -859,6 +882,13 @@ export function libraryRows(games: Game[], page: Pick<AccountLibraryPage, 'produ
     return rows.filter(row => planIncludes(plan, row.tier)).sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
   }
   if (sort === 'pass-tier') rows.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
+  // Game Pass games only, newest addition first; games no longer in the official list follow by title.
+  if (sort === 'recent-gamepass') {
+    const order = new Map((recentGamePass ?? []).map((id, index) => [id, index]));
+    const position = (row: typeof rows[number]) => order.get((row.game?.storeId ?? row.product?.productId ?? '').toUpperCase())
+      ?? order.get(row.product?.installProductId?.toUpperCase() ?? '') ?? Number.POSITIVE_INFINITY;
+    return rows.filter(row => row.access === 'gamepass').sort((a, b) => (position(a) - position(b)) || a.title.localeCompare(b.title));
+  }
   return rows;
 }
 
@@ -909,7 +939,16 @@ export function AccountGames({ data, toast, selectedId, select, menu, filters, o
   const queued = new Set(data.downloads.filter(task => ['running', 'queued', 'paused'].includes(task.status)).map(task => task.productId.toUpperCase()));
   const access = (game: Game) => game.storeId ? visible?.accessByProductId[game.storeId.toUpperCase()] : undefined;
   const myTier = data.auth.stored === true ? currentGamePassTier(data.auth.subscription) : undefined;
-  const rows = libraryRows(data.games, visible, selectedFilters, myTier);
+  // The official "recently added" order loads once, when that order is first chosen.
+  const [recentGamePass, setRecentGamePass] = useState<string[]>();
+  useEffect(() => {
+    if (sort !== 'recent-gamepass' || recentGamePass) return;
+    let active = true;
+    window.launcher.getRecentGamePassOrder().then(ids => { if (active) setRecentGamePass(ids); },
+      error => { if (active) toast({ kind: 'error', message: errorMessage(error) }); });
+    return () => { active = false; };
+  }, [sort, recentGamePass]);
+  const rows = libraryRows(data.games, visible, selectedFilters, myTier, recentGamePass);
   async function load(refresh = false) {
     setBusy(true); setError(undefined);
     try {
@@ -937,7 +976,7 @@ export function AccountGames({ data, toast, selectedId, select, menu, filters, o
       <FilterPills label="Access" value={kind} change={setKind} options={[['all', 'All games'], ['owned', 'Owned'], ['gamepass', 'In Game Pass']]} />
       <FilterPills label="Play state" value={playState} change={setPlayState} options={[['all', 'All states'], ['installed', 'Installed'], ['installable', 'Ready to install']]} />
       <PillSelect label="Sort" value={sort === 'tier-mine' && !myTier ? 'installed-first' : sort} change={setSort}
-        options={[['installed-first', 'Installed first'], ['pass-tier', 'Game Pass tier']]}
+        options={[['installed-first', 'Installed first'], ['pass-tier', 'Game Pass tier'], ['recent-gamepass', 'Recently added to Game Pass']]}
         groups={[{ label: 'Games in a Game Pass plan', options: [...(myTier ? [['tier-mine', `My plan (${gamePassTierLabels[myTier]})`] as [LibraryFilters['sort'], string]] : []), ...gamePassTiers.map(tier => [`tier-${tier}`, gamePassTierLabels[tier]] as [LibraryFilters['sort'], string])] }]} />
       <PillSearch className="filter-search" label="Search library" placeholder="Search your games" value={query} change={query => updateFilters({ query })} />
       <button className="secondary library-refresh" aria-label="Refresh library" title="Refresh library" disabled={!available || busy} onClick={() => load(true)}>{busy ? <LoaderCircle className="spin" /> : <RefreshCw />}</button>
@@ -1374,9 +1413,12 @@ export function SettingsPage({ data, toast }: { data: AppSnapshot; toast: (value
   }
 
   async function pick(kind: 'install' | 'backend' | 'runtime' | 'wine') {
-    const selected = kind === 'wine'
-      ? await window.launcher.chooseFile(form.winePath)
-      : await window.launcher.chooseDirectory(kind === 'install' ? form.installRoot : kind === 'backend' ? form.externalXodusRoot : form.runtimeRoot);
+    let selected: string | null;
+    try {
+      selected = kind === 'wine'
+        ? await window.launcher.chooseFile(form.winePath)
+        : await window.launcher.chooseDirectory(kind === 'install' ? form.installRoot : kind === 'backend' ? form.externalXodusRoot : form.runtimeRoot);
+    } catch (error) { toast({ kind: 'error', message: errorMessage(error) }); return; }
     if (selected) setForm((current) => ({ ...current, [kind === 'install' ? 'installRoot' : kind === 'backend' ? 'externalXodusRoot' : kind === 'runtime' ? 'runtimeRoot' : 'winePath']: selected }));
   }
 
@@ -1558,6 +1600,8 @@ export function FirstRunWizard({ data, toast }: { data: AppSnapshot; toast: (val
 
 export default function App() {
   const [page, setPage] = useState<Page>(() => window.location.hash === '#store' ? 'store' : 'home');
+  // A Store product opened from elsewhere (the Home Game Pass row), shown once the Store page mounts.
+  const [storeProduct, setStoreProduct] = useState<CatalogProduct>();
   const [data, setData] = useState<AppSnapshot>(emptySnapshot);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<Toast>();
@@ -1602,8 +1646,8 @@ export default function App() {
     <Sidebar data={data} page={page} go={setPage} openGame={openLibraryGame} />
 
     <section className="content-shell">
-      <header className="topbar"><TopStatus data={data} go={setPage} /></header>
-      <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => setSubmittedSearch('')} onSearch={setSubmittedSearch} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
+      <header className="topbar"><TopStatus data={data} go={setPage} openGame={openLibraryGame} /></header>
+      <div className="page-scroll">{page === 'home' ? <HomePage data={data} go={setPage} action={action} openProduct={product => { setStoreProduct(product); setPage('store'); }} /> : null}{page === 'store' ? <StorePage data={data} toast={setToast} go={setPage} initialProduct={storeProduct} onInitialProductShown={() => setStoreProduct(undefined)} initialQuery={submittedSearch} sort={storeSort} onSortChange={setStoreSort} onClearSearch={() => setSubmittedSearch('')} onSearch={setSubmittedSearch} /> : null}{page === 'library' ? <LibraryPage data={data} toast={setToast} filters={libraryFilters} onFiltersChange={changeLibraryFilters} selection={librarySelection} /> : null}{page === 'downloads' ? <DownloadsPage data={data} toast={setToast} /> : null}{page === 'settings' ? <SettingsPage data={data} toast={setToast} /> : null}</div>
     </section>
     {toast ? <div className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check /> : toast.kind === 'error' ? <CircleAlert /> : <Terminal />}<span>{toast.message}</span><button onClick={() => setToast(undefined)}><X /></button></div> : null}
   </div><GamepadNavigation back={() => setPage('home')} page={delta => setPage(current => {

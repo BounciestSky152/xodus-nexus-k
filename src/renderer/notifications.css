@@ -1,0 +1,19 @@
+/* Notification bell in the top bar, styled like the party popover beside it. */
+.notifications { position: relative; }
+.top-status .notification-bell { position: relative; }
+.notification-bell > svg { width: 17px; height: 17px; }
+.notification-badge { position: absolute; top: 2px; right: 1px; min-width: 15px; padding: 0 3px; border-radius: 8px; background: rgb(var(--accent-rgb, 16, 124, 16)); color: #fff; font-size: 9px; font-weight: 700; line-height: 14px; }
+.notification-panel { position: absolute; right: 0; top: calc(100% + 8px); width: min(340px, calc(100vw - 32px)); max-height: min(520px, calc(100vh - 110px)); overflow: auto; z-index: 75; color: #e8eaed; border-radius: 8px; background: #22252a; border: 1px solid rgba(255,255,255,.08); box-shadow: 0 12px 32px rgba(0,0,0,.45); }
+.notification-panel header { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.notification-panel h2 { margin: 0; font-size: 15px; }
+.notification-panel header svg { width: 16px; height: 16px; }
+.notification-panel > p { margin: 0; padding: 10px 14px; color: #c3c7cc; font-size: 12px; line-height: 1.5; }
+.notification-panel ul { list-style: none; padding: 4px; margin: 0; }
+.top-status .notification-panel li button { width: 100%; height: auto; display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 6px; text-align: left; color: inherit; }
+.top-status .notification-panel li button:hover { background: #30343a; }
+.top-status .notification-panel li button.unread { background: rgba(var(--accent-rgb, 16, 124, 16), .16); }
+.notification-panel li svg { flex: 0 0 18px; width: 18px; color: #c3c7cc; }
+.notification-panel li span { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.notification-panel strong { font-size: 13px; overflow-wrap: anywhere; }
+.notification-panel small { font-size: 11px; color: #c3c7cc; }
+.notification-panel i { width: 6px; height: 6px; border-radius: 50%; background: rgb(var(--accent-rgb, 16, 124, 16)); flex: 0 0 6px; }

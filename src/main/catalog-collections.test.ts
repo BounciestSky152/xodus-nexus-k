@@ -5,7 +5,7 @@ function service(list: Record<string, unknown>) {
   const urls: URL[] = [];
   const fetcher = (async (input: URL | RequestInfo) => {
     const url = new URL(String(input)); urls.push(url);
-    const body = url.hostname === 'displaycatalog.mp.microsoft.com' ? { Products: [] } : list;
+    const body = url.hostname === 'displaycatalog.mp.microsoft.com' ? { Products: (url.searchParams.get('bigIds') ?? '').split(',').map(ProductId => ({ ProductId, ProductType: 'Game' })) } : list;
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   }) as typeof fetch;
   return { catalog: new CatalogService(fetcher), urls };

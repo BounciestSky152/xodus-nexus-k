@@ -4,10 +4,10 @@ export interface LibraryFilters {
   kind: AccountLibraryPage['kind'];
   playState: 'all' | 'installed' | 'installable';
   /** `tier-*` shows only Game Pass games playable with that plan; `tier-mine` uses the account's own plan. */
-  sort: 'installed-first' | 'pass-tier' | `tier-${GamePassTier}` | 'tier-mine';
+  sort: 'installed-first' | 'pass-tier' | 'recent-gamepass' | `tier-${GamePassTier}` | 'tier-mine';
   query: string;
 }
-export const librarySorts: LibraryFilters['sort'][] = ['installed-first', 'pass-tier', 'tier-essential', 'tier-premium', 'tier-pc', 'tier-ultimate', 'tier-mine'];
+export const librarySorts: LibraryFilters['sort'][] = ['installed-first', 'pass-tier', 'recent-gamepass', 'tier-essential', 'tier-premium', 'tier-pc', 'tier-ultimate', 'tier-mine'];
 export const defaultLibraryFilters: LibraryFilters = { kind: 'all', playState: 'all', sort: 'installed-first', query: '' };
 const key = 'xodus-nexus.library-filters.v1';
 type Preferences = Pick<Storage, 'getItem' | 'setItem'>;
