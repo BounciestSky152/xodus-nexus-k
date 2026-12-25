@@ -18,6 +18,7 @@ import { backendLock, compareVersions } from './backend-package.js';
 import { BackendManager } from './backend.js';
 import { run, spawnTracked } from './process.js';
 import { inspectGameDirectory, StateStore } from './store.js';
+import { CoverLinks, coverImage } from './cover-links.js';
 import { RuntimeManager } from './runtime.js';
 import { prepareProtonRunner, syncPrefixUserLocale, syncUnrealCultureGameIni } from './proton.js';
 import { CatalogService } from './catalog.js';
@@ -167,6 +168,12 @@ function registerBackgroundMedia(): void {
   protocol.handle('nexus-media', async (request) => {
     const url = new URL(request.url);
     const name = decodeURIComponent(url.pathname.replace(/^\//, ''));
+    if (url.hostname === 'cover') {
+      // nexus-media://cover/<game id>?v=<version> serves a library cover kept in the store (see CoverLinks).
+      const image = coverImage(store?.games.find(game => game.id === name)?.coverDataUrl);
+      return image ? new Response(new Uint8Array(image.body), { headers: { 'content-type': image.type, 'cache-control': 'max-age=31536000, immutable' } })
+        : new Response('Not found', { status: 404 });
+    }
     if (url.hostname !== 'background' || !/^(video|image)-[\w-]+\.[a-z0-9]+$/.test(name)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(path.join(backgroundDirectory(), name)).toString(), { headers: request.headers });
   });
@@ -176,6 +183,7 @@ function registerBackgroundMedia(): void {
   ipcMain.handle('background-video-remove', () => clearBackgroundMedia('video'));
 }
 let store: StateStore;
+const coverLinks = new CoverLinks();
 let backend: BackendManager;
 let backendDiagnostics: BackendDiagnostics;
 let runtime: RuntimeManager;
@@ -337,7 +345,7 @@ function snapshot(): AppSnapshot {
   return {
     backend: backend.current,
     runtime: runtime.current,
-    games: structuredClone(store.games),
+    games: structuredClone(coverLinks.games(store.games)),
     downloads: structuredClone(store.downloads.map(task => downloadCancellations.has(task.id)
       ? { ...task, cancelling: true, canPause: false, phase: 'Cancelling download and checking files…' } : task)),
     settings: structuredClone(store.settings),
@@ -428,6 +436,33 @@ function ensureIdle(mode?: 'install' | 'launch' | 'remove'): void {
   assertActivityCompatible(operations.keys(), store.downloads, gameOperation, installQueue.size, mode);
   if (backend.current.updating) throw new Error('The backend is being updated.');
   if (runtime.current.updating) throw new Error('Xodus Runtime is being installed.');
+}
+
+/** Re-reads every library folder at startup, four at a time, and saves the library once, only if anything changed. */
+async function inspectLibrary(): Promise<void> {
+  const games = [...store.games];
+  const patches = new Map<string, Partial<Game>>();
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, games.length) }, async () => {
+    while (next < games.length) {
+      const game = games[next++]!;
+      try {
+        const inspected = await inspectGameDirectory(game.path);
+        patches.set(game.id, {
+          installState: inspected.installState,
+          installMessage: inspected.installMessage,
+          executable: inspected.executable,
+          antiCheat: inspected.antiCheat,
+          vcRedistEncrypted: inspected.vcRedistEncrypted,
+          coverDataUrl: inspected.coverDataUrl,
+          storeId: inspected.storeId ?? game.storeId,
+          installedVersion: inspected.installedVersion,
+          packageName: inspected.packageName,
+        });
+      } catch { /* Keep an unavailable imported entry visible. */ }
+    }
+  }));
+  await store.patchGames(patches);
 }
 
 async function syncManagedWinePath(): Promise<void> {
@@ -2204,26 +2239,10 @@ app.whenReady().then(async () => {
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow(); });
     return;
   }
-  for (const game of [...store.games]) {
-    try {
-      const inspected = await inspectGameDirectory(game.path);
-      await store.patchGame(game.id, {
-        installState: inspected.installState,
-        installMessage: inspected.installMessage,
-        executable: inspected.executable,
-        antiCheat: inspected.antiCheat,
-        vcRedistEncrypted: inspected.vcRedistEncrypted,
-        coverDataUrl: inspected.coverDataUrl,
-        storeId: inspected.storeId ?? game.storeId,
-        installedVersion: inspected.installedVersion,
-        packageName: inspected.packageName,
-      });
-    } catch { /* Keep an unavailable imported entry visible. */ }
-  }
   runtime = new RuntimeManager(store.settings.runtimeRoot, emitLog, () => downloadCancellations.size > 0 || operations.size > 0 || installQueue.size > 0 || preparingInstall || backend?.current.updating === true);
   backend = new BackendManager(app.getPath('userData'), store.settings.externalXodusRoot, emitLog, () => downloadCancellations.size > 0 || operations.size > 0 || installQueue.size > 0 || preparingInstall || runtime?.current.updating === true);
-  await backend.refresh();
-  await runtime.refresh();
+  // The library, backend and runtime checks do not depend on each other, so they run together.
+  await Promise.all([inspectLibrary(), backend.refresh(), runtime.refresh()]);
   void backend.checkUpdate().then(async () => {
     // First run: install the prebuilt backend automatically so the setup
     // wizard's sign-in step works without a detour into Settings. Users who

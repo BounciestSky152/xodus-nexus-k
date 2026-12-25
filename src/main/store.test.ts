@@ -292,3 +292,22 @@ describe('inspectGameDirectory titles containing quotes', () => {
     expect(game.title).toBe('A "quoted" Game');
   });
 });
+
+describe('batched game patches', () => {
+  it('saves once, only when a value changed, and skips games that are gone', async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'nexus-game-batch-')); created.push(root);
+    const store = new StateStore(root);
+    const game = { id: 'batch', title: 'Synthetic game', path: '/sample/game', installState: 'ready' as const, addedAt: '2026-12-25T00:00:00Z',
+      antiCheat: { provider: 'Easy Anti-Cheat' as const, executable: 'Game.exe', encryptedTarget: false } };
+    await store.upsertGame(game);
+    let saves = 0;
+    const save = store.save.bind(store);
+    store.save = () => { saves++; return save(); };
+    expect(await store.patchGames(new Map([[game.id, { installState: 'ready', antiCheat: { ...game.antiCheat } }], ['gone', { title: 'Gone' }]]))).toBe(false);
+    expect(saves).toBe(0);
+    expect(await store.patchGames(new Map([[game.id, { installState: 'incomplete', installMessage: 'Missing files' }]]))).toBe(true);
+    expect(saves).toBe(1);
+    const reopened = new StateStore(root); await reopened.load();
+    expect(reopened.games[0]).toMatchObject({ installState: 'incomplete', installMessage: 'Missing files', antiCheat: game.antiCheat });
+  });
+});

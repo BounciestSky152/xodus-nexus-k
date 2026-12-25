@@ -99,6 +99,24 @@ export class StateStore {
     return game;
   }
 
+  /** Applies several game patches and saves once, and only when a value changed. Unknown games are skipped. */
+  async patchGames(patches: ReadonlyMap<string, Partial<Game>>): Promise<boolean> {
+    let changed = false;
+    for (const [id, patch] of patches) {
+      const game = this.state.games.find((entry) => entry.id === id);
+      if (!game) continue;
+      const entry = game as unknown as Record<string, unknown>;
+      for (const [key, value] of Object.entries(patch)) {
+        const current = entry[key];
+        const same = current === value || (typeof value === 'object' && value !== null && typeof current === 'object' && current !== null
+          && JSON.stringify(current) === JSON.stringify(value));
+        if (!same) { entry[key] = value; changed = true; }
+      }
+    }
+    if (changed) await this.save();
+    return changed;
+  }
+
   async removeGame(id: string): Promise<void> {
     this.state.games = this.state.games.filter((entry) => entry.id !== id);
     await this.save();
