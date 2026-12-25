@@ -1,12 +1,22 @@
 import type { XboxVoiceApi } from '../shared/types';
 
-export type VoiceState={connected:boolean;muted:boolean;audioBlocked:boolean;error?:string;levels?:Record<string,number>};
+export type VoiceState={connected:boolean;muted:boolean;audioBlocked:boolean;error?:string;levels?:Record<string,number>;bands?:Record<string,string>};
 
 /** RMS of an analyser's current window mapped to 0 (silent) .. 4 (loud). */
 export function meterLevel(samples:Float32Array):number{
   let sum=0;for(const value of samples)sum+=value*value;
   const rms=Math.sqrt(sum/Math.max(1,samples.length));
   return rms<0.012?0:rms<0.03?1:rms<0.06?2:rms<0.11?3:4;
+}
+/** Twelve log-spaced voice bands, about 90 Hz to 4 kHz, as digits 0-9 from an analyser's byte spectrum (-100 to -30 dB). */
+export function voiceBands(spectrum:Uint8Array,sampleRate:number):string{
+  const binHz=sampleRate/(spectrum.length*2);let text='';
+  for(let band=0;band<12;band++){
+    const from=Math.max(1,Math.floor(90*(4000/90)**(band/12)/binHz));const to=Math.max(from+1,Math.floor(90*(4000/90)**((band+1)/12)/binHz));
+    let peak=0;for(let bin=from;bin<to&&bin<spectrum.length;bin++)peak=Math.max(peak,spectrum[bin]);
+    text+=String(Math.min(9,Math.round(Math.max(0,peak-90)/165*9)));
+  }
+  return text;
 }
 type Peer={mid:string;allowed:boolean;muted:boolean;privacyVersion:number};
 const validXuid=(v:unknown):v is string=>typeof v==='string'&&/^[1-9][0-9]{0,19}$/.test(v)&&BigInt(v)<=18446744073709551615n;
@@ -180,15 +190,17 @@ export class XboxVoice {
   private stopMicMeter():void{this.micMeter?.source.disconnect();this.micMeter=undefined;}
   private startMeters():void{
     if(this.meterTimer)return;
-    const buffer=new Float32Array(512);
+    const buffer=new Float32Array(512);const spectrum=new Uint8Array(256);
     const read=(analyser:AnalyserNode)=>{analyser.getFloatTimeDomainData(buffer);return meterLevel(buffer);};
+    // Bands only for whoever is talking: the radial visualizer around their picture, yours included.
+    const bandsOf=(analyser:AnalyserNode)=>{analyser.getByteFrequencyData(spectrum);return voiceBands(spectrum,analyser.context.sampleRate);};
     this.meterTimer=setInterval(()=>{
-      const levels:Record<string,number>={};
-      for(const [xuid,peer] of this.peers){const analyser=this.meters.get(peer.mid);if(analyser&&peer.allowed&&!peer.muted){const level=read(analyser);if(level)levels[xuid]=level;}}
-      if(this.micMeter&&!this.state.muted){const level=read(this.micMeter.analyser);if(level)levels.self=level;}
-      const key=JSON.stringify(levels);if(key===this.lastLevels)return;
-      this.lastLevels=key;this.update({levels:Object.keys(levels).length?levels:undefined});
-    },120);
+      const levels:Record<string,number>={};const bands:Record<string,string>={};
+      for(const [xuid,peer] of this.peers){const analyser=this.meters.get(peer.mid);if(analyser&&peer.allowed&&!peer.muted){const level=read(analyser);if(level){levels[xuid]=level;bands[xuid]=bandsOf(analyser);}}}
+      if(this.micMeter&&!this.state.muted){const level=read(this.micMeter.analyser);if(level){levels.self=level;bands.self=bandsOf(this.micMeter.analyser);}}
+      const key=JSON.stringify([levels,bands]);if(key===this.lastLevels)return;
+      this.lastLevels=key;this.update({levels:Object.keys(levels).length?levels:undefined,bands:Object.keys(bands).length?bands:undefined});
+    },80);
   }
   async resumeAudio():Promise<void>{
     await this.context?.resume();await Promise.all([...this.audio.values()].map(audio=>audio.play()));this.update({audioBlocked:false});
@@ -200,7 +212,7 @@ export class XboxVoice {
   closeMedia():void{
     this.state={...this.state,connected:false,muted:true};
     this.generation++;this.microphoneVersion++;clearTimeout(this.timer);clearInterval(this.privacyTimer);
-    clearInterval(this.meterTimer);this.meterTimer=undefined;this.meters.clear();this.stopMicMeter();this.lastLevels='{}';delete this.state.levels;
+    clearInterval(this.meterTimer);this.meterTimer=undefined;this.meters.clear();this.stopMicMeter();this.lastLevels='{}';delete this.state.levels;delete this.state.bands;
     this.microphone?.getTracks().forEach(t=>t.stop());this.microphone=undefined;
     for(const source of this.playing){source.onended=null;try{source.stop();}catch{}}this.playing.clear();
     this.micSource?.disconnect();this.micSource=undefined;this.mixer=undefined;

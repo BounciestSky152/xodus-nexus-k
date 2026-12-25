@@ -149,3 +149,13 @@ it('passes a soundboard volume between 0 and 1 and refuses anything else',()=>{
   expect(voiceCommand({type:'sound',sound:'builtin:ding',volume:0})).toEqual({type:'sound',sound:'builtin:ding',volume:0});
   for(const volume of [1.5,-0.1,'0.5',Number.NaN])expect(()=>voiceCommand({type:'sound',sound:'builtin:ding',volume})).toThrow('command');
 });
+
+it('passes each speaker\'s voice bands to the visualizers and rejects malformed ones',async()=>{
+ const f=fixture();void f.host.control({type:'start'}).catch(()=>{});await loaded();
+ const base={connected:true,muted:false,audioBlocked:false,mutedMembers:[]};
+ f.ipc('xbox-voice-owner-state',f.own(),{...base,levels:{self:3,'2':1},bands:{self:'479986543210','2':'100000000000'}});
+ expect(f.host.state.bands).toEqual({self:'479986543210','2':'100000000000'});
+ f.ipc('xbox-voice-owner-state',f.own(),base);expect(f.host.state.bands).toBeUndefined();
+ for(const bands of [{self:'12345'},{self:'abcdefghijkl'},{nobody:'000000000000'},{self:123456789012},[]])
+  expect(()=>f.ipc('xbox-voice-owner-state',f.own(),{...base,bands})).toThrow('state');
+});

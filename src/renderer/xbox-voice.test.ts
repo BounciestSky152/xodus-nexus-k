@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {XboxVoice} from './xbox-voice';
+import {voiceBands,XboxVoice} from './xbox-voice';
 import type {XboxVoiceApi} from '../shared/types';
 const track=()=>({kind:'audio',enabled:true,stop:vi.fn()});
 class Channel {
@@ -94,4 +94,15 @@ it('reports a failed start even when leaving the failed allocation succeeds',asy
  const f=fixture();f.api.startXboxParty.mockRejectedValueOnce(Error('Xbox rejected this connection.'));
  await expect(f.voice.start()).rejects.toThrow('rejected');expect(f.api.leaveXboxParty).toHaveBeenCalledOnce();
  expect(capture).not.toHaveBeenCalled();f.voice.closeMedia();
+});
+
+it('turns a byte spectrum into twelve voice bands, low to high, as digits 0-9',()=>{
+ const spectrum=new Uint8Array(256);
+ expect(voiceBands(spectrum,48000)).toBe('000000000000');
+ // A loud low voice: everything below about 400 Hz near the top of the analyser's range.
+ for(let bin=1;bin<5;bin++)spectrum[bin]=250;
+ const bands=voiceBands(spectrum,48000);
+ expect(bands).toMatch(/^[0-9]{12}$/);
+ expect(Number(bands[0])).toBeGreaterThanOrEqual(8);expect(bands.slice(-4)).toBe('0000');
+ spectrum.fill(255);expect(voiceBands(spectrum,48000)).toBe('999999999999');
 });

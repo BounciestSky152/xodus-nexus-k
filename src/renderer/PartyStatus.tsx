@@ -103,7 +103,7 @@ export function PartyStatus({ initial, readiness }: { initial?: { party: XboxPar
     {open ? <div className="party-popover" role="dialog" aria-label="Xbox party">
       <p><strong>{connected ? 'In a party' : label}</strong>{connected ? ` · ${party.joinability === 'followedByMembers' ? 'Friends can join' : 'Invite only'}` : ''}</p>
       {count ? <ul>{party.members.map(member => <li key={member.xuid}>
-        <VoiceAvatar src={avatar(member.xuid)} name={name(member.xuid)} size={26} level={voice?.levels?.[member.xuid === party.selfXuid ? 'self' : member.xuid] ?? 0} />
+        <VoiceAvatar src={avatar(member.xuid)} name={name(member.xuid)} size={26} level={voice?.levels?.[member.xuid === party.selfXuid ? 'self' : member.xuid] ?? 0} bands={voice?.bands?.[member.xuid === party.selfXuid ? 'self' : member.xuid]} />
         <span>{name(member.xuid)}</span>{member.role === 'owner' ? <small>Leader</small> : null}
         {voice?.mutedMembers.includes(member.xuid) ? <MicOff aria-label="Muted" /> : null}
       </li>)}</ul> : null}

@@ -101,6 +101,8 @@ export interface XboxVoiceState {
   connected:boolean;muted:boolean;audioBlocked:boolean;mutedMembers:string[];error?:string;
   /** Who is audible right now, 1 (quiet) to 4 (loud), by xuid; "self" is your microphone. */
   levels?:Record<string,number>;
+  /** The same speakers' voices in twelve bands, low to high, as digits 0-9: the radial visualizer around their pictures. */
+  bands?:Record<string,string>;
 }
 export type XboxVoiceCommand =
   | {type:'start';partyId?:string}

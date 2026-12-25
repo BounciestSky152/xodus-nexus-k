@@ -40,10 +40,20 @@ export function usePartyProfiles(xuids: string[], friends: XboxFriend[]): Record
   return profiles;
 }
 
-/** A party member's picture with a ring that swells while they talk, like the Xbox app's. */
-export function VoiceAvatar({ src, name, level = 0, size = 36 }: { src?: string | null; name: string; level?: number; size?: number }) {
-  return <span className={`voice-ring${level ? ' speaking' : ''}`} style={{ ['--voice-level' as string]: level }} aria-label={level ? `${name} is talking` : undefined}>
-    <Avatar src={src} name={name} size={size} /><i aria-hidden="true" /></span>;
+const VOICE_BARS = 20;
+/** Bar i of the radial visualizer shows a band mirrored left and right: low voices at the top, high ones at the bottom. */
+export const voiceBar = (index: number, bands = '') => {
+  const angle = index * 360 / VOICE_BARS, band = Math.min(11, Math.floor(Math.min(angle, 360 - angle) / 180 * 12));
+  return Number(bands[band] ?? 0) / 9;
+};
+/** A party member's picture inside a radial sound visualizer that moves with their voice, like the Xbox app's. */
+export function VoiceAvatar({ src, name, level = 0, bands, size = 36 }: { src?: string | null; name: string; level?: number; bands?: string; size?: number }) {
+  // Older voice owners send only a level: draw an even ring for it.
+  const shown = bands ?? (level ? String(Math.round(level / 4 * 9)).repeat(12) : '');
+  return <span className={`voice-ring${level ? ' speaking' : ''}`} style={{ ['--voice-level' as string]: level, ['--voice-size' as string]: `${size}px` }} aria-label={level ? `${name} is talking` : undefined}>
+    <Avatar src={src} name={name} size={size} />
+    <span className="voice-bars" aria-hidden="true">{Array.from({ length: VOICE_BARS }, (_, index) => <b key={index} style={{ ['--a' as string]: `${index * 360 / VOICE_BARS}deg`, ['--v' as string]: (0.18 + voiceBar(index, shown) * 0.82).toFixed(2) }} />)}</span>
+  </span>;
 }
 
 export function Avatar({ src, name, size = 36 }: { src?: string | null; name: string; size?: number }) {
@@ -705,6 +715,7 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
   const name = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.gamertag ?? profiles[xuid]?.gamertag ?? (xuid === party.selfXuid ? 'You' : 'Player');
   const avatar = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.avatarUrl ?? profiles[xuid]?.avatarUrl;
   const level = (xuid: string) => voice.levels?.[xuid === party.selfXuid ? 'self' : xuid] ?? 0;
+  const bands = (xuid: string) => voice.bands?.[xuid === party.selfXuid ? 'self' : xuid];
   const fail = (message: string) => { setError(message); join.fail(''); };
   const leader = Boolean(party.selfXuid && (party.owner === party.selfXuid || party.members.some(member => member.xuid === party.selfXuid && member.role === 'owner')));
   // Xodus creates parties invite-only, so an unreported value is treated as that.
@@ -744,7 +755,7 @@ export function PartyPanel({ party, voice, invites, friends, join }: { party: Xb
     {party.members.length ? <><h3>In this party</h3><Paged className="social-list" label="party members" style={{ flexGrow: party.members.length }} items={party.members} keyOf={member => member.xuid} render={member => {
       const self = member.xuid === party.selfXuid, muted = voice.mutedMembers.includes(member.xuid);
       return <div className="social-row">
-        <span className="social-person static"><VoiceAvatar src={avatar(member.xuid)} name={name(member.xuid)} level={level(member.xuid)} /><span className="social-name"><strong>{name(member.xuid)}</strong>{self || member.role === 'owner' ? <small>{[self ? 'You' : '', member.role === 'owner' ? 'Party leader' : ''].filter(Boolean).join(' · ')}</small> : null}</span></span>
+        <span className="social-person static"><VoiceAvatar src={avatar(member.xuid)} name={name(member.xuid)} level={level(member.xuid)} bands={bands(member.xuid)} /><span className="social-name"><strong>{name(member.xuid)}</strong>{self || member.role === 'owner' ? <small>{[self ? 'You' : '', member.role === 'owner' ? 'Party leader' : ''].filter(Boolean).join(' · ')}</small> : null}</span></span>
         {self ? <span className="social-icon passive">{voice.muted ? <MicOff /> : <Mic />}</span>
           : <button className="social-icon" disabled={busy} aria-pressed={muted} aria-label={muted ? `Unmute ${name(member.xuid)}` : `Mute ${name(member.xuid)}`}
             onClick={() => void act(() => window.launcher.controlXboxVoice({ type: 'mute', xuid: member.xuid, muted: !muted }))}>{muted ? <MicOff /> : <Mic />}</button>}

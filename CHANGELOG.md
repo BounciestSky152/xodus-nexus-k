@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Radial voice visualizer for parties.** Each party member's picture, yours included, now has a ring of bars that moves with their voice, low tones at the top and high ones at the bottom, in the overlay's party list and the launcher's Party popover. It replaces the thin ring that was too faint to notice. Your own bars show while your mic is on.
 - **Download percentages in Settings.** Launcher updates, backend updates, the Nexus runtime and wine-pogue (Experimental UWP Mode) now show how far along they are, for example *Downloading the Nexus runtime… 42%*. A download that doesn't announce its size shows the megabytes received instead.
 - **Fixed: Start a party no longer crashes the launcher.** Starting or joining a party from the Party button made React tear down the whole window, leaving it blank. The button now switches to the party view as it should.
 - **Handheld mode (Settings > Appearance > Layout).** Bigger buttons, pills and fields for touch screens and controllers, and an on-screen keyboard that opens when you tap a text field or press A on one. B or the close key hides it. Mouse and keyboard keep working: a mouse click never opens the on-screen keyboard, and typing on a real keyboard closes it. Saved on this device; the overlay keeps its compact layout.

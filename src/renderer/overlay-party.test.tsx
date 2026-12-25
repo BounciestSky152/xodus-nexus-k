@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { XboxFriend, XboxInvite, XboxPartyState, XboxVoiceState } from '../shared/types';
-import { AddFriendPicker, currentInvites, InvitePicker, inviteRows, KickPicker, PartyMenu, PartyPanel, photoBox, SoundboardPanel } from './OverlaySocial';
+import { voiceBar, VoiceAvatar, AddFriendPicker, currentInvites, InvitePicker, inviteRows, KickPicker, PartyMenu, PartyPanel, photoBox, SoundboardPanel } from './OverlaySocial';
 
 const friend = (xuid: string, gamertag: string, patch: Partial<XboxFriend> = {}) => ({ xuid, gamertag, online: false, favorite: false, inParty: false, presence: '', ...patch }) as XboxFriend;
 const friends = [friend('11', 'Online Pal', { online: true }), friend('12', 'Offline Pal'), friend('13', 'Party Pal', { online: true, inParty: true })];
@@ -111,4 +111,19 @@ it('searches all of Xbox to add a friend', () => {
   expect(html).toContain('<strong>Add a friend</strong>');
   expect(html).toContain('placeholder="Search any gamertag"');
   expect(html).toContain('Type a gamertag');
+});
+
+it('draws a radial visualizer around a talking member, mirrored left and right, and nothing for a quiet one', () => {
+  // Bar 0 is at the top (lowest band); bars 5 and 15 sit at the sides and share a band.
+  expect(voiceBar(0, '900000000000')).toBe(1);
+  expect(voiceBar(5, '000000900000')).toBe(1);
+  expect(voiceBar(15, '000000900000')).toBe(1);
+  expect(voiceBar(10, '000000000009')).toBe(1);
+  const talking = renderToStaticMarkup(<VoiceAvatar name="Fox" level={3} bands="999999999999" size={26} />);
+  expect(talking).toContain('voice-ring speaking');
+  expect(talking.match(/<b /g)).toHaveLength(20);
+  expect(talking).toContain('--v:1.00');
+  const quiet = renderToStaticMarkup(<VoiceAvatar name="Owl" size={26} />);
+  expect(quiet).not.toContain('speaking');
+  expect(quiet).toContain('--v:0.18');
 });
