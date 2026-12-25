@@ -33,6 +33,28 @@ export function cameOnline(before: ReadonlySet<string> | undefined, friends: Xbo
   return before ? friends.filter(friend => friend.online && !before.has(friend.xuid)) : [];
 }
 
+/** Which friends are online from one friends list to the next, for the online pop-up. */
+export class FriendPresence {
+  private online?: Set<string>;
+  private started = 0;
+  private applied = 0;
+  /** Call when requesting a friends list, and pass the number to `apply` with the list. */
+  begin(): number { return ++this.started; }
+  /**
+   * Friends who came online since the last list applied. The first list, and the first after `reset` or after alerts
+   * were off, only sets the baseline; a list requested before the last one applied is ignored.
+   */
+  apply(request: number, friends: XboxFriend[], alerts = true): XboxFriend[] {
+    if (request < this.applied) return [];
+    this.applied = request;
+    if (!alerts) { this.online = undefined; return []; }
+    const fresh = cameOnline(this.online, friends);
+    this.online = new Set(friends.filter(friend => friend.online).map(friend => friend.xuid));
+    return fresh;
+  }
+  reset(): void { this.online = undefined; }
+}
+
 /** One pop-up for the friends who came online together; a lone friend shows their picture and what they're doing. */
 export function onlineToast(friends: XboxFriend[], now = Date.now()): NexusToast {
   const [first, second] = friends as [XboxFriend, ...XboxFriend[]];

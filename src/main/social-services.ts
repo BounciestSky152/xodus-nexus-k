@@ -11,7 +11,7 @@ import { resetSocialTransport } from './xbox-social-transport.js';
 import { XboxParty } from './xbox-party.js';
 import { XboxInvites, type XboxGameInvitation } from './xbox-invites.js';
 import { XboxVoiceHost } from './xbox-voice-host.js';
-import { cameOnline, newInvites } from './toasts.js';
+import { FriendPresence, newInvites } from './toasts.js';
 import { supportsSocialBroker } from './xbox-social-transport.js';
 
 export type SocialConnection = { account: string; binary: string; photos?: boolean; games?: boolean };
@@ -56,8 +56,8 @@ export class SocialServices {
   /** Party invites the user dismissed, until they expire (Xbox has no decline). */
   private readonly dismissed: DismissedInvites;
   private seenInvites?: Set<string>;
-  /** Friends online in the last friends list; undefined until the first list after sign-in. */
-  private onlineFriends?: Set<string>;
+  /** Friends online in the last friends list, for the online pop-up. */
+  private readonly presence = new FriendPresence();
   private lastFriendsPoll = 0;
   private lastSlowPoll = 0;
   /** Photos picked for sending, by one-time token. */
@@ -107,7 +107,7 @@ export class SocialServices {
     this.invites.clear();
     this.currentInvites = [];
     this.seenInvites = undefined;
-    this.onlineFriends = undefined;
+    this.presence.reset();
     this.send('xbox-invites', []);
     this.social.clear();
     this.picked.clear();
@@ -140,7 +140,9 @@ export class SocialServices {
    */
   private async pollFriends(): Promise<void> {
     const current = this.options.connection();
-    if (!current || this.options.friendAlerts?.() === false || Date.now() - this.lastFriendsPoll < 60_000) return;
+    // While alerts are off, keep no baseline: turning them on starts a fresh one instead of announcing everyone since.
+    if (this.options.friendAlerts?.() === false) { this.presence.reset(); return; }
+    if (!current || Date.now() - this.lastFriendsPoll < 60_000) return;
     if (!(await supportsSocialBroker(current.binary).catch(() => false))) return;
     this.lastFriendsPoll = Date.now();
     await this.friends().catch(() => undefined);
@@ -148,13 +150,12 @@ export class SocialServices {
 
   /** The friends list; anyone who came online since the previous list pops up. */
   private async friends(): Promise<XboxFriend[]> {
-    const identity = this.identity;
+    const identity = this.identity, request = this.presence.begin();
     const friends = await this.social.friends();
     // A list from before an account change would announce the new account's friends.
     if (identity === this.identity) {
-      const fresh = cameOnline(this.onlineFriends, friends);
-      this.onlineFriends = new Set(friends.filter(friend => friend.online).map(friend => friend.xuid));
-      if (fresh.length && this.options.friendAlerts?.() !== false) this.options.friendsOnline?.(fresh);
+      const fresh = this.presence.apply(request, friends, this.options.friendAlerts?.() !== false);
+      if (fresh.length) this.options.friendsOnline?.(fresh);
     }
     return friends;
   }

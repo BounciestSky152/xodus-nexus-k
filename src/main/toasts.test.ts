@@ -96,6 +96,19 @@ describe('friend online pop-ups', () => {
     expect(cameOnline(undefined, [friend('1', true)])).toEqual([]);
     expect(cameOnline(new Set(['1']), [friend('1', true), friend('2', true), friend('3', false)]).map(entry => entry.xuid)).toEqual(['2']);
   });
+  it('ignores a list that arrives after a newer one, and starts over after alerts were off', async () => {
+    const { FriendPresence } = await import('./toasts.js');
+    const presence = new FriendPresence();
+    expect(presence.apply(presence.begin(), [friend('1', false)])).toEqual([]);
+    const older = presence.begin(), newer = presence.begin();
+    expect(presence.apply(newer, [friend('1', false)])).toEqual([]);
+    expect(presence.apply(older, [friend('1', true)])).toEqual([]);
+    expect(presence.apply(presence.begin(), [friend('1', true)], false)).toEqual([]);
+    expect(presence.apply(presence.begin(), [friend('1', true)])).toEqual([]);
+    expect(presence.apply(presence.begin(), [friend('1', true), friend('2', true)]).map(entry => entry.xuid)).toEqual(['2']);
+    presence.reset();
+    expect(presence.apply(presence.begin(), [friend('3', true)])).toEqual([]);
+  });
   it('shows one pop-up for friends who came online together', async () => {
     const { onlineToast } = await import('./toasts.js');
     expect(onlineToast([friend('1', true, 'Playing Forza Horizon 5')], 7)).toEqual({ id: 'online:1:7', kind: 'friend-online', title: 'Player 1 is online',

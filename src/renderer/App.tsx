@@ -550,6 +550,8 @@ export function PillSearch({ label, placeholder, value, change, submit, classNam
     const jump = (event: KeyboardEvent) => {
       const input = field.current;
       if (!input || event.defaultPrevented || !searchShortcut(event, event.target)) return;
+      // Not behind an open dialog.
+      if (document.querySelector('[role="dialog"][aria-modal="true"], .dialog-backdrop')) return;
       // Only the first visible search field on the page answers.
       if ([...document.querySelectorAll<HTMLInputElement>('.pill-search input')].find(entry => entry.offsetParent) !== input) return;
       event.preventDefault(); input.focus(); input.select();
