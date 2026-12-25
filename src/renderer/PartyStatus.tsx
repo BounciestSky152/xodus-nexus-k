@@ -50,6 +50,8 @@ export function PartyStatus({ initial, readiness }: { initial?: { party: XboxPar
   const inParty = partyShown(party);
   const shown = inParty || available;
   useEffect(() => { if (!shown) setOpen(false); }, [shown]);
+  // Before any early return: starting or joining a party must not change which hooks run, or React tears down the window.
+  const profiles = usePartyProfiles(open && inParty ? party.members.map(member => member.xuid) : [], friends);
   useEffect(() => {
     if (!open) return;
     void window.launcher.getXboxFriends().then(setFriends, () => undefined);
@@ -88,7 +90,6 @@ export function PartyStatus({ initial, readiness }: { initial?: { party: XboxPar
   const muted = voice?.muted ?? true;
   const count = party.members.length;
   const label = connected ? `Party · ${count}` : party.phase === 'connecting' ? 'Joining party…' : party.phase === 'leaving' ? 'Leaving party…' : 'Party problem';
-  const profiles = usePartyProfiles(open ? party.members.map(member => member.xuid) : [], friends);
   const name = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.gamertag ?? profiles[xuid]?.gamertag ?? (xuid === party.selfXuid ? 'You' : 'Player');
   const avatar = (xuid: string) => friends.find(friend => friend.xuid === xuid)?.avatarUrl ?? profiles[xuid]?.avatarUrl;
   const title = connected ? `In an Xbox party with ${count} ${count === 1 ? 'person' : 'people'}${voice?.connected ? muted ? ', your mic is muted' : ', your mic is on' : ''}` : label;

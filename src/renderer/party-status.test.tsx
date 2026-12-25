@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PartyStatus, partyShown, socialReadiness } from './PartyStatus';
@@ -48,4 +49,16 @@ it('checks for Xbox social again once sign-in or the backend changes, as after a
   expect(socialReadiness({ ...ready, backend: { ...ready.backend, version: '9.9.9' } })).not.toBe(socialReadiness(ready));
   // Unrelated changes, like download progress, don't cause a check.
   expect(socialReadiness({ auth: ready.auth, backend: { ...ready.backend, phase: 'Downloading…' } })).toBe(socialReadiness(ready));
+});
+
+it('runs every hook before its first early return, so starting a party cannot tear down the window', () => {
+  // React aborts the whole window ("Rendered more hooks than during the previous render") when a render
+  // runs a hook the previous one skipped, as going from no party to a party used to.
+  const source = readFileSync('src/renderer/PartyStatus.tsx', 'utf8');
+  const start = source.indexOf('export function PartyStatus(');
+  const end = source.indexOf('\n}\n', start);
+  const body = source.slice(start, end);
+  const firstReturn = body.search(/\n {2}if \([^\n]*\) return\b/);
+  expect(firstReturn).toBeGreaterThan(0);
+  expect([...body.slice(firstReturn).matchAll(/\buse[A-Z]\w*\(/g)].map(match => match[0])).toEqual([]);
 });
