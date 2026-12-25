@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Experimental Nexus runtime on the newest tools.** The experimental recipe now builds DXVK from its newest commit (104cf5c), nghttp2 from its development branch (1.73.0-DEV), and the newest Vulkan headers, SPIR-V headers, meson and ninja. Wine was already on the newest commit of xodus-gaming's `bleeding-edge` branch. xgameruntime stays on the newest commit the Nexus patches support: the four later `legacy-c` commits stub package functions those patches already implement, and conflict with them. vkd3d stays on its December 19 pin because Codeberg could not be reached to check for a newer one.
 - **Radial voice visualizer for parties.** Each party member's picture, yours included, now has a ring of bars that moves with their voice, low tones at the top and high ones at the bottom, in the overlay's party list and the launcher's Party popover. It replaces the thin ring that was too faint to notice. Your own bars show while your mic is on.
 - **Download percentages in Settings.** Launcher updates, backend updates, the Nexus runtime and wine-pogue (Experimental UWP Mode) now show how far along they are, for example *Downloading the Nexus runtime… 42%*. A download that doesn't announce its size shows the megabytes received instead.
 - **Fixed: Start a party no longer crashes the launcher.** Starting or joining a party from the Party button made React tear down the whole window, leaving it blank. The button now switches to the party view as it should.

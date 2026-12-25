@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "status": "development",
-  "dxvkSourceLockSha256": "33f0cde85ea985cbb645dca44c94184e1f353b7015c9f9317886605f2404165b",
+  "dxvkSourceLockSha256": "fafdf246f8d2242811cb6f223ac0b7b8facd2a3022b009a81d0ad0d4f242db53",
   "sources": {
     "wine": {
       "url": "https://github.com/xodus-gaming/wine.git",
@@ -13,8 +13,8 @@
     },
     "nghttp2": {
       "url": "https://github.com/nghttp2/nghttp2.git",
-      "commit": "80dcb8140af050fac91a7e6af4fc6dd013404bd1",
-      "version": "1.71.0"
+      "commit": "9abd276f53fe5d92642bd9cdd1209340b9abf300",
+      "version": "1.73.0-DEV"
     },
     "vkd3d": {
       "url": "https://codeberg.org/vkd3d/vkd3d.git",
@@ -23,11 +23,11 @@
     },
     "vulkan-headers": {
       "url": "https://github.com/KhronosGroup/Vulkan-Headers.git",
-      "commit": "ca4ece43971296ea761ab4d80425b2bdc142db71"
+      "commit": "b32b336a4e540ca06c830c48deee337b6f5bca20"
     },
     "spirv-headers": {
       "url": "https://github.com/KhronosGroup/SPIRV-Headers.git",
-      "commit": "fb1379425b16e58dcbdda7be0f8604a7f5cdce78"
+      "commit": "ce4f29cd5a7b810166292fcf2bb0f7fb9918c60e"
     }
   },
   "patches": [
