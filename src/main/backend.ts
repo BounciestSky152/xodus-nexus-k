@@ -191,7 +191,7 @@ export class BackendManager {
         if (help.code !== 0 || !help.output.includes('--materialize-chain')) throw new Error('Backend launch-chain validation failed.');
       }, () => this.assertUpdateAllowed(), message => {
         this.status.phase = message; this.emitLog('backend', message); onStatus();
-      });
+      }, undefined, message => { this.status.phase = message; onStatus(); });
       await this.assertUpdateAllowed();
       const manifest = this.artifact.manifest;
       const pointer: ManagedPointer = { commit: manifest.commit, binaryPath, builtAt: new Date().toISOString(),

@@ -1,4 +1,5 @@
 import { constants, createWriteStream, promises as fs } from 'node:fs';
+import { saveDownload } from './transfer-progress.js';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
@@ -461,10 +462,11 @@ export class RuntimeManager {
     return this.current;
   }
 
-  private async downloadFile(url: string, target: string): Promise<void> {
+  private async downloadFile(url: string, target: string, progress?: { label: string; onStatus: () => void }): Promise<void> {
     const response = await this.fetcher(url, { signal: AbortSignal.timeout(600_000) });
     if (!response.ok || !response.body) throw new Error(`Download failed with HTTP ${response.status}.`);
-    await pipeline(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), createWriteStream(target));
+    if (progress) await saveDownload(response, target, progress.label, text => { this.status.phase = text; progress.onStatus(); });
+    else await pipeline(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), createWriteStream(target));
   }
 
   async installNexus(onStatus: () => void): Promise<string> {
@@ -482,7 +484,7 @@ export class RuntimeManager {
     try {
       await fs.mkdir(downloads, { recursive: true });
       this.setPhase(`Downloading the Nexus runtime ${artifact.version}…`, onStatus);
-      await this.downloadFile(artifact.url, path.join(downloads, artifact.name));
+      await this.downloadFile(artifact.url, path.join(downloads, artifact.name), { label: `Downloading the Nexus runtime ${artifact.version}…`, onStatus });
       this.setPhase('Verifying the SHA-512 checksum…', onStatus);
       await this.downloadFile(artifact.checksumUrl, path.join(downloads, artifact.checksumName));
       const checksum = (await fs.readFile(path.join(downloads, artifact.checksumName), 'utf8')).trim().match(/^([a-f0-9]{128})[ \t]+\*?([^\r\n]+)$/i);

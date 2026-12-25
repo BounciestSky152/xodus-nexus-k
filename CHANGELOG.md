@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Download percentages in Settings.** Launcher updates, backend updates, the Nexus runtime and wine-pogue (Experimental UWP Mode) now show how far along they are, for example *Downloading the Nexus runtime… 42%*. A download that doesn't announce its size shows the megabytes received instead.
 - **Fixed: Start a party no longer crashes the launcher.** Starting or joining a party from the Party button made React tear down the whole window, leaving it blank. The button now switches to the party view as it should.
 - **Handheld mode (Settings > Appearance > Layout).** Bigger buttons, pills and fields for touch screens and controllers, and an on-screen keyboard that opens when you tap a text field or press A on one. B or the close key hides it. Mouse and keyboard keep working: a mouse click never opens the on-screen keyboard, and typing on a real keyboard closes it. Saved on this device; the overlay keeps its compact layout.
 - **Sign-in storage (Settings > Account).** Choose *Portable folder* to keep your sign-in in a private folder (`~/.local/state/xodus/nexus-k`) instead of the system keyring. Nothing asks to unlock it, so there are no KeePassXC prompts, but nothing locks it either: any program running as you, or anyone with a copy of the folder, could use your sign-in. Switching asks you to sign in again; the other copy stays until you sign out of it. *System keyring* stays the default.

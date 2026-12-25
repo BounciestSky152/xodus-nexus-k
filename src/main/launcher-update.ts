@@ -108,7 +108,7 @@ export class LauncherUpdater {
     await fs.mkdir(this.userData, { recursive: true });
     const file = path.join(this.userData, `launcher-update-${randomUUID()}.sh`);
     this.controller = new AbortController();
-    this.state.updating = true; this.state.error = undefined; this.state.progress = 0; this.state.phase = 'Downloading launcher update…'; this.changed();
+    this.state.updating = true; this.state.error = undefined; this.state.progress = 0; this.state.phase = 'Downloading launcher update… 0%'; this.changed();
     try {
       const checksumResponse = await this.fetcher(candidate.checksum.browser_download_url, { signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(15_000)]) });
       if (!checksumResponse.ok || candidate.checksum.size > 4096) throw new Error('Could not download the launcher checksum.');
@@ -124,7 +124,8 @@ export class LauncherUpdater {
           if (bytes > candidate.installer.size) throw new Error('Launcher download exceeded its published size.');
           if (header.length < INSTALLER_MAGIC.length) header = Buffer.concat([header, chunk]).subarray(0, INSTALLER_MAGIC.length);
           hash.update(chunk); await handle.writeFile(chunk);
-          this.state.progress = Math.round(bytes / candidate.installer.size * 100); this.changed();
+          const progress = Math.floor(bytes / candidate.installer.size * 100);
+          if (progress !== this.state.progress) { this.state.progress = progress; this.state.phase = `Downloading launcher update… ${progress}%`; this.changed(); }
         }
         await handle.sync();
       } finally { await handle.close(); }

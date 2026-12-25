@@ -1,4 +1,5 @@
 import { constants, promises as fs } from 'node:fs';
+import { contentLength, progressReporter } from './transfer-progress.js';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { run } from './process.js';
@@ -77,6 +78,7 @@ export async function installBackend(
   managedRoot: string, artifact: BackendArtifact, fetcher: typeof fetch,
   validate: (cli: string) => Promise<void>, assertIdle: () => Promise<void>,
   phase: (message: string) => void, runner: typeof run = run,
+  progress: (message: string) => void = phase,
 ): Promise<string> {
   if (process.platform !== 'linux' || process.arch !== 'x64') throw new Error('The prebuilt backend currently supports x86_64 Linux only.');
   await assertIdle();
@@ -92,6 +94,7 @@ export async function installBackend(
     const file = await fs.open(archive, 'wx');
     const hash = createHash('sha512');
     let size = 0;
+    const report = progressReporter('Downloading the Nexus backend…', contentLength(response), progress);
     try {
       for (;;) {
         const chunk = await reader.read();
@@ -100,6 +103,7 @@ export async function installBackend(
         if (size > 256 * 1024 * 1024) throw new Error('Backend archive exceeds the download limit.');
         hash.update(chunk.value);
         await file.writeFile(chunk.value);
+        report(size);
       }
     } finally { await file.close(); await reader.cancel(); }
     phase('Verifying the backend checksum and archive…');

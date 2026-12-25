@@ -1,4 +1,5 @@
 import { constants, createReadStream, createWriteStream, promises as fs } from 'node:fs';
+import { saveDownload } from './transfer-progress.js';
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -80,7 +81,7 @@ export class ExperimentalUwp {
       await fs.mkdir(staging, { recursive: true });
       const archive = path.join(staging, ARCHIVE);
       phase('Downloading wine-pogue (about 160 MB)…');
-      await this.download(POGUE_RUNNER_URL, archive);
+      await this.download(POGUE_RUNNER_URL, archive, phase);
       phase('Verifying the SHA-256 checksum…');
       await this.download(`${POGUE_RUNNER_URL}.sha256`, `${archive}.sha256`);
       const expected = pogueChecksum(await fs.readFile(`${archive}.sha256`, 'utf8'));
@@ -143,9 +144,10 @@ export class ExperimentalUwp {
     return this.status;
   }
 
-  private async download(url: string, target: string): Promise<void> {
+  private async download(url: string, target: string, phase?: (text: string) => void): Promise<void> {
     const response = await this.fetcher(url, { signal: AbortSignal.timeout(900_000) });
     if (!response.ok || !response.body) throw Error(`wine-pogue download failed with HTTP ${response.status}.`);
-    await pipeline(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), createWriteStream(target));
+    if (phase) await saveDownload(response, target, 'Downloading wine-pogue…', phase);
+    else await pipeline(Readable.fromWeb(response.body as import('node:stream/web').ReadableStream), createWriteStream(target));
   }
 }
