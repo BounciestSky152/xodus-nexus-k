@@ -6,7 +6,7 @@
     "dxvk": {
       "path": "dxvk-src",
       "url": "https://github.com/doitsujin/dxvk.git",
-      "commit": "104cf5c722987d06c13e1f22cebb233ec1ae3e81"
+      "commit": "104cf5c72298db77b12e86bb5159b1b6c077c1dc"
     },
     "compiler": {
       "path": "dxvk-src/subprojects/dxbc-spirv",
