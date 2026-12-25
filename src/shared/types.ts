@@ -216,6 +216,8 @@ export interface Settings {
   externalXodusRoot: string;
   runtimeRoot: string;
   verboseLogs: boolean;
+  /** Pop up when a friend comes online. On unless turned off. */
+  friendOnlineAlerts?: boolean;
   firstRunCompleted?: boolean;
   /** Global shortcut for the in-game overlay; empty turns it off. */
   overlayShortcut?: string;
@@ -361,10 +363,10 @@ export interface GameAchievement {
   progress?: number;
 }
 
-/** An Xbox-style pop-up: an achievement, the session's achievement summary, or a party invite. */
+/** An Xbox-style pop-up: an achievement, the session's achievement summary, an invite, or friends coming online. */
 export interface NexusToast {
   id: string;
-  kind: 'achievement' | 'summary' | 'invite' | 'game-invite';
+  kind: 'achievement' | 'summary' | 'invite' | 'game-invite' | 'friend-online';
   title: string;
   detail?: string;
   gamerscore?: number;

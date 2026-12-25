@@ -62,7 +62,7 @@ import { GameActivities, installedTitleId } from './game-activity.js';
 import { inviteMailbox, postInvite, prepareInviteMailbox } from './game-invite-mailbox.js';
 import { GameAchievementsReader } from './game-achievements.js';
 import { AchievementWatch } from './achievement-watch.js';
-import { NexusToasts, TOAST_WIDTH, TOAST_HEIGHT, achievementToast, inviteToast, sessionToast } from './toasts.js';
+import { NexusToasts, TOAST_WIDTH, TOAST_HEIGHT, achievementToast, inviteToast, onlineToast, sessionToast } from './toasts.js';
 import { supportsSocialBroker } from './xbox-social-transport.js';
 import { GameContent, type ContentPackage } from './game-content.js';
 import { validSignInLocale } from '../shared/sign-in-locale.js';
@@ -1779,6 +1779,7 @@ function registerIpc(): void {
     if (typeof patch.externalXodusRoot === 'string') allowed.externalXodusRoot = path.resolve(patch.externalXodusRoot);
     if (typeof patch.runtimeRoot === 'string') allowed.runtimeRoot = path.resolve(patch.runtimeRoot);
     if (typeof patch.verboseLogs === 'boolean') allowed.verboseLogs = patch.verboseLogs;
+    if (typeof patch.friendOnlineAlerts === 'boolean') allowed.friendOnlineAlerts = patch.friendOnlineAlerts;
     if (typeof patch.firstRunCompleted === 'boolean') allowed.firstRunCompleted = patch.firstRunCompleted;
     if (patch.overlayShortcut !== undefined) allowed.overlayShortcut = overlayShortcut(patch.overlayShortcut);
     if (patch.signInLocale === '' || validSignInLocale(patch.signInLocale)) allowed.signInLocale = patch.signInLocale || undefined;
@@ -1877,8 +1878,8 @@ function restoredBoundsOnScreen(state: WindowState): boolean {
 function notify(toast: NexusToast): void {
   const op = gameOperation;
   if (overlay?.visible || (op && op.kind !== 'prerequisite' && ['preparing', 'running', 'stopping'].includes(op.status)) || !Notification.isSupported()) { toasts?.show(toast); return; }
-  const heading = toast.kind === 'achievement' ? 'Achievement unlocked' : toast.kind === 'summary' ? 'Session complete' : toast.kind === 'invite' ? 'Party invite' : 'Game invite';
-  const notification = new Notification({ title: `${heading}: ${toast.title}`, body: [toast.detail, toast.gamerscore ? `${toast.gamerscore} G` : ''].filter(Boolean).join(' · '),
+  const heading = toast.kind === 'achievement' ? 'Achievement unlocked' : toast.kind === 'summary' ? 'Session complete' : toast.kind === 'invite' ? 'Party invite' : toast.kind === 'friend-online' ? '' : 'Game invite';
+  const notification = new Notification({ title: heading ? `${heading}: ${toast.title}` : toast.title, body: [toast.detail, toast.gamerscore ? `${toast.gamerscore} G` : ''].filter(Boolean).join(' · '),
     icon: fileURLToPath(new URL('../../assets/icon.png', import.meta.url)), urgency: 'normal' });
   notification.on('click', () => void showLauncher());
   notification.show();
@@ -2187,6 +2188,8 @@ app.whenReady().then(async () => {
     dismissedInvites: path.join(app.getPath('temp'), `xodus-nexus-k-${process.getuid?.() ?? 'user'}`, 'dismissed-invites.json'), pickFile,
     surfaces: () => [mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined, overlay?.webContents, toasts?.webContents],
     newInvites: invites => { for (const invite of invites) notify(inviteToast(invite)); },
+    friendAlerts: () => store.settings.friendOnlineAlerts !== false,
+    friendsOnline: friends => notify(onlineToast(friends)),
     runningGame: async () => {
       const operation = gameOperation;
       if (operation?.kind !== 'launch' || !['preparing', 'running', 'stopping'].includes(operation.status)) return undefined;

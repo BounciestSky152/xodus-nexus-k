@@ -5,13 +5,13 @@ import { Soundboard } from './soundboard.js';
 import { DismissedInvites } from './dismissed-invites.js';
 import { downloadPhoto, photoMime, preparePhoto, type OutgoingPhoto } from './xbox-photos.js';
 import type { XboxInvite, XboxRelationshipAction } from '../shared/types.js';
-import type { XboxGameSession } from '../shared/xbox-social.js';
+import type { XboxFriend, XboxGameSession } from '../shared/xbox-social.js';
 import { XboxSocial } from './xbox-native-social.js';
 import { resetSocialTransport } from './xbox-social-transport.js';
 import { XboxParty } from './xbox-party.js';
 import { XboxInvites, type XboxGameInvitation } from './xbox-invites.js';
 import { XboxVoiceHost } from './xbox-voice-host.js';
-import { newInvites } from './toasts.js';
+import { cameOnline, newInvites } from './toasts.js';
 import { supportsSocialBroker } from './xbox-social-transport.js';
 
 export type SocialConnection = { account: string; binary: string; photos?: boolean; games?: boolean };
@@ -33,6 +33,10 @@ type Options = {
   deliverGameInvite?: (invite: XboxGameInvitation) => Promise<{ title: string; launched: boolean }>;
   /** Party and game invites that arrived since the last list, for pop-ups. */
   newInvites?: (invites: XboxInvite[]) => void;
+  /** Whether friends coming online should pop up (the setting). */
+  friendAlerts?: () => boolean;
+  /** Friends who came online since the last friends list, for a pop-up. */
+  friendsOnline?: (friends: XboxFriend[]) => void;
 };
 
 /**
@@ -52,6 +56,9 @@ export class SocialServices {
   /** Party invites the user dismissed, until they expire (Xbox has no decline). */
   private readonly dismissed: DismissedInvites;
   private seenInvites?: Set<string>;
+  /** Friends online in the last friends list; undefined until the first list after sign-in. */
+  private onlineFriends?: Set<string>;
+  private lastFriendsPoll = 0;
   private lastSlowPoll = 0;
   /** Photos picked for sending, by one-time token. */
   private readonly picked = new Map<string, { photo: OutgoingPhoto; expires: number }>();
@@ -82,7 +89,7 @@ export class SocialServices {
       if (fresh.length) this.options.newInvites?.(fresh);
       this.send('xbox-invites', this.currentInvites);
     });
-    this.invitesTimer = setInterval(() => void this.pollInvites(), 20_000);
+    this.invitesTimer = setInterval(() => { void this.pollInvites(); void this.pollFriends(); }, 20_000);
     this.invitesTimer.unref();
     this.registerIpc();
   }
@@ -100,6 +107,7 @@ export class SocialServices {
     this.invites.clear();
     this.currentInvites = [];
     this.seenInvites = undefined;
+    this.onlineFriends = undefined;
     this.send('xbox-invites', []);
     this.social.clear();
     this.picked.clear();
@@ -124,6 +132,31 @@ export class SocialServices {
     if (!(await supportsSocialBroker(current.binary).catch(() => false)) && Date.now() - this.lastSlowPoll < 300_000) return;
     this.lastSlowPoll = Date.now();
     await this.invites.list().catch(() => undefined);
+  }
+
+  /**
+   * Checks friends for the online pop-up once a minute, only through the backend's social broker: without it each
+   * check is a new backend process that reads the keyring. Friends lists the launcher loads count too.
+   */
+  private async pollFriends(): Promise<void> {
+    const current = this.options.connection();
+    if (!current || this.options.friendAlerts?.() === false || Date.now() - this.lastFriendsPoll < 60_000) return;
+    if (!(await supportsSocialBroker(current.binary).catch(() => false))) return;
+    this.lastFriendsPoll = Date.now();
+    await this.friends().catch(() => undefined);
+  }
+
+  /** The friends list; anyone who came online since the previous list pops up. */
+  private async friends(): Promise<XboxFriend[]> {
+    const identity = this.identity;
+    const friends = await this.social.friends();
+    // A list from before an account change would announce the new account's friends.
+    if (identity === this.identity) {
+      const fresh = cameOnline(this.onlineFriends, friends);
+      this.onlineFriends = new Set(friends.filter(friend => friend.online).map(friend => friend.xuid));
+      if (fresh.length && this.options.friendAlerts?.() !== false) this.options.friendsOnline?.(fresh);
+    }
+    return friends;
   }
 
   /** Invites to show: unexpired ones of that kind the user hasn't dismissed. */
@@ -165,7 +198,7 @@ export class SocialServices {
       const current = this.options.connection();
       return Boolean(current && await supportsSocialBroker(current.binary).catch(() => false));
     });
-    handle('xbox-social-friends', event => { this.surface(event); return this.social.friends(); });
+    handle('xbox-social-friends', event => { this.surface(event); return this.friends(); });
     handle('xbox-social-inbox', event => { this.surface(event); return this.social.inbox(); });
     handle('xbox-social-conversation', (event, xuid: string) => { this.surface(event); return this.social.conversation(xuid); });
     handle('xbox-social-send', (event, account: string, xuid: string, text: string) => { this.surface(event); return this.social.send(account, xuid, text); });

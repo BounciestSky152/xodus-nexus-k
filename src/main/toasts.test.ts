@@ -88,3 +88,20 @@ describe('NexusToasts', () => {
     vi.useRealTimers();
   });
 });
+
+describe('friend online pop-ups', () => {
+  const friend = (xuid: string, online: boolean, presence = 'Online') => ({ xuid, gamertag: `Player ${xuid}`, online, presence, favorite: false, inParty: false, avatarUrl: `https://images-eds-ssl.xboxlive.com/${xuid}` });
+  it('takes the first list after sign-in as the baseline, then reports friends who came online', async () => {
+    const { cameOnline } = await import('./toasts.js');
+    expect(cameOnline(undefined, [friend('1', true)])).toEqual([]);
+    expect(cameOnline(new Set(['1']), [friend('1', true), friend('2', true), friend('3', false)]).map(entry => entry.xuid)).toEqual(['2']);
+  });
+  it('shows one pop-up for friends who came online together', async () => {
+    const { onlineToast } = await import('./toasts.js');
+    expect(onlineToast([friend('1', true, 'Playing Forza Horizon 5')], 7)).toEqual({ id: 'online:1:7', kind: 'friend-online', title: 'Player 1 is online',
+      detail: 'Playing Forza Horizon 5', iconUrl: 'https://images-eds-ssl.xboxlive.com/1' });
+    expect(onlineToast([friend('1', true)], 7)).toMatchObject({ title: 'Player 1 is online', detail: undefined });
+    expect(onlineToast([friend('1', true), friend('2', true)], 7)).toMatchObject({ title: 'Player 1 and Player 2 are online', iconUrl: undefined });
+    expect(onlineToast([friend('1', true), friend('2', true), friend('3', true)], 7).title).toBe('Player 1 and 2 other friends are online');
+  });
+});

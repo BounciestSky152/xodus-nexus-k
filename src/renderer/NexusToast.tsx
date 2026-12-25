@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Headphones, Trophy } from 'lucide-react';
+import { Headphones, Trophy, UserRound } from 'lucide-react';
 import type { NexusToast } from '../shared/types';
 import './toast.css';
 
-/** The pop-up window's content: one achievement, session summary or party invite at a time. */
+/** The pop-up window's content: one achievement, session summary, invite or friend coming online at a time. */
 export function NexusToastView() {
   const [toast, setToast] = useState<NexusToast | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,9 +20,9 @@ export function NexusToastView() {
   }
   const invite = toast.kind === 'invite' || toast.kind === 'game-invite';
   return <div className={`nexus-toast ${toast.kind}`} role="status" aria-live="polite">
-    <div className="nexus-toast-icon">{toast.iconUrl && !iconFailed ? <img src={toast.iconUrl} alt="" referrerPolicy="no-referrer" onError={() => setIconFailed(true)} /> : invite ? <Headphones /> : <Trophy />}</div>
+    <div className="nexus-toast-icon">{toast.iconUrl && !iconFailed ? <img src={toast.iconUrl} alt="" referrerPolicy="no-referrer" onError={() => setIconFailed(true)} /> : invite ? <Headphones /> : toast.kind === 'friend-online' ? <UserRound /> : <Trophy />}</div>
     <div className="nexus-toast-copy">
-      <small>{toast.kind === 'invite' ? 'Party invite' : toast.kind === 'game-invite' ? 'Game invite' : toast.kind === 'summary' ? 'Session complete' : 'Achievement unlocked'}{toast.gamerscore ? <b> · {toast.gamerscore} G</b> : null}</small>
+      <small>{toast.kind === 'invite' ? 'Party invite' : toast.kind === 'game-invite' ? 'Game invite' : toast.kind === 'friend-online' ? 'Friend online' : toast.kind === 'summary' ? 'Session complete' : 'Achievement unlocked'}{toast.gamerscore ? <b> · {toast.gamerscore} G</b> : null}</small>
       <strong>{toast.title}</strong>
       {error ? <span className="error">{error}</span> : toast.detail ? <span>{toast.detail}</span> : null}
     </div>

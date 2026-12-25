@@ -1,5 +1,5 @@
 import type { GameAchievement, GameAchievements, NexusToast } from '../shared/types.js';
-import type { XboxInvite } from '../shared/xbox-social.js';
+import type { XboxFriend, XboxInvite } from '../shared/xbox-social.js';
 
 /** Unlocked, non-revoked achievement IDs. */
 export function unlockedIds(value: GameAchievements): Set<string> {
@@ -23,6 +23,26 @@ export function newlyUnlocked(before: Set<string> | undefined, value: GameAchiev
 export function newInvites(seen: Set<string> | undefined, invites: XboxInvite[], now = Date.now()): XboxInvite[] {
   return invites.filter(invite => invite.expiresAt > now &&
     (seen ? !seen.has(invite.id) : invite.sentAt !== null && now - invite.sentAt < 120_000));
+}
+
+/**
+ * Friends who came online since the last friends list. The first list after sign-in (`before` undefined) only sets
+ * the baseline, so starting Nexus K doesn't announce everyone who is already online.
+ */
+export function cameOnline(before: ReadonlySet<string> | undefined, friends: XboxFriend[]): XboxFriend[] {
+  return before ? friends.filter(friend => friend.online && !before.has(friend.xuid)) : [];
+}
+
+/** One pop-up for the friends who came online together; a lone friend shows their picture and what they're doing. */
+export function onlineToast(friends: XboxFriend[], now = Date.now()): NexusToast {
+  const [first, second] = friends as [XboxFriend, ...XboxFriend[]];
+  const title = friends.length === 1 ? `${first.gamertag} is online`
+    : friends.length === 2 ? `${first.gamertag} and ${second!.gamertag} are online`
+    : `${first.gamertag} and ${friends.length - 1} other friends are online`;
+  const presence = first.presence.trim();
+  return { id: `online:${friends.map(friend => friend.xuid).join(',')}:${now}`, kind: 'friend-online', title,
+    detail: friends.length === 1 && presence && !/^online$/i.test(presence) ? presence : undefined,
+    iconUrl: friends.length === 1 ? first.avatarUrl ?? undefined : undefined };
 }
 
 export function achievementToast(gameTitle: string, item: GameAchievement): NexusToast {

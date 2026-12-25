@@ -335,6 +335,8 @@ export function OverlaySettings({ settings, saveSettings }: { settings: Settings
     <div className="overlay-command"><code>{system?.command ?? 'xodus-nexus-k --toggle-overlay'}</code>
       <button className="secondary" onClick={() => { void navigator.clipboard.writeText(system?.command ?? 'xodus-nexus-k --toggle-overlay').then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>{copied ? <Check /> : null}{copied ? 'Copied' : 'Copy'}</button></div>
     {system ? <p className="muted-text">Detected: {desktopName} on {system.session === 'unknown' ? 'an unknown session' : system.session === 'wayland' ? 'Wayland' : 'X11'}.</p> : null}
+    <h3 className="settings-subheading">Pop-ups</h3>
+    <div className="background-row"><label title="Over the game while you play, as a desktop notification otherwise."><input type="checkbox" checked={settings.friendOnlineAlerts !== false} onChange={event => saveSettings({ friendOnlineAlerts: event.target.checked })} />Tell me when a friend comes online</label></div>
   </section>;
 }
 
