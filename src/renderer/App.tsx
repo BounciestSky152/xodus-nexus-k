@@ -532,10 +532,31 @@ export function storeShelf(products: CatalogProduct[], shelf: StoreShelf): Catal
 }
 
 /** A dropdown styled like the filter pills beside it. */
-/** A search field shaped like the filter pills beside it. Enter submits; Esc clears. */
+/** "/" (when not typing) or Ctrl+F jumps to the page's search field. */
+export function searchShortcut(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>, target: unknown): boolean {
+  if (event.altKey) return false;
+  if (event.ctrlKey || event.metaKey) return event.key.toLowerCase() === 'f';
+  const element = target as { tagName?: string; isContentEditable?: boolean } | null;
+  const typing = Boolean(element?.isContentEditable) || ['INPUT', 'TEXTAREA', 'SELECT'].includes(element?.tagName ?? '');
+  return event.key === '/' && !typing;
+}
+
+/** A search field shaped like the filter pills beside it. Enter submits; Esc clears; "/" or Ctrl+F focuses it. */
 export function PillSearch({ label, placeholder, value, change, submit, className }: { label: string; placeholder: string; value: string; change: (value: string) => void; submit?: (value: string) => void; className?: string }) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const jump = (event: KeyboardEvent) => {
+      const input = field.current;
+      if (!input || event.defaultPrevented || !searchShortcut(event, event.target)) return;
+      // Only the first visible search field on the page answers.
+      if ([...document.querySelectorAll<HTMLInputElement>('.pill-search input')].find(entry => entry.offsetParent) !== input) return;
+      event.preventDefault(); input.focus(); input.select();
+    };
+    window.addEventListener('keydown', jump);
+    return () => window.removeEventListener('keydown', jump);
+  }, []);
   return <label className={`pill-search${className ? ` ${className}` : ''}`}><Search />
-    <input type="search" aria-label={label} placeholder={placeholder} value={value} onChange={event => change(event.target.value)}
+    <input ref={field} type="search" aria-label={label} placeholder={placeholder} value={value} onChange={event => change(event.target.value)}
       onKeyDown={event => { if (event.key === 'Enter') submit?.(value.trim()); else if (event.key === 'Escape' && value) { event.preventDefault(); change(''); } }} />
     {value ? <button type="button" aria-label="Clear search" onClick={() => change('')}><X /></button> : null}
   </label>;
