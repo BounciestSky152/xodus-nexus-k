@@ -20,10 +20,10 @@ jobs:
   checks:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
       - run: npm ci
       - name: Install account-free runtime fixture toolchain
@@ -42,7 +42,7 @@ jobs:
       - name: Bind candidate to source and checksums
         if: github.ref == 'refs/heads/main'
         run: node scripts/ci/artifact-manifest.mjs write launcher release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.ref == 'refs/heads/main'
         with:
           name: launcher-candidate

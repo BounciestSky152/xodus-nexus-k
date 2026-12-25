@@ -29,7 +29,7 @@ jobs:
   publish:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Read version
         id: version
         env:
@@ -51,10 +51,10 @@ jobs:
             echo "exists=true" >> "$GITHUB_OUTPUT"
             echo "Release v$version already exists; nothing to publish."
           fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.version.outputs.exists != 'true'
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
       - name: Build the installer
         if: steps.version.outputs.exists != 'true'

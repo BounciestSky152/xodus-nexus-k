@@ -25,9 +25,9 @@ describe('credential store selection', () => {
     const env = { A: '1' }; expect(credentialEnvironment('/b/xodus-cli', env)).toBe(env);
   });
   it('skips the keyring check at startup with the portable profile', async () => {
-    const { readFileSync } = await import('node:fs'); const { createContext, runInContext } = await import('node:vm'); const { transpileModule, ScriptTarget } = await import('typescript');
+    const { readFileSync } = await import('node:fs'); const { createContext, runInContext } = await import('node:vm'); const { transformWithOxc } = await import('vite');
     const source = readFileSync('src/main/index.ts', 'utf8'), begin = source.indexOf('async function refreshInitialAccount()');
-    const code = transpileModule(source.slice(begin, source.indexOf('\nasync function runAuth(', begin)), { compilerOptions: { target: ScriptTarget.ES2022 } }).outputText;
+    const code = (await transformWithOxc(source.slice(begin, source.indexOf('\nasync function runAuth(', begin)), 'refresh.ts', { lang: 'ts', target: 'es2022' })).code;
     let checked = false, refreshed = false;
     const context = createContext({ keyringSupport: { check: async () => { checked = true; return { state: 'locked', gameMode: true }; } }, authState: { running: false, stored: null }, shutdownStarted: false, refreshAccount: async () => { refreshed = true; }, emitSnapshot: () => {}, credentialStore: () => 'portable' });
     await runInContext(code + '\nrefreshInitialAccount()', context);

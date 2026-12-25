@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
-import { transpileModule, ScriptTarget } from 'typescript';
+import { transformWithOxc } from 'vite';
 import { showBeforeAccountCheck } from './launcher-startup.js';
 
+const source = readFileSync('src/main/index.ts', 'utf8');
+const begin = source.indexOf('async function refreshInitialAccount()');
+// TypeScript 7 has no JavaScript API; Vite's Oxc transform strips the types instead.
+const refreshSource = (await transformWithOxc(source.slice(begin, source.indexOf('\nasync function runAuth(', begin)), 'refresh.ts', { lang: 'ts', target: 'es2022' })).code;
+
 describe('visible launcher before keyring/account access (#212)', () => {
-  const source = readFileSync('src/main/index.ts', 'utf8');
-  const begin = source.indexOf('async function refreshInitialAccount()');
-  const refreshSource = transpileModule(source.slice(begin, source.indexOf('\nasync function runAuth(', begin)), { compilerOptions: { target: ScriptTarget.ES2022 } }).outputText;
   function initialFixture() {
     let complete!: (value: unknown) => void;
     const check = new Promise(resolve => { complete = resolve; });

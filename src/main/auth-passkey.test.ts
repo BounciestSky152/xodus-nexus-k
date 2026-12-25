@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import ts from 'typescript';
+import { build } from 'rolldown';
 
-const preload = ts.transpileModule(readFileSync('src/preload/auth.cts', 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText;
+// The preload as Electron runs it: CommonJS, with electron left to require().
+const preload = (await build({ input: 'src/preload/auth.cts', external: ['electron'], write: false, output: { format: 'cjs' } })).output[0].code;
 
 function fixture(original: (this: unknown, options?: any) => unknown, hostname = 'login.live.com', invoke = vi.fn(async () => ({ ok: true }))) {
   const scripts: string[] = [];

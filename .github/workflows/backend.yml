@@ -22,10 +22,10 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Check whether this backend version is published
         id: lock
         env:
@@ -58,7 +58,7 @@ jobs:
       - name: Bind candidate to exact workflow source and bytes
         if: steps.lock.outputs.exists != 'true'
         run: node scripts/ci/artifact-manifest.mjs write backend backend-release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.lock.outputs.exists != 'true'
         with:
           name: nexus-backend

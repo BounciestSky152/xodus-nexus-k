@@ -27,12 +27,12 @@ jobs:
     outputs:
       needed: ${{ steps.diff.outputs.needed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
       - id: diff
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -45,17 +45,17 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Build portable pinned LGPL FFmpeg libraries
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential curl xz-utils
           node scripts/build-runtime-media.mjs --work "$PWD/media-build" --jobs 4
           node scripts/ci/check-media-glibc.mjs media-build/media-manifest.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: nexus-runtime-media
           path: media-build/media-bundle.tar.xz
@@ -69,10 +69,10 @@ jobs:
     outputs:
       nexus_version: ${{ steps.package.outputs.nexus_version }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Use the experimental runtime recipe
         if: inputs.channel == 'experimental'
         run: cp scripts/runtime-experimental/runtime-patches.lock.json scripts/runtime-experimental/runtime-dxvk.lock.json scripts/
@@ -93,7 +93,7 @@ jobs:
         run: node scripts/build-shared-runtime.mjs --work "$PWD/shared-build" --jobs 4
 
       - name: Upload clean-build components and provenance
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nexus-runtime-components
           path: |
@@ -105,7 +105,7 @@ jobs:
           retention-days: 3
 
       - name: Unpack portable media build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: nexus-runtime-media
           path: shared-build
@@ -231,7 +231,7 @@ jobs:
           echo "nexus_name=$nexus_name" >> "$GITHUB_ENV"
 
       - name: Upload verified runtime
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: runtime-test-results
           path: |
@@ -245,7 +245,7 @@ jobs:
         run: node scripts/ci/artifact-manifest.mjs write runtime shared-build
 
       - name: Upload runtime candidate (never publish)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nexus-runtime
           path: |
@@ -264,7 +264,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: nexus-runtime
           path: candidate
@@ -291,7 +291,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: nexus-runtime
           path: candidate
