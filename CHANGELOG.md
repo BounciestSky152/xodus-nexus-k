@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Newer Visual C++ runtime.** Install / update VC++ now installs Microsoft's Visual C++ 14.52.37025.0 (was 14.44.35211.0), the version upstream also uses. Games already set up with 14.44 keep launching; running Install / update VC++ on them upgrades them.
 - **Newer build tools.** TypeScript 7, which compiles the app to exactly the same code as before. Node 24 type definitions, matching the Node built into Electron 45. Security fixes for three libraries the installer build uses (axios, follow-redirects and joi). The newest GitHub Actions: checkout, setup-node and upload-artifact v7, and download-artifact v8. GitHub builds now run on Node 24.
 - **Friend online alerts.** A pop-up tells you when a friend comes online, with their picture and what they're playing. Friends who come online together share one pop-up. It shows over the game while you play, and as a desktop notification otherwise. Nobody is announced right after sign-in, only friends who come online after that. With the backend's social broker, friends are checked once a minute. Without it, alerts come only when the launcher loads your friends list, which avoids extra keyring prompts. Turn it off in Settings → Kilohertz overlay → Pop-ups.
 - **Search shortcut.** Press `/` or Ctrl+F to jump to the search field on the current page, such as My Library or the Store. `/` is ignored while you're typing in a field, and neither key does anything while a dialog is open.

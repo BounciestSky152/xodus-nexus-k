@@ -27,7 +27,7 @@ import { HomeGamePassShelf } from './home-gamepass.js';
 import { newInstallationTime } from './install-time.js';
 import { cloudSaveRuntime, selectedWinePath, startXodusService, storeContentRuntime, unbridgedCloudSaveRuntime, type XodusServiceSession } from './xodus-service.js';
 import { GameLogReducer, gameLoggingEnvironment, gameWindowEnvironment } from './game-log.js';
-import { downloadVerifiedVcRedist, installedVcRuntimeVersion, VC_REDIST_VERSION, versionAtLeast } from './vc-runtime.js';
+import { downloadVerifiedVcRedist, installedVcRuntimeVersion, VC_REDIST_VERSION, VC_RUNTIME_MINIMUM, versionAtLeast } from './vc-runtime.js';
 import { assertGameRemovalAvailable, validateGameDeleteTarget } from './game-removal.js';
 import { deleteGameDirectory } from './game-delete.js';
 import { spawnGameProcess, type GameProcess } from './game-process.js';
@@ -1086,7 +1086,7 @@ async function prepareGameLaunch(id: string, steam?: SteamGameContext): Promise<
     if (inspected.vcRedistEncrypted) {
       if (!protonRunner) throw new Error('This encrypted VC++ prerequisite requires a Proton prefix. Select Xodus Runtime in Settings.');
       const installed = await installedVcRuntimeVersion(path.join(compatibilityDataPath, 'pfx'));
-      if (!installed || !versionAtLeast(installed, VC_REDIST_VERSION)) {
+      if (!installed || !versionAtLeast(installed, VC_RUNTIME_MINIMUM)) {
         throw new Error(`VC++ runtime ${installed ?? 'not found'} is too old for this encrypted installer. Right-click the game and choose Install / update VC++, then press Play.`);
       }
       addGameLog(`VC++ runtime ${installed} verified; launching the original package executable from a temporary decrypted launch view.`);

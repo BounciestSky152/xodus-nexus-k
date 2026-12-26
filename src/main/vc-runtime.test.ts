@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { installedVcRuntimeVersion, VC_REDIST_VERSION, versionAtLeast } from './vc-runtime.js';
+import { installedVcRuntimeVersion, VC_REDIST_URL, VC_REDIST_VERSION, VC_RUNTIME_MINIMUM, versionAtLeast } from './vc-runtime.js';
 
 const created: string[] = [];
 
@@ -23,8 +23,13 @@ describe('VC++ runtime detection', () => {
       '[Software\\\\Other] 1',
     ].join('\n'));
     expect(await installedVcRuntimeVersion(prefix)).toBe('14.42.34433.0');
-    expect(versionAtLeast('14.42.34433.0', VC_REDIST_VERSION)).toBe(false);
-    expect(versionAtLeast('14.44.35211.0', VC_REDIST_VERSION)).toBe(true);
+    expect(versionAtLeast('14.42.34433.0', VC_RUNTIME_MINIMUM)).toBe(false);
+    // Prefixes set up with the earlier 14.44 runtime keep launching, and Install / update VC++ upgrades them.
+    expect(versionAtLeast('14.44.35211.0', VC_RUNTIME_MINIMUM)).toBe(true);
+    expect(versionAtLeast('14.44.35211.0', VC_REDIST_VERSION)).toBe(false);
+    expect(versionAtLeast('14.52.37025.00', VC_REDIST_VERSION)).toBe(true);
+    expect(versionAtLeast(VC_REDIST_VERSION, VC_RUNTIME_MINIMUM)).toBe(true);
+    expect(VC_REDIST_URL).toMatch(/^https:\/\/download\.visualstudio\.microsoft\.com\/download\/pr\/[0-9a-f-]{36}\/[0-9A-F]{64}\/VC_redist\.x64\.exe$/);
   });
 
   it('does not accept an uninstalled or missing registry entry', async () => {
@@ -51,6 +56,6 @@ describe('VC++ runtime detection', () => {
     ].join('\n'));
     const installed = await installedVcRuntimeVersion(prefix);
     expect(installed).toBe('14.44.35211.00');
-    expect(versionAtLeast(installed!, VC_REDIST_VERSION)).toBe(true);
+    expect(versionAtLeast(installed!, VC_RUNTIME_MINIMUM)).toBe(true);
   });
 });

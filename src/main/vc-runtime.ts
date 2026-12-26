@@ -4,9 +4,13 @@ import path from 'node:path';
 
 // Immutable Microsoft download. The hash is also embedded in the CDN path.
 // Do not package or redistribute the Microsoft installer with the AppImage.
-export const VC_REDIST_VERSION = '14.44.35211.0';
-export const VC_REDIST_SHA256 = 'cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b';
-export const VC_REDIST_URL = `https://download.visualstudio.microsoft.com/download/pr/bd1c8d9d-ba95-4eee-bc6e-df1fcc876373/${VC_REDIST_SHA256.toUpperCase()}/VC_redist.x64.exe`;
+export const VC_REDIST_VERSION = '14.52.37025.0';
+export const VC_REDIST_SHA256 = '7aca0477c32519e54d888102ecf02495c8c05f83d61858a73bf75958ddc29835';
+export const VC_REDIST_URL = `https://download.visualstudio.microsoft.com/download/pr/c5d455ba-0384-409f-a5c4-c8faba4b0205/${VC_REDIST_SHA256.toUpperCase()}/VC_redist.x64.exe`;
+// The oldest runtime Play accepts for an encrypted prerequisite: the version Nexus K
+// installed before 14.52, so prefixes set up earlier keep launching. Install / update
+// VC++ still brings them to VC_REDIST_VERSION.
+export const VC_RUNTIME_MINIMUM = '14.44.35211.0';
 
 export function versionAtLeast(actual: string, minimum: string): boolean {
   const left = actual.split('.').map(Number);
